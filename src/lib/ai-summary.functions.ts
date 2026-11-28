@@ -1,6 +1,46 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { GoogleGenAI } from "@google/genai";
+
+function getFreeLLMConfig() {
+  const procEnv = typeof process !== "undefined" ? process.env : undefined;
+  const storage = typeof window !== "undefined" ? window.localStorage : undefined;
+  const baseUrl =
+    storage?.getItem("freellm_base_url") ||
+    import.meta.env.VITE_FREELLM_BASE_URL ||
+    procEnv?.FREELLM_BASE_URL ||
+    "http://localhost:3001/v1";
+  const apiKey =
+    storage?.getItem("freellm_api_key") ||
+    import.meta.env.VITE_FREELLM_API_KEY ||
+    procEnv?.FREELLM_API_KEY;
+  return { baseUrl, apiKey };
+}
+
+// FreeLLMAPI — الموجّه المحلي الموحد (يجمع Gemini + Groq + Cerebras + غيرهم مجاناً)
+async function tryFreeLLM(prompt: string): Promise<string | null> {
+  const { baseUrl, apiKey } = getFreeLLMConfig();
+  if (!apiKey) return null;
+  try {
+    const res = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "auto",
+        messages: [{ role: "user", content: prompt }],
+        temperature: 0.3,
+      }),
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!res.ok) return null;
+    const json = await res.json() as { choices?: { message?: { content?: string } }[] };
+    return json.choices?.[0]?.message?.content ?? null;
+  } catch {
+    return null;
+  }
+}
 
 export const generateAiSummary = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) =>
@@ -28,22 +68,6 @@ export const generateAiSummary = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data }) => {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      throw new Error(
-        "يرجى إعداد مفتاح GEMINI_API_KEY في الإعدادات (Settings > Secrets)",
-      );
-    }
-
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          "User-Agent": "aistudio-build",
-        },
-      },
-    });
-
     const report = data.stats;
     const yesterday = data.yesterday;
     const lastWeek = data.lastWeek;
@@ -85,40 +109,15 @@ ${customers
   "salesInsights": "تحليل المبيعات في جملتين"
 }`;
 
-    // Try different models as fallbacks if the API returns 503/UNAVAILABLE or rate limits
-    const modelsToTry = [
-      "gemini-2.5-flash",
-      "gemini-1.5-flash",
-      "gemini-2.5-pro",
-    ];
-    let lastError: any = null;
+    // FreeLLMAPI — الموجّه المحلي المجاني (Gemini + Groq + Cerebras + ...)
     let text = "";
-
-    for (const modelName of modelsToTry) {
-      try {
-        console.log(`Attempting to generate summary using model: ${modelName}`);
-        const response = await ai.models.generateContent({
-          model: modelName,
-          contents: prompt,
-        });
-        if (response.text) {
-          text = response.text;
-          console.log(
-            `Successfully generated summary using model: ${modelName}`,
-          );
-          break;
-        }
-      } catch (err: any) {
-        lastError = err;
-        console.warn(
-          `Model ${modelName} failed or returned error:`,
-          err.message || err,
-        );
-        // Wait a small moment before trying the fallback to prevent instant thrashing
-        await new Promise((resolve) => setTimeout(resolve, 500));
-      }
+    const freeLLMText = await tryFreeLLM(prompt);
+    if (freeLLMText) {
+      text = freeLLMText;
+      console.log("Generated summary via FreeLLMAPI (local router)");
     }
 
+    // Fallback نهائي — ملخص حسابي بدون AI لو FreeLLMAPI مش شغّال
     if (!text) {
       console.warn(
         "AI generation failed or quota exceeded, using heuristic financial summary fallback.",
