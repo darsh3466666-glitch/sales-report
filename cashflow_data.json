@@ -1,14 +1,14 @@
 {
   "reportDate": "2026-11-28",
-  "generatedAt": "2026-11-28T13:52:08.540258",
+  "generatedAt": "2026-11-28T14:03:37.527577",
   "weekStart": "2026-11-25",
   "weekEnd": "2026-12-01",
   "weeklyGoal": 4000000,
-  "totalExpected": 13863489.857139,
+  "totalExpected": 13857639.857139,
   "totalCollected": 6630.0,
   "customerCount": 64,
   "remainingToTarget": 3993370.0,
-  "collectionRate": 0.0004782345620273876,
+  "collectionRate": 0.000478436448655753,
   "masterCustomerNames": [
     "محمد سيف الترساوي(ابو شويقي)",
     "احمد صابر ضيف الله (ابوشويقي)",
@@ -4807,7 +4807,7 @@
     {
       "customerName": "محمود محمد محمود رضوان (ادريس)",
       "currentBalance": 5850.0,
-      "dueDate": "2026-12-01",
+      "dueDate": "2026-12-23",
       "notes": "",
       "isActive2026": true,
       "isKhalis": false,
@@ -5220,6 +5220,27 @@
       "amount": 29600.0,
       "description": "محمود اسماعيل",
       "type": "ب مصر",
+      "date": "2026-11-28"
+    },
+    {
+      "receipt": "live_2026-11-28_6",
+      "amount": 4300.0,
+      "description": "بدوي احمد سالم",
+      "type": "كاش",
+      "date": "2026-11-28"
+    },
+    {
+      "receipt": "live_2026-11-28_7",
+      "amount": 5050.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-11-28"
+    },
+    {
+      "receipt": "live_2026-11-28_8",
+      "amount": 900.0,
+      "description": "نقدي",
+      "type": "كاش",
       "date": "2026-11-28"
     },
     {
@@ -5974,20 +5995,6 @@
       "index": 53
     },
     {
-      "customerName": "محمود محمد محمود رضوان (ادريس)",
-      "normalizedName": "محمود محمد محمود رضوان ادريس",
-      "currentBalance": 5850.0,
-      "expectedAmount": 5850.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-01",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 5850.0,
-      "notes": "",
-      "isPinned": false,
-      "index": 54
-    },
-    {
       "customerName": "محيسن ابو حمره (كوم ابو راضي)",
       "normalizedName": "محيسن ابو حمره كوم ابو راضي",
       "currentBalance": 12775.0,
@@ -5999,7 +6006,7 @@
       "remaining": 0.0,
       "notes": "اخر النهار",
       "isPinned": false,
-      "index": 55
+      "index": 54
     },
     {
       "customerName": "سيد الهواري - كوم أبو راضي",
@@ -6013,7 +6020,7 @@
       "remaining": 0.0,
       "notes": "والحساب يوم الثلاثاء  3/11/2026",
       "isPinned": false,
-      "index": 56
+      "index": 55
     },
     {
       "customerName": "حمدي عبد الحميد(سيلا)",
@@ -6027,7 +6034,7 @@
       "remaining": 0.0,
       "notes": "10 ايام يكون كمل شهر على اخر فاتورة",
       "isPinned": false,
-      "index": 57
+      "index": 56
     },
     {
       "customerName": "بدوي احمد سالم (ابو شويقي)",
@@ -6041,7 +6048,7 @@
       "remaining": 0.0,
       "notes": "الباقي يوم 22/9/2026",
       "isPinned": false,
-      "index": 58
+      "index": 57
     },
     {
       "customerName": "امير رياض(احمد فرحات) ريست الفيوم",
@@ -6055,7 +6062,7 @@
       "remaining": 0.0,
       "notes": "تصفية خلال 7 شهور وسداد 2 مليون خلال  3 شهور",
       "isPinned": false,
-      "index": 59
+      "index": 58
     },
     {
       "customerName": "ابراهيم عبدالمولى - الهداهدة",
@@ -6068,6 +6075,20 @@
       "status": "لم يسدد",
       "remaining": 0.0,
       "notes": "بلاغ ا احمد",
+      "isPinned": false,
+      "index": 59
+    },
+    {
+      "customerName": "محمود محمد محمود رضوان (ادريس)",
+      "normalizedName": "محمود محمد محمود رضوان ادريس",
+      "currentBalance": 5850.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-23",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "",
       "isPinned": false,
       "index": 60
     },
