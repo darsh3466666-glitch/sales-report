@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-11-28T17:08:15.147446",
-  "print_date": "2026-11-28 13:51:55",
+  "generated_at": "2026-11-28T17:09:26.511184",
+  "print_date": "2026-11-28 17:08:50",
   "invoices_print_date": "",
   "store_name": "النور لتجارة الأعلاف",
   "inventory": [
@@ -9,8 +9,8 @@
       "code": "50046",
       "name": "علف النور حلاب",
       "unit": "كيلو",
-      "balance": 1141.0,
-      "detailed": "1 طن / 141 كيلو",
+      "balance": 291.0,
+      "detailed": "0 طن / 291 كيلو",
       "detained": 0.0,
       "group": "مجموعة أعلاف النور",
       "supplier": ""
@@ -20,8 +20,8 @@
       "code": "50010",
       "name": "علف تسمين النور",
       "unit": "كيلو",
-      "balance": 1707.0,
-      "detailed": "1 طن / 707 كيلو",
+      "balance": 657.0,
+      "detailed": "0 طن / 657 كيلو",
       "detained": 0.0,
       "group": "مجموعة أعلاف النور",
       "supplier": ""
@@ -31,8 +31,8 @@
       "code": "50033",
       "name": "اكسيد ماغنسيوم",
       "unit": "كيلو",
-      "balance": 383.675001,
-      "detailed": "383 كيلو",
+      "balance": 350.175001,
+      "detailed": "350 كيلو",
       "detained": 0.0,
       "group": "مجموعة إضافات الأعلاف",
       "supplier": ""
@@ -53,8 +53,8 @@
       "code": "50039",
       "name": "بريمكس تسمين",
       "unit": "كيلو",
-      "balance": 2785.175001,
-      "detailed": "2785 كيلو",
+      "balance": 2727.425001,
+      "detailed": "2727 كيلو",
       "detained": 0.0,
       "group": "مجموعة إضافات الأعلاف",
       "supplier": ""
@@ -64,8 +64,8 @@
       "code": "50038",
       "name": "بيكربونات صوديوم",
       "unit": "كيلو",
-      "balance": 916.155,
-      "detailed": "916 كيلو",
+      "balance": 788.155,
+      "detailed": "788 كيلو",
       "detained": 0.0,
       "group": "مجموعة إضافات الأعلاف",
       "supplier": ""
@@ -86,8 +86,8 @@
       "code": "50002",
       "name": "حجر جيرى",
       "unit": "كيلو",
-      "balance": 12239.625,
-      "detailed": "12239 كيلو",
+      "balance": 12019.125,
+      "detailed": "12019 كيلو",
       "detained": 0.0,
       "group": "مجموعة إضافات الأعلاف",
       "supplier": ""
@@ -97,8 +97,8 @@
       "code": "50024",
       "name": "خميره",
       "unit": "كيلو",
-      "balance": 24.0,
-      "detailed": "24 كيلو",
+      "balance": 19.0,
+      "detailed": "19 كيلو",
       "detained": 0.0,
       "group": "مجموعة إضافات الأعلاف",
       "supplier": ""
@@ -108,8 +108,8 @@
       "code": "50029",
       "name": "رافع مناعة",
       "unit": "كيلو",
-      "balance": 52.75,
-      "detailed": "52 كيلو",
+      "balance": 50.75,
+      "detailed": "50 كيلو",
       "detained": 0.0,
       "group": "مجموعة إضافات الأعلاف",
       "supplier": ""
@@ -163,8 +163,8 @@
       "code": "50025",
       "name": "مضاد سموم  كيميائي",
       "unit": "كيلو",
-      "balance": 1694.535007,
-      "detailed": "1694 كيلو",
+      "balance": 1674.035007,
+      "detailed": "1674 كيلو",
       "detained": 0.0,
       "group": "مجموعة إضافات الأعلاف",
       "supplier": ""
@@ -185,8 +185,8 @@
       "code": "50001",
       "name": "ملح طعام",
       "unit": "كيلو",
-      "balance": 6520.095,
-      "detailed": "6520 كيلو",
+      "balance": 6383.845,
+      "detailed": "6383 كيلو",
       "detained": 0.0,
       "group": "مجموعة إضافات الأعلاف",
       "supplier": ""
@@ -211,6 +211,17 @@
       "detailed": "1200 كيلو",
       "detained": 0.0,
       "group": "مجموعة إضافات الأعلاف",
+      "supplier": ""
+    },
+    {
+      "store": "النور لتجارة الأعلاف",
+      "code": "1115094",
+      "name": "بذرة قطن",
+      "unit": "كيلو",
+      "balance": 9240.0,
+      "detailed": "9240 كيلو",
+      "detained": 0.0,
+      "group": "مجموعة خامات الأعلاف",
       "supplier": ""
     },
     {
@@ -251,8 +262,8 @@
       "code": "50020",
       "name": "دي دي جي",
       "unit": "كيلو",
-      "balance": 4065.5,
-      "detailed": "4065 كيلو",
+      "balance": 3535.5,
+      "detailed": "3535 كيلو",
       "detained": 0.0,
       "group": "مجموعة خامات الأعلاف",
       "supplier": ""
@@ -262,8 +273,8 @@
       "code": "50005",
       "name": "ذره صفراء",
       "unit": "كيلو",
-      "balance": 43594.5,
-      "detailed": "43594 كيلو",
+      "balance": 117257.5,
+      "detailed": "117257 كيلو",
       "detained": 0.0,
       "group": "مجموعة خامات الأعلاف",
       "supplier": ""
@@ -273,8 +284,8 @@
       "code": "50011",
       "name": "رجيعه (رجيع كون)",
       "unit": "كيلو",
-      "balance": 5666.5,
-      "detailed": "5666 كيلو",
+      "balance": 4648.0,
+      "detailed": "4648 كيلو",
       "detained": 0.0,
       "group": "مجموعة خامات الأعلاف",
       "supplier": ""
@@ -284,8 +295,8 @@
       "code": "50018",
       "name": "صويا فولفات",
       "unit": "كيلو",
-      "balance": 314.75,
-      "detailed": "314 كيلو",
+      "balance": 2314.75,
+      "detailed": "2314 كيلو",
       "detained": 0.0,
       "group": "مجموعة خامات الأعلاف",
       "supplier": ""
@@ -306,8 +317,8 @@
       "code": "50016",
       "name": "فول صويا46%",
       "unit": "كيلو",
-      "balance": 3522.950001,
-      "detailed": "3522 كيلو",
+      "balance": 1182.950001,
+      "detailed": "1182 كيلو",
       "detained": 0.0,
       "group": "مجموعة خامات الأعلاف",
       "supplier": ""
@@ -339,8 +350,8 @@
       "code": "6950740",
       "name": "كسب النور",
       "unit": "كيلو",
-      "balance": 1481.5,
-      "detailed": "1 طن / 481 كيلو",
+      "balance": 426.5,
+      "detailed": "0 طن / 426 كيلو",
       "detained": 0.0,
       "group": "مجموعة خامات الأعلاف",
       "supplier": ""
@@ -350,8 +361,8 @@
       "code": "50008",
       "name": "نخاله",
       "unit": "كيلو",
-      "balance": 10333.64,
-      "detailed": "10333 كيلو",
+      "balance": 32485.64,
+      "detailed": "32485 كيلو",
       "detained": 0.0,
       "group": "مجموعة خامات الأعلاف",
       "supplier": ""
@@ -394,8 +405,8 @@
       "code": "1801610",
       "name": "شكاير منسوجه  لون أبيض  بيور مقاس 110*60 (علف النور )",
       "unit": "قطعه",
-      "balance": 3800.0,
-      "detailed": "3800 قطعه",
+      "balance": 3780.0,
+      "detailed": "3780 قطعه",
       "detained": 0.0,
       "group": "مجموعة مستلزمات الإنتاج",
       "supplier": ""
@@ -38577,7 +38588,7 @@
             "shortage_level_label": "عجز طبيعي آمن"
           }
         ],
-        "current_stock_balance": 1481.5
+        "current_stock_balance": 426.5
       },
       {
         "code": "50018",
@@ -38705,7 +38716,7 @@
             "shortage_level_label": "عجز طبيعي آمن"
           }
         ],
-        "current_stock_balance": 314.75
+        "current_stock_balance": 2314.75
       },
       {
         "code": "50020",
@@ -38851,7 +38862,7 @@
             "shortage_level_label": "عجز طبيعي آمن"
           }
         ],
-        "current_stock_balance": 4065.5
+        "current_stock_balance": 3535.5
       },
       {
         "code": "50005",
@@ -38961,7 +38972,7 @@
             "shortage_level_label": "عجز طبيعي آمن"
           }
         ],
-        "current_stock_balance": 43594.5
+        "current_stock_balance": 117257.5
       },
       {
         "code": "50013",
@@ -39289,7 +39300,7 @@
             "shortage_level_label": "عجز طبيعي آمن"
           }
         ],
-        "current_stock_balance": 5666.5
+        "current_stock_balance": 4648.0
       },
       {
         "code": "50016",
@@ -39543,7 +39554,7 @@
             "shortage_level_label": "فائض جرد"
           }
         ],
-        "current_stock_balance": 3522.950001
+        "current_stock_balance": 1182.950001
       },
       {
         "code": "50008",
@@ -39599,7 +39610,7 @@
             "shortage_level_label": "فائض جرد"
           }
         ],
-        "current_stock_balance": 10333.64
+        "current_stock_balance": 32485.64
       },
       {
         "code": "50046",
@@ -39655,7 +39666,7 @@
             "shortage_level_label": "فائض جرد"
           }
         ],
-        "current_stock_balance": 1141.0
+        "current_stock_balance": 291.0
       },
       {
         "code": "50010",
@@ -39711,7 +39722,7 @@
             "shortage_level_label": "فائض جرد"
           }
         ],
-        "current_stock_balance": 1707.0
+        "current_stock_balance": 657.0
       },
       {
         "code": "50038",
@@ -39767,7 +39778,7 @@
             "shortage_level_label": "فائض جرد"
           }
         ],
-        "current_stock_balance": 916.155
+        "current_stock_balance": 788.155
       },
       {
         "code": "50039",
@@ -39859,7 +39870,7 @@
             "shortage_level_label": "فائض جرد"
           }
         ],
-        "current_stock_balance": 2785.175001
+        "current_stock_balance": 2727.425001
       },
       {
         "code": "50033",
@@ -39933,7 +39944,7 @@
             "shortage_level_label": "فائض جرد"
           }
         ],
-        "current_stock_balance": 383.675001
+        "current_stock_balance": 350.175001
       },
       {
         "code": "3500473",
@@ -40081,7 +40092,7 @@
             "shortage_level_label": "فائض جرد"
           }
         ],
-        "current_stock_balance": 24.0
+        "current_stock_balance": 19.0
       },
       {
         "code": "50025",
@@ -40137,7 +40148,7 @@
             "shortage_level_label": "فائض جرد"
           }
         ],
-        "current_stock_balance": 1694.535007
+        "current_stock_balance": 1674.035007
       },
       {
         "code": "3900354",
@@ -40847,7 +40858,7 @@
             "shortage_level_label": "عجز مرتفع"
           }
         ],
-        "current_stock_balance": 3800.0
+        "current_stock_balance": 3780.0
       },
       {
         "code": "1941822",
@@ -41014,26 +41025,26 @@
     }
   },
   "stats": {
-    "total_items": 36,
-    "total_balance": 112768.43,
+    "total_items": 37,
+    "total_balance": 212356.43,
     "low_stock": 11,
     "out_of_stock": 0,
     "groups": {
       "مجموعة أعلاف النور": {
         "count": 2,
-        "balance": 2848.0
+        "balance": 948.0
       },
       "مجموعة إضافات الأعلاف": {
         "count": 17,
-        "balance": 26143.090009
+        "balance": 25539.590009000003
       },
       "مجموعة خامات الأعلاف": {
-        "count": 13,
-        "balance": 70357.340001
+        "count": 14,
+        "balance": 172468.84000099998
       },
       "مجموعة مستلزمات الإنتاج": {
         "count": 4,
-        "balance": 13420.0
+        "balance": 13400.0
       }
     },
     "total_transactions": 26785
