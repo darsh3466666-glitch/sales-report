@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-11-28T13:41:30.613777",
-  "print_date": "2026-11-28 13:41:01",
+  "generated_at": "2026-11-28T13:52:22.551811",
+  "print_date": "2026-11-28 13:51:55",
   "invoices_print_date": "",
   "store_name": "النور لتجارة الأعلاف",
   "inventory": [
@@ -20,8 +20,8 @@
       "code": "50010",
       "name": "علف تسمين النور",
       "unit": "كيلو",
-      "balance": 1675.5,
-      "detailed": "1 طن / 675 كيلو",
+      "balance": 1707.0,
+      "detailed": "1 طن / 707 كيلو",
       "detained": 0.0,
       "group": "مجموعة أعلاف النور",
       "supplier": ""
@@ -53,8 +53,8 @@
       "code": "50039",
       "name": "بريمكس تسمين",
       "unit": "كيلو",
-      "balance": 2816.675001,
-      "detailed": "2816 كيلو",
+      "balance": 2785.175001,
+      "detailed": "2785 كيلو",
       "detained": 0.0,
       "group": "مجموعة إضافات الأعلاف",
       "supplier": ""
@@ -39565,7 +39565,7 @@
             "shortage_level_label": "فائض جرد"
           }
         ],
-        "current_stock_balance": 1675.5
+        "current_stock_balance": 1707.0
       },
       {
         "code": "50038",
@@ -39713,7 +39713,7 @@
             "shortage_level_label": "فائض جرد"
           }
         ],
-        "current_stock_balance": 2816.675001
+        "current_stock_balance": 2785.175001
       },
       {
         "code": "50033",
@@ -40875,11 +40875,11 @@
     "groups": {
       "مجموعة أعلاف النور": {
         "count": 2,
-        "balance": 2816.5
+        "balance": 2848.0
       },
       "مجموعة إضافات الأعلاف": {
         "count": 17,
-        "balance": 26174.590009
+        "balance": 26143.090009
       },
       "مجموعة خامات الأعلاف": {
         "count": 13,
