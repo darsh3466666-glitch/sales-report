@@ -20,7 +20,7 @@ interface Summary {
 
 export function AiSummaryCard({
   reportId,
-  summary,
+  summary: propSummary,
   onUpdate,
 }: {
   reportId: string;
@@ -28,8 +28,21 @@ export function AiSummaryCard({
   onUpdate: (s: Summary) => void;
 }) {
   const [loading, setLoading] = useState(false);
+  const [localSummary, setLocalSummary] = useState<Summary | null>(propSummary);
   const genFn = useServerFn(generateAiSummary);
   const isMounted = useRef(false);
+
+  useEffect(() => {
+    setLocalSummary(propSummary);
+  }, [reportId]);
+
+  useEffect(() => {
+    if (propSummary) {
+      setLocalSummary(propSummary);
+    }
+  }, [propSummary]);
+
+  const summary = propSummary || localSummary;
 
   useEffect(() => {
     isMounted.current = true;
@@ -55,6 +68,7 @@ export function AiSummaryCard({
       });
       await saveAiSummaryLocally(reportId, res);
       if (isMounted.current) {
+        setLocalSummary(res);
         onUpdate(res);
         toast.success("تم توليد التحليل");
       }

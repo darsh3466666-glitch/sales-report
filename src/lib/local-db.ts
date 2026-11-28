@@ -123,6 +123,11 @@ export async function getLocalReports() {
           }
         } catch (e) {}
 
+        // Preserve locally generated AI summary if static sales_data.json does not include one
+        if (!item.report.ai_summary && existingLocal?.report?.ai_summary) {
+          item.report.ai_summary = existingLocal.report.ai_summary;
+        }
+
         // Overwrite with authoritative server data
         reportsByDate.set(date, item);
         set(DB_PREFIX + id, item).catch(() => {});
@@ -158,6 +163,9 @@ export async function getLocalReports() {
               (remoteUpdated > 0 && remoteUpdated >= existingUpdated) ||
               (existing?.report?.id && existing.report.id !== id);
             if (shouldUseRemote) {
+              if (!data.report.ai_summary && existing?.report?.ai_summary) {
+                data.report.ai_summary = existing.report.ai_summary;
+              }
               reportsByDate.set(date, data);
               if (typeof window !== "undefined") {
                 set(DB_PREFIX + id, data).catch(() => {});
@@ -204,7 +212,12 @@ export async function getLocalReport(id: string) {
               item?.report?.id === id || item?.report?.report_date === id,
           );
           if (match) {
-            set(DB_PREFIX + (match.report?.id || id), match).catch(() => {});
+            const matchId = match.report?.id || id;
+            const existingLocal = await get(DB_PREFIX + matchId).catch(() => null);
+            if (!match.report.ai_summary && existingLocal?.report?.ai_summary) {
+              match.report.ai_summary = existingLocal.report.ai_summary;
+            }
+            set(DB_PREFIX + matchId, match).catch(() => {});
             return match;
           }
         } else if (
@@ -351,10 +364,12 @@ export async function saveAiSummaryLocally(reportId: string, summary: any) {
     }
   }
 
-  // 2. Update Firestore in background
-  updateDoc(doc(db, FIRESTORE_COLLECTION, reportId), {
-    "report.ai_summary": summary,
-  }).catch((err) => {
+  // 2. Update Firestore in background (merge so it works even if doc wasn't synced yet)
+  setDoc(
+    doc(db, FIRESTORE_COLLECTION, reportId),
+    { report: { ai_summary: summary } },
+    { merge: true },
+  ).catch((err) => {
     console.warn("Background Firestore AI summary update warning:", err);
   });
 }
