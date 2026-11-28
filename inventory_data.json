@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-11-28T17:55:33.649042",
-  "print_date": "2026-11-28 17:08:50",
+  "generated_at": "2026-11-28T17:57:24.800482",
+  "print_date": "2026-11-28 17:57:04",
   "invoices_print_date": "",
   "store_name": "النور لتجارة الأعلاف",
   "inventory": [
@@ -273,8 +273,8 @@
       "code": "50005",
       "name": "ذره صفراء",
       "unit": "كيلو",
-      "balance": 117257.5,
-      "detailed": "117257 كيلو",
+      "balance": 98762.5,
+      "detailed": "98762 كيلو",
       "detained": 0.0,
       "group": "مجموعة خامات الأعلاف",
       "supplier": ""
@@ -38973,7 +38973,7 @@
             "shortage_level_label": "عجز طبيعي آمن"
           }
         ],
-        "current_stock_balance": 117257.5
+        "current_stock_balance": 98762.5
       },
       {
         "code": "50013",
@@ -41027,7 +41027,7 @@
   },
   "stats": {
     "total_items": 37,
-    "total_balance": 212356.43,
+    "total_balance": 193861.43,
     "low_stock": 11,
     "out_of_stock": 0,
     "groups": {
@@ -41041,7 +41041,7 @@
       },
       "مجموعة خامات الأعلاف": {
         "count": 14,
-        "balance": 172468.84000099998
+        "balance": 153973.840001
       },
       "مجموعة مستلزمات الإنتاج": {
         "count": 4,
