@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-28T18:05:14.584577",
+  "generated_at": "2026-11-28T18:06:06.917212",
   "print_date": "2026-11-28 18:04:48",
   "invoices_print_date": "",
   "store_name": "النور لتجارة الأعلاف",
@@ -38623,7 +38623,7 @@
         "total_cycle_base": 12178.5,
         "shortage_cycles_count": 5,
         "post_wared": 7000.0,
-        "post_sader": 6685.25,
+        "post_sader": 6803.75,
         "is_cotton_based": false,
         "history": [
           {
@@ -39135,7 +39135,7 @@
         "total_cycle_base": 203992.26,
         "shortage_cycles_count": 9,
         "post_wared": 35017.0,
-        "post_sader": 31485.5,
+        "post_sader": 31367.0,
         "is_cotton_based": false,
         "history": [
           {
