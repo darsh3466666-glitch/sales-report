@@ -8,13 +8,25 @@ import {
   getDocFromServer,
   setDoc,
   deleteDoc,
-  updateDoc,
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { getCustomOpeningBalances } from './reports.functions';
 
 const DB_PREFIX = "report_";
 const FIRESTORE_COLLECTION = "reports";
+const AI_SUMMARY_COLLECTION = "ai_summaries";
+
+function preserveAiSummary(targetReport: any, sourceReport: any) {
+  if (!targetReport || !sourceReport?.ai_summary) return;
+  const srcTs = new Date(sourceReport.ai_summary_updated_at || 0).getTime();
+  const dstTs = new Date(targetReport.ai_summary_updated_at || 0).getTime();
+  if (!targetReport.ai_summary || srcTs > dstTs) {
+    targetReport.ai_summary = sourceReport.ai_summary;
+    if (sourceReport.ai_summary_updated_at) {
+      targetReport.ai_summary_updated_at = sourceReport.ai_summary_updated_at;
+    }
+  }
+}
 
 /**
  * Fast, instant local-first loading.
@@ -124,9 +136,7 @@ export async function getLocalReports() {
         } catch (e) {}
 
         // Preserve locally generated AI summary if static sales_data.json does not include one
-        if (!item.report.ai_summary && existingLocal?.report?.ai_summary) {
-          item.report.ai_summary = existingLocal.report.ai_summary;
-        }
+        preserveAiSummary(item.report, existingLocal?.report);
 
         // Overwrite with authoritative server data
         reportsByDate.set(date, item);
@@ -137,7 +147,7 @@ export async function getLocalReports() {
 
   // 3. Live sync with cloud Firestore (server-first with fallback & non-blocking 4s timeout)
   try {
-    const fetchFirestore = async () => {
+    const fetchFirestoreReports = async () => {
       let snap;
       try {
         snap = await getDocsFromServer(collection(db, FIRESTORE_COLLECTION));
@@ -163,9 +173,7 @@ export async function getLocalReports() {
               (remoteUpdated > 0 && remoteUpdated >= existingUpdated) ||
               (existing?.report?.id && existing.report.id !== id);
             if (shouldUseRemote) {
-              if (!data.report.ai_summary && existing?.report?.ai_summary) {
-                data.report.ai_summary = existing.report.ai_summary;
-              }
+              preserveAiSummary(data.report, existing?.report);
               reportsByDate.set(date, data);
               if (typeof window !== "undefined") {
                 set(DB_PREFIX + id, data).catch(() => {});
@@ -176,8 +184,55 @@ export async function getLocalReports() {
       }
     };
 
+    const fetchFirestoreAiSummaries = async () => {
+      let snap;
+      try {
+        snap = await getDocsFromServer(collection(db, AI_SUMMARY_COLLECTION));
+      } catch {
+        snap = await getDocs(collection(db, AI_SUMMARY_COLLECTION));
+      }
+      if (snap.empty) return;
+
+      for (const docSnap of snap.docs) {
+        const docData = docSnap.data();
+        if (!docData?.summary) continue;
+
+        let target =
+          (docData.report_date && reportsByDate.get(docData.report_date)) ||
+          reportsByDate.get(docSnap.id);
+
+        if (!target) {
+          for (const entry of reportsByDate.values()) {
+            if (
+              entry?.report?.id === docData.reportId ||
+              entry?.report?.id === docSnap.id
+            ) {
+              target = entry;
+              break;
+            }
+          }
+        }
+        if (!target?.report) continue;
+
+        const prevSummary = target.report.ai_summary;
+        const prevTs = target.report.ai_summary_updated_at;
+        preserveAiSummary(target.report, {
+          ai_summary: docData.summary,
+          ai_summary_updated_at: docData.updated_at,
+        });
+        if (
+          (target.report.ai_summary !== prevSummary ||
+            target.report.ai_summary_updated_at !== prevTs) &&
+          typeof window !== "undefined" &&
+          target.report.id
+        ) {
+          set(DB_PREFIX + target.report.id, target).catch(() => {});
+        }
+      }
+    };
+
     await Promise.race([
-      fetchFirestore(),
+      Promise.all([fetchFirestoreReports(), fetchFirestoreAiSummaries()]),
       new Promise((resolve) => setTimeout(resolve, 4000)),
     ]);
   } catch (error: any) {
@@ -214,9 +269,7 @@ export async function getLocalReport(id: string) {
           if (match) {
             const matchId = match.report?.id || id;
             const existingLocal = await get(DB_PREFIX + matchId).catch(() => null);
-            if (!match.report.ai_summary && existingLocal?.report?.ai_summary) {
-              match.report.ai_summary = existingLocal.report.ai_summary;
-            }
+            preserveAiSummary(match.report, existingLocal?.report);
             set(DB_PREFIX + matchId, match).catch(() => {});
             return match;
           }
@@ -351,12 +404,17 @@ export async function resetLocalDb() {
 }
 
 export async function saveAiSummaryLocally(reportId: string, summary: any) {
+  const updatedAt = new Date().toISOString();
+  let reportDate: string | null = null;
+
   // 1. Update IndexedDB immediately
   if (typeof window !== "undefined") {
     try {
       const data = await get(DB_PREFIX + reportId);
       if (data) {
+        reportDate = data.report?.report_date || null;
         data.report.ai_summary = summary;
+        data.report.ai_summary_updated_at = updatedAt;
         await set(DB_PREFIX + reportId, data);
       }
     } catch (error) {
@@ -364,12 +422,23 @@ export async function saveAiSummaryLocally(reportId: string, summary: any) {
     }
   }
 
-  // 2. Update Firestore in background (merge so it works even if doc wasn't synced yet)
-  setDoc(
-    doc(db, FIRESTORE_COLLECTION, reportId),
-    { report: { ai_summary: summary } },
-    { merge: true },
-  ).catch((err) => {
-    console.warn("Background Firestore AI summary update warning:", err);
-  });
+  // 2. Sync AI summary to dedicated Firestore collection so mobile sees it without altering report docs
+  const summaryKey = reportDate || reportId;
+  try {
+    await Promise.race([
+      setDoc(
+        doc(db, AI_SUMMARY_COLLECTION, summaryKey),
+        {
+          summary,
+          reportId,
+          report_date: reportDate,
+          updated_at: updatedAt,
+        },
+        { merge: true },
+      ),
+      new Promise((resolve) => setTimeout(resolve, 2000)),
+    ]);
+  } catch (err) {
+    console.warn("Background Firestore AI summary sync warning:", err);
+  }
 }
