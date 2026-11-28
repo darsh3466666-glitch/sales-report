@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-28T17:09:26.511184",
+  "generated_at": "2026-11-28T17:10:06.379340",
   "print_date": "2026-11-28 17:08:50",
   "invoices_print_date": "",
   "store_name": "النور لتجارة الأعلاف",
@@ -38457,8 +38457,8 @@
         "total_cycle_wared": 315987.0,
         "total_cycle_base": 320756.75,
         "shortage_cycles_count": 7,
-        "post_wared": 18280.0,
-        "post_sader": 17469.5,
+        "post_wared": 27520.0,
+        "post_sader": 18524.5,
         "is_cotton_based": true,
         "history": [
           {
@@ -38621,7 +38621,7 @@
         "total_cycle_wared": 12389.25,
         "total_cycle_base": 12178.5,
         "shortage_cycles_count": 5,
-        "post_wared": 5000.0,
+        "post_wared": 7000.0,
         "post_sader": 6685.25,
         "is_cotton_based": false,
         "history": [
@@ -38750,7 +38750,7 @@
         "total_cycle_base": 149668.5,
         "shortage_cycles_count": 6,
         "post_wared": 59535.0,
-        "post_sader": 66013.5,
+        "post_sader": 66543.5,
         "is_cotton_based": false,
         "history": [
           {
@@ -38895,8 +38895,8 @@
         "total_cycle_wared": 4476927.31,
         "total_cycle_base": 4543973.62,
         "shortage_cycles_count": 3,
-        "post_wared": 1454220.0,
-        "post_sader": 1407477.0,
+        "post_wared": 1540650.0,
+        "post_sader": 1425906.0,
         "is_cotton_based": false,
         "history": [
           {
@@ -39134,7 +39134,7 @@
         "total_cycle_base": 203992.26,
         "shortage_cycles_count": 9,
         "post_wared": 35017.0,
-        "post_sader": 30467.0,
+        "post_sader": 31485.5,
         "is_cotton_based": false,
         "history": [
           {
@@ -39334,7 +39334,7 @@
         "total_cycle_base": 1347108.114,
         "shortage_cycles_count": 11,
         "post_wared": 53820.0,
-        "post_sader": 50306.05,
+        "post_sader": 53610.05,
         "is_cotton_based": false,
         "history": [
           {
@@ -39587,8 +39587,8 @@
         "total_cycle_wared": 859280.24,
         "total_cycle_base": 865521.29,
         "shortage_cycles_count": 0,
-        "post_wared": 651070.0,
-        "post_sader": 642461.55,
+        "post_wared": 678070.0,
+        "post_sader": 649619.55,
         "is_cotton_based": false,
         "history": [
           {
@@ -39644,7 +39644,7 @@
         "total_cycle_base": 21168.0,
         "shortage_cycles_count": 0,
         "post_wared": 3611.0,
-        "post_sader": 63889.0,
+        "post_sader": 64839.0,
         "is_cotton_based": false,
         "history": [
           {
@@ -39699,8 +39699,8 @@
         "total_cycle_wared": 175711.0,
         "total_cycle_base": 175385.0,
         "shortage_cycles_count": 0,
-        "post_wared": 36448.0,
-        "post_sader": 383319.0,
+        "post_wared": 36449.0,
+        "post_sader": 385419.0,
         "is_cotton_based": false,
         "history": [
           {
@@ -39756,7 +39756,7 @@
         "total_cycle_base": 22156.445,
         "shortage_cycles_count": 0,
         "post_wared": 15400.0,
-        "post_sader": 16097.4,
+        "post_sader": 16302.9,
         "is_cotton_based": false,
         "history": [
           {
@@ -39812,7 +39812,7 @@
         "total_cycle_base": 11068.905,
         "shortage_cycles_count": 0,
         "post_wared": 8610.0,
-        "post_sader": 7927.85,
+        "post_sader": 8018.6,
         "is_cotton_based": false,
         "history": [
           {
@@ -39904,7 +39904,7 @@
         "total_cycle_base": 10100.75,
         "shortage_cycles_count": 0,
         "post_wared": 5523.0,
-        "post_sader": 5652.325,
+        "post_sader": 5722.825,
         "is_cotton_based": false,
         "history": [
           {
@@ -40034,7 +40034,7 @@
         "total_cycle_base": 1154.8,
         "shortage_cycles_count": 0,
         "post_wared": 0.0,
-        "post_sader": 848.25,
+        "post_sader": 855.5,
         "is_cotton_based": false,
         "history": [
           {
@@ -40126,7 +40126,7 @@
         "total_cycle_base": 5024.735,
         "shortage_cycles_count": 0,
         "post_wared": 3980.0,
-        "post_sader": 2878.1,
+        "post_sader": 2910.1,
         "is_cotton_based": false,
         "history": [
           {
@@ -40674,7 +40674,7 @@
         "total_cycle_base": 36682.0,
         "shortage_cycles_count": 10,
         "post_wared": 0.0,
-        "post_sader": 1800.0,
+        "post_sader": 1820.0,
         "is_cotton_based": false,
         "history": [
           {
