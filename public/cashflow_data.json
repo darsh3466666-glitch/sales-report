@@ -1,14 +1,14 @@
 {
   "reportDate": "2026-11-29",
-  "generatedAt": "2026-11-29T17:30:18.361690",
+  "generatedAt": "2026-11-29T17:31:09.245299",
   "weekStart": "2026-11-25",
   "weekEnd": "2026-12-01",
   "weeklyGoal": 4000000,
-  "totalExpected": 12930909.857139,
-  "totalCollected": 8500.0,
+  "totalExpected": 12740984.857139,
+  "totalCollected": 6830.0,
   "customerCount": 65,
-  "remainingToTarget": 3991500.0,
-  "collectionRate": 0.0006573396685854439,
+  "remainingToTarget": 3993170.0,
+  "collectionRate": 0.0005360653102238819,
   "masterCustomerNames": [
     "محمد سيف الترساوي(ابو شويقي)",
     "احمد صابر ضيف الله (ابوشويقي)",
@@ -936,7 +936,7 @@
     },
     {
       "customerName": "عدلي عبدالهادي (ابو شويقي)",
-      "currentBalance": 156275.0,
+      "currentBalance": 187185.0,
       "dueDate": "2026-11-28",
       "notes": "السبت 28/11/2026",
       "isActive2026": true,
@@ -1008,7 +1008,7 @@
     },
     {
       "customerName": "مزرعه الخيرات",
-      "currentBalance": 1402978.4700000007,
+      "currentBalance": 1516018.4700000007,
       "dueDate": "2026-12-01",
       "notes": "الخيرات بكرا 26/11/2026",
       "isActive2026": true,
@@ -1305,7 +1305,7 @@
     },
     {
       "customerName": "حمدي صلاح عبود قيصر",
-      "currentBalance": 279250.07,
+      "currentBalance": 298985.07,
       "dueDate": "2026-12-19",
       "notes": "بهايم صغيرة  شهرين",
       "isActive2026": true,
@@ -1359,7 +1359,7 @@
     },
     {
       "customerName": "عارف صلاح قيصر",
-      "currentBalance": 179635.0,
+      "currentBalance": 9635.0,
       "dueDate": "2026-11-25",
       "notes": "جي انهردة 25/11/2026",
       "isActive2026": true,
@@ -1368,7 +1368,7 @@
     },
     {
       "customerName": "ايه بي ديري /هشام فؤادطارق حسن وشركاه",
-      "currentBalance": 843771.0999999996,
+      "currentBalance": 957056.0999999996,
       "dueDate": "2026-12-05",
       "notes": "جهينة",
       "isActive2026": true,
@@ -1656,7 +1656,7 @@
     },
     {
       "customerName": "عيد احمد عبد الفتاح(ابو السعود)",
-      "currentBalance": 594205.0,
+      "currentBalance": 544205.0,
       "dueDate": "2026-11-22",
       "notes": "الاحد 22/11/2026",
       "isActive2026": true,
@@ -2565,7 +2565,7 @@
     },
     {
       "customerName": "محمد سيد (مصطفي الصعيدي)",
-      "currentBalance": 33485.0,
+      "currentBalance": 66990.0,
       "dueDate": "2026-12-03",
       "notes": "بكرا هياخد علف ويدفع 10",
       "isActive2026": true,
@@ -2952,7 +2952,7 @@
     },
     {
       "customerName": "جمعه محمد حسن (الحطي)",
-      "currentBalance": 76325.0,
+      "currentBalance": 46325.0,
       "dueDate": "2026-11-28",
       "notes": "هيدفع قديم 55175 يوم28/11/2026",
       "isActive2026": true,
@@ -2988,7 +2988,7 @@
     },
     {
       "customerName": "المعلم/ عبد الفتاح ربيع",
-      "currentBalance": 374960.0,
+      "currentBalance": 568660.0,
       "dueDate": "2026-11-30",
       "notes": "الاحد من كل اسبوع",
       "isActive2026": true,
@@ -3087,7 +3087,7 @@
     },
     {
       "customerName": "مجدي محمد عبد العال",
-      "currentBalance": 3492100.0,
+      "currentBalance": 3530915.0,
       "dueDate": "2026-12-01",
       "notes": "الاثنين او الثلاثاء",
       "isActive2026": true,
@@ -3393,7 +3393,7 @@
     },
     {
       "customerName": "محمد احمد (الوسطى)",
-      "currentBalance": 22040.0,
+      "currentBalance": 31390.0,
       "dueDate": "2026-11-28",
       "notes": "السبت 28/11/2026",
       "isActive2026": true,
@@ -3879,7 +3879,7 @@
     },
     {
       "customerName": "احمد شعبان (البيضاء)",
-      "currentBalance": 277760.0,
+      "currentBalance": 237760.0,
       "dueDate": "2026-11-29",
       "notes": "مطالبة بعد 10 ايام يخف الحساب",
       "isActive2026": true,
@@ -4104,7 +4104,7 @@
     },
     {
       "customerName": "محمود ابو زيد - الهداهده",
-      "currentBalance": 24510.0,
+      "currentBalance": 27475.0,
       "dueDate": "2026-12-11",
       "notes": "شهر ويبيع وصل 16 الف",
       "isActive2026": true,
@@ -4779,7 +4779,7 @@
     },
     {
       "customerName": "هاني مبروك - قمن العروس",
-      "currentBalance": 156514.0,
+      "currentBalance": 156414.0,
       "dueDate": "2026-12-02",
       "notes": "الباقي الاربعاء 2/12",
       "isActive2026": true,
@@ -4896,7 +4896,7 @@
     },
     {
       "customerName": "الحمد للاعلاف",
-      "currentBalance": 52650.0,
+      "currentBalance": 23650.0,
       "dueDate": "2026-11-29",
       "notes": "لو محمولش نزله ل ا علي",
       "isActive2026": true,
@@ -5304,7 +5304,7 @@
     {
       "customerName": "عيد احمد عبد الفتاح(ابو السعود)",
       "normalizedName": "عيد احمد عبدالفتاح ابو السعود",
-      "currentBalance": 594205.0,
+      "currentBalance": 544205.0,
       "expectedAmount": 150000.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-11-22",
@@ -5332,7 +5332,7 @@
     {
       "customerName": "المعلم/ عبد الفتاح ربيع",
       "normalizedName": "المعلم عبدالفتاح ربيع",
-      "currentBalance": 374960.0,
+      "currentBalance": 568660.0,
       "expectedAmount": 150000.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-11-30",
@@ -5346,7 +5346,7 @@
     {
       "customerName": "مزرعه الخيرات",
       "normalizedName": "مزرعه الخيرات",
-      "currentBalance": 1402978.4700000007,
+      "currentBalance": 1516018.4700000007,
       "expectedAmount": 200000.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-12-01",
@@ -5430,7 +5430,7 @@
     {
       "customerName": "ايه بي ديري /هشام فؤادطارق حسن وشركاه",
       "normalizedName": "ايه بي ديري هشام فؤادطارق حسن وشركاه",
-      "currentBalance": 843771.0999999996,
+      "currentBalance": 957056.0999999996,
       "expectedAmount": 100000.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-12-05",
@@ -5446,7 +5446,7 @@
       "normalizedName": "عميل نقدي كاش",
       "currentBalance": 0.0,
       "expectedAmount": 0,
-      "collectedFromSheet": 8500.0,
+      "collectedFromSheet": 6830.0,
       "dueDate": "",
       "rate": 1.0,
       "status": "مكتمل",
@@ -5582,20 +5582,6 @@
       "index": 20
     },
     {
-      "customerName": "عارف صلاح قيصر",
-      "normalizedName": "عارف صلاح قيصر",
-      "currentBalance": 179635.0,
-      "expectedAmount": 179635.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-11-25",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 179635.0,
-      "notes": "جي انهردة 25/11/2026",
-      "isPinned": false,
-      "index": 21
-    },
-    {
       "customerName": "حسام عدلي عبود(قيصر)",
       "normalizedName": "حسام عدلي عبود قيصر",
       "currentBalance": 17375.0,
@@ -5606,6 +5592,20 @@
       "status": "لم يسدد",
       "remaining": 17375.0,
       "notes": "انهردة اخر النهار  25/11/2026",
+      "isPinned": false,
+      "index": 21
+    },
+    {
+      "customerName": "عارف صلاح قيصر",
+      "normalizedName": "عارف صلاح قيصر",
+      "currentBalance": 9635.0,
+      "expectedAmount": 9635.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-11-25",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 9635.0,
+      "notes": "جي انهردة 25/11/2026",
       "isPinned": false,
       "index": 22
     },
@@ -5640,13 +5640,13 @@
     {
       "customerName": "عدلي عبدالهادي (ابو شويقي)",
       "normalizedName": "عدلي عبدالهادي ابو شويقي",
-      "currentBalance": 156275.0,
-      "expectedAmount": 156275.0,
+      "currentBalance": 187185.0,
+      "expectedAmount": 187185.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-11-28",
       "rate": 0.0,
       "status": "لم يسدد",
-      "remaining": 156275.0,
+      "remaining": 187185.0,
       "notes": "السبت 28/11/2026",
       "isPinned": false,
       "index": 25
@@ -5682,13 +5682,13 @@
     {
       "customerName": "جمعه محمد حسن (الحطي)",
       "normalizedName": "جمعه محمد حسن الحطي",
-      "currentBalance": 76325.0,
-      "expectedAmount": 76325.0,
+      "currentBalance": 46325.0,
+      "expectedAmount": 46325.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-11-28",
       "rate": 0.0,
       "status": "لم يسدد",
-      "remaining": 76325.0,
+      "remaining": 46325.0,
       "notes": "هيدفع قديم 55175 يوم28/11/2026",
       "isPinned": false,
       "index": 28
@@ -5696,13 +5696,13 @@
     {
       "customerName": "محمد احمد (الوسطى)",
       "normalizedName": "محمد احمد الوسطي",
-      "currentBalance": 22040.0,
-      "expectedAmount": 22040.0,
+      "currentBalance": 31390.0,
+      "expectedAmount": 31390.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-11-28",
       "rate": 0.0,
       "status": "لم يسدد",
-      "remaining": 22040.0,
+      "remaining": 31390.0,
       "notes": "السبت 28/11/2026",
       "isPinned": false,
       "index": 29
@@ -5766,30 +5766,16 @@
     {
       "customerName": "احمد شعبان (البيضاء)",
       "normalizedName": "احمد شعبان البيضاء",
-      "currentBalance": 277760.0,
-      "expectedAmount": 277760.0,
+      "currentBalance": 237760.0,
+      "expectedAmount": 237760.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-11-29",
       "rate": 0.0,
       "status": "لم يسدد",
-      "remaining": 277760.0,
+      "remaining": 237760.0,
       "notes": "مطالبة بعد 10 ايام يخف الحساب",
       "isPinned": false,
       "index": 34
-    },
-    {
-      "customerName": "الحمد للاعلاف",
-      "normalizedName": "الحمد للاعلاف",
-      "currentBalance": 52650.0,
-      "expectedAmount": 52650.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-11-29",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 52650.0,
-      "notes": "لو محمولش نزله ل ا علي",
-      "isPinned": false,
-      "index": 35
     },
     {
       "customerName": "طارق ايوب (باديه فارم)",
@@ -5802,6 +5788,20 @@
       "status": "لم يسدد",
       "remaining": 28855.0,
       "notes": "مطالبة تاني حتى التصفية",
+      "isPinned": false,
+      "index": 35
+    },
+    {
+      "customerName": "الحمد للاعلاف",
+      "normalizedName": "الحمد للاعلاف",
+      "currentBalance": 23650.0,
+      "expectedAmount": 23650.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-11-29",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 23650.0,
+      "notes": "لو محمولش نزله ل ا علي",
       "isPinned": false,
       "index": 36
     },
@@ -5892,13 +5892,13 @@
     {
       "customerName": "مجدي محمد عبد العال",
       "normalizedName": "مجدي محمد عبدالعال",
-      "currentBalance": 3492100.0,
-      "expectedAmount": 3492100.0,
+      "currentBalance": 3530915.0,
+      "expectedAmount": 3530915.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-12-01",
       "rate": 0.0,
       "status": "لم يسدد",
-      "remaining": 3492100.0,
+      "remaining": 3530915.0,
       "notes": "الاثنين او الثلاثاء",
       "isPinned": false,
       "index": 43
@@ -6018,7 +6018,7 @@
     {
       "customerName": "هاني مبروك - قمن العروس",
       "normalizedName": "هاني مبروك قمن العروس",
-      "currentBalance": 156514.0,
+      "currentBalance": 156414.0,
       "expectedAmount": 0.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-12-02",
