@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-11-29",
-  "generatedAt": "2026-11-29T17:31:09.245299",
+  "generatedAt": "2026-11-29T17:36:51.072064",
   "weekStart": "2026-11-25",
   "weekEnd": "2026-12-01",
   "weeklyGoal": 4000000,
@@ -5295,6 +5295,20 @@
     {
       "receipt": "live_2026-11-29_6",
       "amount": 680.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-11-29"
+    },
+    {
+      "receipt": "live_2026-11-29_7",
+      "amount": 29000.0,
+      "description": "الحمد للاعلاف",
+      "type": "ب مصر",
+      "date": "2026-11-29"
+    },
+    {
+      "receipt": "live_2026-11-29_8",
+      "amount": 7000.0,
       "description": "نقدي",
       "type": "كاش",
       "date": "2026-11-29"
