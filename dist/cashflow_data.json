@@ -4915,6 +4915,69 @@
   ],
   "weeklyTreasuryTransactions": [
     {
+      "receipt": "live_2026-11-29_0",
+      "amount": 40000.0,
+      "description": "احمد شعبان",
+      "type": "كاش",
+      "date": "2026-11-29"
+    },
+    {
+      "receipt": "live_2026-11-29_1",
+      "amount": 170000.0,
+      "description": "عارف صلاح",
+      "type": "م علي منير",
+      "date": "2026-11-29"
+    },
+    {
+      "receipt": "live_2026-11-29_2",
+      "amount": 4450.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-11-29"
+    },
+    {
+      "receipt": "live_2026-11-29_3",
+      "amount": 1700.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-11-29"
+    },
+    {
+      "receipt": "live_2026-11-29_4",
+      "amount": 30000.0,
+      "description": "جمعه محمد حسن",
+      "type": "ب مصر",
+      "date": "2026-11-29"
+    },
+    {
+      "receipt": "live_2026-11-29_5",
+      "amount": 50000.0,
+      "description": "عيد احمد عبد الفتاح(ابو السعود)",
+      "type": "كاش",
+      "date": "2026-11-29"
+    },
+    {
+      "receipt": "live_2026-11-29_6",
+      "amount": 680.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-11-29"
+    },
+    {
+      "receipt": "live_2026-11-29_7",
+      "amount": 29000.0,
+      "description": "الحمد للاعلاف",
+      "type": "ب مصر",
+      "date": "2026-11-29"
+    },
+    {
+      "receipt": "live_2026-11-29_8",
+      "amount": 7000.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-11-29"
+    },
+    {
       "receipt": "live_2026-11-25_0",
       "amount": 1000.0,
       "description": "شعبان فتحي",
@@ -5249,69 +5312,6 @@
       "description": "هاني مبروك",
       "type": "كاش",
       "date": "2026-11-28"
-    },
-    {
-      "receipt": "live_2026-11-29_0",
-      "amount": 40000.0,
-      "description": "احمد شعبان",
-      "type": "كاش",
-      "date": "2026-11-29"
-    },
-    {
-      "receipt": "live_2026-11-29_1",
-      "amount": 170000.0,
-      "description": "عارف صلاح",
-      "type": "م علي منير",
-      "date": "2026-11-29"
-    },
-    {
-      "receipt": "live_2026-11-29_2",
-      "amount": 4450.0,
-      "description": "نقدي",
-      "type": "كاش",
-      "date": "2026-11-29"
-    },
-    {
-      "receipt": "live_2026-11-29_3",
-      "amount": 1700.0,
-      "description": "نقدي",
-      "type": "كاش",
-      "date": "2026-11-29"
-    },
-    {
-      "receipt": "live_2026-11-29_4",
-      "amount": 30000.0,
-      "description": "جمعه محمد حسن",
-      "type": "ب مصر",
-      "date": "2026-11-29"
-    },
-    {
-      "receipt": "live_2026-11-29_5",
-      "amount": 50000.0,
-      "description": "عيد احمد عبد الفتاح(ابو السعود)",
-      "type": "كاش",
-      "date": "2026-11-29"
-    },
-    {
-      "receipt": "live_2026-11-29_6",
-      "amount": 680.0,
-      "description": "نقدي",
-      "type": "كاش",
-      "date": "2026-11-29"
-    },
-    {
-      "receipt": "live_2026-11-29_7",
-      "amount": 29000.0,
-      "description": "الحمد للاعلاف",
-      "type": "ب مصر",
-      "date": "2026-11-29"
-    },
-    {
-      "receipt": "live_2026-11-29_8",
-      "amount": 7000.0,
-      "description": "نقدي",
-      "type": "كاش",
-      "date": "2026-11-29"
     }
   ],
   "customers": [
