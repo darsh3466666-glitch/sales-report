@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-11-29",
-  "generatedAt": "2026-11-29T15:14:33.132161",
+  "generatedAt": "2026-11-29T15:16:51.043227",
   "weekStart": "2026-11-25",
   "weekEnd": "2026-12-01",
   "weeklyGoal": 4000000,
@@ -1136,7 +1136,7 @@
       "customerName": "ابراهيم عيد (الخواجات)",
       "currentBalance": 60720.0,
       "dueDate": "2027-05-15",
-      "notes": "دورة جديدة ودفعات",
+      "notes": "سداد 50% من المسحوب",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
