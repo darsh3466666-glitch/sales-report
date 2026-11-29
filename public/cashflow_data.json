@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-11-29",
-  "generatedAt": "2026-11-29T15:11:16.636451",
+  "generatedAt": "2026-11-29T15:14:33.132161",
   "weekStart": "2026-11-25",
   "weekEnd": "2026-12-01",
   "weeklyGoal": 4000000,
@@ -4582,7 +4582,7 @@
     {
       "customerName": "بدوي احمد سالم (ابو شويقي)",
       "currentBalance": 4500.0,
-      "dueDate": "2026-12-05",
+      "dueDate": "2026-12-29",
       "notes": "الباقي يوم 22/9/2026",
       "isActive2026": true,
       "isKhalis": false,
@@ -6058,20 +6058,6 @@
       "index": 54
     },
     {
-      "customerName": "بدوي احمد سالم (ابو شويقي)",
-      "normalizedName": "بدوي احمد سالم ابو شويقي",
-      "currentBalance": 4500.0,
-      "expectedAmount": 0.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-05",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 0.0,
-      "notes": "الباقي يوم 22/9/2026",
-      "isPinned": false,
-      "index": 55
-    },
-    {
       "customerName": "خالد عبد الوهاب (البيضاء)",
       "normalizedName": "خالد عبدالوهاب البيضاء",
       "currentBalance": 114130.0,
@@ -6083,7 +6069,7 @@
       "remaining": 0.0,
       "notes": "اسبوع بلاغ محمد شعبان",
       "isPinned": false,
-      "index": 56
+      "index": 55
     },
     {
       "customerName": "محمود اسماعيل",
@@ -6097,7 +6083,7 @@
       "remaining": 0.0,
       "notes": "باقي الفاتورة يوم الخميس 26/11/2026",
       "isPinned": false,
-      "index": 57
+      "index": 56
     },
     {
       "customerName": "امير رياض(احمد فرحات) ريست الفيوم",
@@ -6111,7 +6097,7 @@
       "remaining": 0.0,
       "notes": "تصفية خلال 7 شهور وسداد 2 مليون خلال  3 شهور",
       "isPinned": false,
-      "index": 58
+      "index": 57
     },
     {
       "customerName": "ابراهيم عبدالمولى - الهداهدة",
@@ -6125,7 +6111,7 @@
       "remaining": 0.0,
       "notes": "بلاغ ا احمد",
       "isPinned": false,
-      "index": 59
+      "index": 58
     },
     {
       "customerName": "محمود محمد محمود رضوان (ادريس)",
@@ -6139,7 +6125,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 60
+      "index": 59
     },
     {
       "customerName": "احمد محمد مرداشي (وحيد كامل)",
@@ -6152,6 +6138,20 @@
       "status": "لم يسدد",
       "remaining": 0.0,
       "notes": "",
+      "isPinned": false,
+      "index": 60
+    },
+    {
+      "customerName": "بدوي احمد سالم (ابو شويقي)",
+      "normalizedName": "بدوي احمد سالم ابو شويقي",
+      "currentBalance": 4500.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-29",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "الباقي يوم 22/9/2026",
       "isPinned": false,
       "index": 61
     },
