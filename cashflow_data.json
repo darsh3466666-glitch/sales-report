@@ -1,6 +1,6 @@
 {
-  "reportDate": "2026-11-28",
-  "generatedAt": "2026-11-28T18:05:51.240871",
+  "reportDate": "2026-11-29",
+  "generatedAt": "2026-11-29T09:44:46.754368",
   "weekStart": "2026-11-25",
   "weekEnd": "2026-12-01",
   "weeklyGoal": 4000000,
@@ -4906,7 +4906,7 @@
     {
       "customerName": "ياسر عبد الصمد",
       "currentBalance": 4750.0,
-      "dueDate": "",
+      "dueDate": "2026-11-29",
       "notes": "",
       "isActive2026": true,
       "isKhalis": false,
