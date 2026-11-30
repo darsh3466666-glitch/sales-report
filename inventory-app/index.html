@@ -2140,19 +2140,26 @@ function renderSalesRateTab(data) {
     : 'إحصائيات الأصناف';
   html += '<div class="section-title">' + sectionTitle + ' <div class="line"></div></div>';
 
+  const totalDisplayOut = visibleRateData.reduce((s, i) => s + Math.max(0, parseFloat(i.display_out) || 0), 0);
+
   if (salesRateView === 'table') {
     html += '<div class="inv-table-wrap" id="invList"><table class="inv-table"><thead><tr><th class="col-num">#</th><th>الصنف</th><th>المعدل اليومي</th>';
     if (effectiveMode === 'warehouse') {
-      html += '<th>'+(dateFilter==='all'?'سحب 30 يوم':'إجمالي السحب')+'</th><th>مبيعات المخزن</th><th>صرف التصنيع</th><th>جرارات مستبعدة</th><th>النشاط</th>';
+      html += '<th>'+(dateFilter==='all'?'سحب 30 يوم':'إجمالي السحب')+'</th><th>مبيعات المخزن</th><th>صرف التصنيع</th><th>جرارات مستبعدة</th><th class="col-share">النسبة</th><th>النشاط</th>';
     } else {
-      html += '<th>المسحوب</th><th>إجمالي المبيعات</th><th>أيام السحب</th>';
+      html += '<th>المسحوب</th><th>إجمالي المبيعات</th><th class="col-share">النسبة</th><th>أيام السحب</th>';
     }
     html += '</tr></thead><tbody>';
     visibleRateData.forEach((item, idx) => {
       const unit = item.unit || '';
       const isKilo = unit.includes('كيلو');
+      const outVal = Math.max(0, parseFloat(item.display_out) || 0);
+      const p = totalDisplayOut > 0 ? (outVal / totalDisplayOut * 100) : 0;
+      const logP = totalDisplayOut > 0 ? (Math.log(outVal + 1) / Math.log(totalDisplayOut + 1)) * 100 : 0;
+      const bw = Math.max(logP, 8);
       const tonSub = isKilo && item.display_out >= 1000 ? ' <span class="bar-item-ton">(' + fmtRate(item.display_out / 1000) + ' ط)</span>' : '';
       const grpShort = (item.group || '').replace('مجموعة ', '');
+      const shareCell = '<td class="col-share"><div class="inv-share-cell"><div class="bar-track"><div class="bar-fill '+colorCls(idx)+'" style="width:'+bw.toFixed(1)+'%"></div></div><span class="inv-share-val">'+pct(p)+'</span></div></td>';
       html += '<tr class="inv-row is-clickable" data-name="'+esc((item.name||'').toLowerCase())+'">';
       html += '<td class="col-num">'+(idx+1)+'</td>';
       html += '<td><div style="font-weight:800;">'+esc(item.name)+'</div>'+(grpShort ? '<div style="font-size:11px;color:var(--ink-3);font-weight:700;">'+esc(grpShort)+'</div>' : '')+'</td>';
@@ -2165,10 +2172,12 @@ function renderSalesRateTab(data) {
         html += '<td style="font-weight:700;">'+(whSales > 0 ? fmtRate(whSales)+' '+esc(unit) : '<span style="color:var(--ink-3);">—</span>')+'</td>';
         html += '<td style="font-weight:700;">'+(whMfg > 0 ? fmtRate(whMfg)+' '+esc(unit) : '<span style="color:var(--ink-3);">—</span>')+'</td>';
         html += '<td>'+(whTractors > 0 ? '<span class="rate-tractor-pill">مستبعد '+fmtRate(whTractors)+'</span>' : '<span style="color:var(--ink-3);">—</span>')+'</td>';
+        html += shareCell;
         html += '<td style="font-weight:700;color:var(--ink-2);">'+item.active_days+' يوم</td>';
       } else {
         html += '<td class="col-bal">'+fmtRate(item.display_out)+'<span class="col-unit">'+esc(unit)+'</span>'+tonSub+'</td>';
         html += '<td style="font-weight:800;">'+fmt(item.total_revenue)+' ج</td>';
+        html += shareCell;
         html += '<td style="font-weight:700;color:var(--ink-2);">'+item.active_days+' يوم</td>';
       }
       html += '</tr>';
