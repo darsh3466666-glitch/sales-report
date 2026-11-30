@@ -1,12 +1,12 @@
 {
   "reportDate": "2026-11-30",
-  "generatedAt": "2026-11-30T12:46:01.407957",
+  "generatedAt": "2026-11-30T12:46:57.038867",
   "weekStart": "2026-11-25",
   "weekEnd": "2026-12-01",
   "weeklyGoal": 4000000,
   "totalExpected": 11146513.857139,
   "totalCollected": 6830.0,
-  "customerCount": 62,
+  "customerCount": 64,
   "remainingToTarget": 3993170.0,
   "collectionRate": 0.0006127476346001754,
   "masterCustomerNames": [
@@ -5326,6 +5326,13 @@
       "description": "الحمد للاعلاف",
       "type": "ب مصر",
       "date": "2026-11-30"
+    },
+    {
+      "receipt": "live_2026-11-30_2",
+      "amount": 20000.0,
+      "description": "مصطفي محمد حسن",
+      "type": "كاش",
+      "date": "2026-11-30"
     }
   ],
   "customers": [
@@ -6086,6 +6093,20 @@
       "index": 54
     },
     {
+      "customerName": "محمد مصطفي محمد حسين قيصر",
+      "normalizedName": "محمد مصطفي محمد حسين قيصر",
+      "currentBalance": 562346.5,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-16",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "هيصفي 15/12/2026",
+      "isPinned": false,
+      "index": 55
+    },
+    {
       "customerName": "ابراهيم عبدالمولى - الهداهدة",
       "normalizedName": "ابراهيم عبدالمولي الهداهده",
       "currentBalance": 440.0,
@@ -6097,7 +6118,7 @@
       "remaining": 0.0,
       "notes": "بلاغ ا احمد",
       "isPinned": false,
-      "index": 55
+      "index": 56
     },
     {
       "customerName": "محمود محمد محمود رضوان (ادريس)",
@@ -6111,7 +6132,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 56
+      "index": 57
     },
     {
       "customerName": "احمد محمد مرداشي (وحيد كامل)",
@@ -6125,7 +6146,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 57
+      "index": 58
     },
     {
       "customerName": "بدوي احمد سالم (ابو شويقي)",
@@ -6139,7 +6160,7 @@
       "remaining": 0.0,
       "notes": "الباقي يوم 22/9/2026",
       "isPinned": false,
-      "index": 58
+      "index": 59
     },
     {
       "customerName": "محيسن ابو حمره (كوم ابو راضي)",
@@ -6153,7 +6174,21 @@
       "remaining": 0.0,
       "notes": "اخر النهار",
       "isPinned": false,
-      "index": 59
+      "index": 60
+    },
+    {
+      "customerName": "مصطفى محمد حسن (الحطي)",
+      "normalizedName": "مصطفي محمد حسن الحطي",
+      "currentBalance": 23375.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2027-02-21",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "بلاغ استاذ احمد",
+      "isPinned": false,
+      "index": 61
     },
     {
       "customerName": "عبود عدلي عبود قيصر",
@@ -6167,7 +6202,7 @@
       "remaining": 0.0,
       "notes": "هيصفي الباقي بعد  رمضان و ع العيد الكبير",
       "isPinned": false,
-      "index": 60
+      "index": 62
     },
     {
       "customerName": "ايمن عدلي عبود قيصر",
@@ -6181,7 +6216,7 @@
       "remaining": 0.0,
       "notes": "مطلوب باقي الفلوس مش في البيت وسايب تليفونه",
       "isPinned": false,
-      "index": 61
+      "index": 63
     },
     {
       "customerName": "احمد حلمي هليل عبدالحليم",
@@ -6195,7 +6230,7 @@
       "remaining": 0.0,
       "notes": "دورة جديدة  5 شهور",
       "isPinned": false,
-      "index": 62
+      "index": 64
     }
   ]
 }
