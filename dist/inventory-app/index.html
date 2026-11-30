@@ -278,10 +278,15 @@ if (new URLSearchParams(window.location.search).get('embedded') === '1') {
   .inv-share-val { font-size: 12px; font-weight: 800; color: var(--ink-2); min-width: 42px; text-align: left; }
 
   /* Sales Rate Mini Grid inside Cards */
-  .rate-stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding-top: 6px; border-top: 1px dashed var(--line-soft); }
-  .rate-stat { background: var(--bg-soft); border-radius: 8px; padding: 5px 8px; }
-  .rate-stat-lbl { font-size: 10.5px; color: var(--ink-3); font-weight: 700; }
-  .rate-stat-val { font-size: 13px; color: var(--ink); font-weight: 900; font-variant-numeric: tabular-nums; }
+  .rate-item-sub { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; font-size: 11px; font-weight: 700; color: var(--ink-3); min-height: 20px; }
+  .rate-grp-pill { background: var(--bg-soft); color: var(--ink-2); padding: 1px 8px; border-radius: 999px; }
+  .rate-tractor-pill { background: var(--info-bg); color: var(--info-ink); padding: 1px 8px; border-radius: 999px; font-weight: 800; }
+  .rate-stats-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding-top: 8px; margin-top: auto; border-top: 1px dashed var(--line-soft); }
+  .rate-stat { background: var(--bg-soft); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+  .rate-stat-lbl { font-size: 10.5px; color: var(--ink-3); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rate-stat-val { font-size: 13px; color: var(--ink); font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rate-stat-sub { font-size: 10px; color: var(--ink-3); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .inv-row.is-clickable { cursor: pointer; }
 
   .cust-item { background: var(--bg-card); border-radius: var(--r-md); padding: 10px 13px; box-shadow: var(--sh-xs); border: 1.5px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 8px; transition: var(--tr); }
   .cust-item:hover { border-color: var(--accent-light); box-shadow: var(--sh-sm); }
@@ -1184,10 +1189,22 @@ let customDateStart = null;
 let customDateEnd = null;
 let salesSort = 'rate';
 let salesMode = 'warehouse';
+let salesGroupFilter = 'all';
+let salesRateView = 'table';
+try { salesRateView = localStorage.getItem('salesRateView') || 'table'; } catch(e) {}
 let showTractorsLog = false;
 let activeChartItemName = null;
 let balanceView = 'grid';
 try { balanceView = localStorage.getItem('balanceView') || 'grid'; } catch(e) {}
+
+function fmtRate(n) {
+  const num = parseFloat(n);
+  if (isNaN(num)) return '—';
+  const abs = Math.abs(num);
+  if (abs >= 100) return Math.round(num).toLocaleString('en-US');
+  if (abs >= 10) return num.toLocaleString('en-US', { maximumFractionDigits: 1 });
+  return num.toLocaleString('en-US', { maximumFractionDigits: 2 });
+}
 const openRecHistories = new Set();
 let tableSort = { col: null, dir: 'asc' };
 let tableFilters = { name: '', balance: 'all', rate: 'all', coverage: 'all', share: 'all', status: 'all' };
@@ -2083,59 +2100,123 @@ function renderSalesRateTab(data) {
 
   const maxRate = Math.max(...rateData.map(i=>i.rate_per_day), 0.001);
 
-  // Sort toggle
-  html += '<div class="filters" style="margin-top:10px;">';
+  // Sort & group filters
+  html += '<div class="filters" style="margin-top:8px;">';
   html += '<button class="chip sort-chip '+(salesSort==='rate'?'active':'')+'" data-sort="rate">الأعلى معدل</button>';
   html += '<button class="chip sort-chip '+(salesSort==='top'?'active':'')+'" data-sort="top">الأكثر سحباً</button>';
   html += '<button class="chip sort-chip '+(salesSort==='least'?'active':'')+'" data-sort="least">الأقل سحباً</button>';
+  if (effectiveMode === 'warehouse') {
+    const availGroups = [...new Set(rateData.map(i => i.group || 'غير مصنف'))].sort();
+    if (availGroups.length > 1) {
+      html += '<span style="width:1px;background:var(--line);margin:4px 4px;"></span>';
+      html += '<button class="chip sales-grp-chip '+(salesGroupFilter==='all'?'active':'')+'" data-sgrp="all">كل المجموعات ('+rateData.length+')</button>';
+      availGroups.forEach(g => {
+        const cnt = rateData.filter(i => (i.group || 'غير مصنف') === g).length;
+        html += '<button class="chip sales-grp-chip '+(salesGroupFilter===g?'active':'')+'" data-sgrp="'+esc(g)+'">'+esc(g.replace('مجموعة ', ''))+' ('+cnt+')</button>';
+      });
+    }
+  }
   html += '</div>';
 
-  // Item selector search
-  html += '<div class="search-box"><svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="text" class="search-input" id="searchInput" placeholder="ابحث عن صنف لعرض رسم بياني مفصل..." /></div>';
+  const visibleRateData = (effectiveMode === 'warehouse' && salesGroupFilter !== 'all')
+    ? rateData.filter(i => (i.group || 'غير مصنف') === salesGroupFilter)
+    : rateData;
 
-  // Summary chart - bar chart of all items' rates
+  const svgGrid = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>';
+  const svgRows = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>';
+
+  // Toolbar: search + view toggle
+  html += '<div class="inv-toolbar">';
+  html += '<div class="search-box"><svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="text" class="search-input" id="searchInput" placeholder="ابحث عن صنف لعرض رسم بياني مفصل..." /></div>';
+  html += '<div class="view-toggle" role="group" aria-label="طريقة عرض المعدلات">';
+  html += '<button type="button" class="view-btn sales-view-btn '+(salesRateView==='table'?'active':'')+'" data-sales-view="table" aria-pressed="'+(salesRateView==='table')+'">'+svgRows+' جدول</button>';
+  html += '<button type="button" class="view-btn sales-view-btn '+(salesRateView==='grid'?'active':'')+'" data-sales-view="grid" aria-pressed="'+(salesRateView==='grid')+'">'+svgGrid+' بطاقات</button>';
+  html += '</div></div>';
+
   const sectionTitle = effectiveMode === 'warehouse' && dateFilter === 'all'
     ? 'معدل السحب المخزني اليومي (آخر 30 يوم تقويمي — ÷ 30)'
     : 'إحصائيات الأصناف';
   html += '<div class="section-title">' + sectionTitle + ' <div class="line"></div></div>';
-  html += '<div class="items-grid" id="invList">';
-  let ci = 0;
-  rateData.forEach((item, idx) => {
-    let bw;
-    if (salesSort === 'rate') {
-      const logP = (Math.log(item.rate_per_day+1)/Math.log(maxRate+1))*100;
-      bw = Math.max(logP, 8);
-    } else {
-      const maxOut = Math.max(...rateData.map(i=>i.display_out), 1);
-      const logP = maxOut>0 ? (Math.log(item.display_out+1)/Math.log(maxOut+1))*100 : 0;
-      bw = Math.max(logP, 8);
-    }
 
-    html += '<div class="bar-item" data-name="'+esc((item.name||'').toLowerCase())+'" data-item-index="'+ci+'">';
-    html += '<div class="bar-item-header"><div class="bar-item-title"><span class="bar-item-idx">'+(idx+1)+'</span><div class="bar-item-name">'+esc(item.name)+'</div></div><span class="bar-item-pct">'+fmt(item.rate_per_day)+'/ي</span></div>';
-    html += '<div class="bar-track"><div class="bar-fill '+colorCls(ci++)+'" style="width:'+bw+'%"></div></div>';
-    html += '<div class="rate-stats-row">';
+  if (salesRateView === 'table') {
+    html += '<div class="inv-table-wrap" id="invList"><table class="inv-table"><thead><tr><th class="col-num">#</th><th>الصنف</th><th>المعدل اليومي</th>';
     if (effectiveMode === 'warehouse') {
-      const whSales = dateFilter === 'all' ? (item.sales_wh_30d || 0) : (item.total_sales_wh || 0);
-      const whMfg = dateFilter === 'all' ? (item.mfg_30d || 0) : (item.total_mfg || 0);
-      const whTractors = dateFilter === 'all' ? (item.tractors_30d || 0) : (item.total_tractors || 0);
-      html += '<div class="rate-stat"><div class="rate-stat-lbl">'+(dateFilter==='all'?'سحب 30 يوم':'مسحوب')+' ('+item.active_days+'ي)</div><div class="rate-stat-val">'+fmt(item.display_out)+' '+esc(item.unit||'')+'</div></div>';
-      html += '<div class="rate-stat"><div class="rate-stat-lbl">مبيعات / تصنيع</div><div class="rate-stat-val">'+fmt(whSales)+' / '+fmt(whMfg)+'</div></div>';
-      html += '<div class="rate-stat"><div class="rate-stat-lbl">المعدل اليومي</div><div class="rate-stat-val">'+fmt(item.rate_per_day)+'</div></div>';
-      if (whTractors > 0) {
-        html += '</div><div style="font-size:11px;font-weight:700;color:var(--info-ink);margin-top:2px;">تم استبعاد '+fmt(whTractors)+' '+esc(item.unit||'')+' جرارات مباشرة</div>';
+      html += '<th>'+(dateFilter==='all'?'سحب 30 يوم':'إجمالي السحب')+'</th><th>مبيعات المخزن</th><th>صرف التصنيع</th><th>جرارات مستبعدة</th><th>النشاط</th>';
+    } else {
+      html += '<th>المسحوب</th><th>إجمالي المبيعات</th><th>أيام السحب</th>';
+    }
+    html += '</tr></thead><tbody>';
+    visibleRateData.forEach((item, idx) => {
+      const unit = item.unit || '';
+      const isKilo = unit.includes('كيلو');
+      const tonSub = isKilo && item.display_out >= 1000 ? ' <span class="bar-item-ton">(' + fmtRate(item.display_out / 1000) + ' ط)</span>' : '';
+      const grpShort = (item.group || '').replace('مجموعة ', '');
+      html += '<tr class="inv-row is-clickable" data-name="'+esc((item.name||'').toLowerCase())+'">';
+      html += '<td class="col-num">'+(idx+1)+'</td>';
+      html += '<td><div style="font-weight:800;">'+esc(item.name)+'</div>'+(grpShort ? '<div style="font-size:11px;color:var(--ink-3);font-weight:700;">'+esc(grpShort)+'</div>' : '')+'</td>';
+      html += '<td><span class="bar-item-pct">'+fmtRate(item.rate_per_day)+' '+esc(unit)+'/ي</span></td>';
+      if (effectiveMode === 'warehouse') {
+        const whSales = dateFilter === 'all' ? (item.sales_wh_30d || 0) : (item.total_sales_wh || 0);
+        const whMfg = dateFilter === 'all' ? (item.mfg_30d || 0) : (item.total_mfg || 0);
+        const whTractors = dateFilter === 'all' ? (item.tractors_30d || 0) : (item.total_tractors || 0);
+        html += '<td class="col-bal">'+fmtRate(item.display_out)+'<span class="col-unit">'+esc(unit)+'</span>'+tonSub+'</td>';
+        html += '<td style="font-weight:700;">'+(whSales > 0 ? fmtRate(whSales)+' '+esc(unit) : '<span style="color:var(--ink-3);">—</span>')+'</td>';
+        html += '<td style="font-weight:700;">'+(whMfg > 0 ? fmtRate(whMfg)+' '+esc(unit) : '<span style="color:var(--ink-3);">—</span>')+'</td>';
+        html += '<td>'+(whTractors > 0 ? '<span class="rate-tractor-pill">مستبعد '+fmtRate(whTractors)+'</span>' : '<span style="color:var(--ink-3);">—</span>')+'</td>';
+        html += '<td style="font-weight:700;color:var(--ink-2);">'+item.active_days+' يوم</td>';
       } else {
+        html += '<td class="col-bal">'+fmtRate(item.display_out)+'<span class="col-unit">'+esc(unit)+'</span>'+tonSub+'</td>';
+        html += '<td style="font-weight:800;">'+fmt(item.total_revenue)+' ج</td>';
+        html += '<td style="font-weight:700;color:var(--ink-2);">'+item.active_days+' يوم</td>';
+      }
+      html += '</tr>';
+    });
+    html += '</tbody></table></div>';
+  } else {
+    html += '<div class="items-grid" id="invList">';
+    let ci = 0;
+    visibleRateData.forEach((item, idx) => {
+      let bw;
+      if (salesSort === 'rate') {
+        const logP = (Math.log(item.rate_per_day+1)/Math.log(maxRate+1))*100;
+        bw = Math.max(logP, 8);
+      } else {
+        const maxOut = Math.max(...visibleRateData.map(i=>i.display_out), 1);
+        const logP = maxOut>0 ? (Math.log(item.display_out+1)/Math.log(maxOut+1))*100 : 0;
+        bw = Math.max(logP, 8);
+      }
+      const unit = item.unit || '';
+      const isKilo = unit.includes('كيلو');
+      const grpShort = (item.group || '').replace('مجموعة ', '');
+
+      html += '<div class="bar-item" data-name="'+esc((item.name||'').toLowerCase())+'" data-item-index="'+ci+'">';
+      html += '<div class="bar-item-header"><div class="bar-item-title"><span class="bar-item-idx">'+(idx+1)+'</span><div class="bar-item-name">'+esc(item.name)+'</div></div><span class="bar-item-pct">'+fmtRate(item.rate_per_day)+'/ي</span></div>';
+      if (effectiveMode === 'warehouse') {
+        const whSales = dateFilter === 'all' ? (item.sales_wh_30d || 0) : (item.total_sales_wh || 0);
+        const whMfg = dateFilter === 'all' ? (item.mfg_30d || 0) : (item.total_mfg || 0);
+        const whTractors = dateFilter === 'all' ? (item.tractors_30d || 0) : (item.total_tractors || 0);
+        html += '<div class="rate-item-sub">';
+        if (grpShort) html += '<span class="rate-grp-pill">'+esc(grpShort)+'</span>';
+        if (whTractors > 0) html += '<span class="rate-tractor-pill">مستبعد '+fmtRate(whTractors)+' جرار</span>';
+        html += '</div>';
+        html += '<div class="bar-track"><div class="bar-fill '+colorCls(ci++)+'" style="width:'+bw+'%"></div></div>';
+        html += '<div class="rate-stats-row">';
+        html += '<div class="rate-stat"><div class="rate-stat-lbl">'+(dateFilter==='all'?'سحب 30 يوم':'إجمالي السحب')+' ('+item.active_days+'ي)</div><div class="rate-stat-val">'+fmtRate(item.display_out)+' '+esc(unit)+'</div>'+(isKilo && item.display_out >= 1000 ? '<div class="rate-stat-sub">('+fmtRate(item.display_out/1000)+' طن)</div>' : '')+'</div>';
+        html += '<div class="rate-stat"><div class="rate-stat-lbl">مبيعات المخزن</div><div class="rate-stat-val">'+(whSales > 0 ? fmtRate(whSales)+' '+esc(unit) : '—')+'</div></div>';
+        html += '<div class="rate-stat"><div class="rate-stat-lbl">صرف التصنيع</div><div class="rate-stat-val">'+(whMfg > 0 ? fmtRate(whMfg)+' '+esc(unit) : '—')+'</div></div>';
+        html += '</div>';
+      } else {
+        html += '<div class="bar-track"><div class="bar-fill '+colorCls(ci++)+'" style="width:'+bw+'%"></div></div>';
+        html += '<div class="rate-stats-row">';
+        html += '<div class="rate-stat"><div class="rate-stat-lbl">المسحوب</div><div class="rate-stat-val">'+fmtRate(item.display_out)+' '+esc(unit)+'</div></div>';
+        html += '<div class="rate-stat"><div class="rate-stat-lbl">إجمالي المبيعات</div><div class="rate-stat-val">'+fmt(item.total_revenue)+' ج</div></div>';
+        html += '<div class="rate-stat"><div class="rate-stat-lbl">أيام السحب</div><div class="rate-stat-val">'+item.active_days+' يوم</div></div>';
         html += '</div>';
       }
-    } else {
-      html += '<div class="rate-stat"><div class="rate-stat-lbl">مسحوب ('+item.active_days+' يوم)</div><div class="rate-stat-val">'+fmt(item.display_out)+' '+esc(item.unit||'')+'</div></div>';
-      html += '<div class="rate-stat"><div class="rate-stat-lbl">إجمالي المبيعات</div><div class="rate-stat-val">'+fmt(item.total_revenue)+' ج</div></div>';
-      html += '<div class="rate-stat"><div class="rate-stat-lbl">المعدل اليومي</div><div class="rate-stat-val">'+fmt(item.rate_per_day)+'</div></div>';
       html += '</div>';
-    }
+    });
     html += '</div>';
-  });
-  html += '</div>';
+  }
 
   // Detail chart for selected item (clickable)
   html += '<div id="detailChart" style="margin-top:20px;"></div>';
@@ -3100,8 +3181,25 @@ function renderContent() {
     });
   });
 
+  document.querySelectorAll('.sales-view-btn[data-sales-view]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const nextView = btn.dataset.salesView;
+      if (nextView && nextView !== salesRateView) {
+        salesRateView = nextView;
+        try { localStorage.setItem('salesRateView', salesRateView); } catch(e) {}
+        renderContent();
+      }
+    });
+  });
+  document.querySelectorAll('.sales-grp-chip[data-sgrp]').forEach(ch => {
+    ch.addEventListener('click', () => {
+      salesGroupFilter = ch.dataset.sgrp || 'all';
+      renderContent();
+    });
+  });
+
   document.querySelectorAll('.chip[data-filter]').forEach(ch=>{ ch.addEventListener('click',()=>{ activeFilter=ch.dataset.filter; renderContent(); }); });
-  document.querySelectorAll('.mode-chip[data-mode]').forEach(ch=>{ ch.addEventListener('click',()=>{ salesMode=ch.dataset.mode; activeChartItemName=null; renderContent(); }); });
+  document.querySelectorAll('.mode-chip[data-mode]').forEach(ch=>{ ch.addEventListener('click',()=>{ salesMode=ch.dataset.mode; salesGroupFilter='all'; activeChartItemName=null; renderContent(); }); });
   document.querySelectorAll('.sort-chip').forEach(ch=>{ ch.addEventListener('click',()=>{ salesSort=ch.dataset.sort; renderContent(); }); });
   document.querySelectorAll('.date-chip').forEach(ch=>{ ch.addEventListener('click',()=>{ dateFilter=ch.dataset.date; renderContent(); }); });
   const toggleTractorsBtn = document.getElementById('toggleTractorsBtn');
@@ -3141,7 +3239,7 @@ function renderContent() {
       }
     }
 
-    document.querySelectorAll('#invList .bar-item').forEach(el => {
+    document.querySelectorAll('#invList .bar-item, #invList .inv-row').forEach(el => {
       el.style.cursor = 'pointer';
       el.addEventListener('click', () => {
         const name = el.dataset.name || '';
