@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-11-30",
-  "generatedAt": "2026-11-30T12:55:03.077622",
+  "generatedAt": "2026-11-30T12:56:07.852497",
   "weekStart": "2026-11-25",
   "weekEnd": "2026-12-01",
   "weeklyGoal": 4000000,
@@ -5331,6 +5331,13 @@
       "receipt": "live_2026-11-30_2",
       "amount": 20000.0,
       "description": "مصطفي محمد حسن",
+      "type": "كاش",
+      "date": "2026-11-30"
+    },
+    {
+      "receipt": "live_2026-11-30_3",
+      "amount": 1000.0,
+      "description": "نقدي",
       "type": "كاش",
       "date": "2026-11-30"
     }
