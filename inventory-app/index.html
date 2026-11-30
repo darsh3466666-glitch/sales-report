@@ -251,7 +251,21 @@ if (new URLSearchParams(window.location.search).get('embedded') === '1') {
   /* Compact Table View */
   .inv-table-wrap { background: var(--bg-card); border: 1.5px solid var(--line); border-radius: var(--r-md); overflow-x: auto; box-shadow: var(--sh-xs); }
   .inv-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-  .inv-table th { background: var(--bg-soft); color: var(--ink-2); font-weight: 800; font-size: 12px; padding: 8px 12px; text-align: right; border-bottom: 1.5px solid var(--line); white-space: nowrap; }
+  .inv-table th { background: var(--bg-soft); color: var(--ink-2); font-weight: 800; font-size: 12px; padding: 8px 10px; text-align: right; border-bottom: 1.5px solid var(--line); white-space: nowrap; }
+  .th-sort-btn { display: inline-flex; align-items: center; gap: 5px; background: transparent; border: none; color: inherit; font: inherit; font-weight: 800; cursor: pointer; padding: 2px 4px; border-radius: 6px; transition: var(--tr); }
+  .th-sort-btn:hover { background: var(--bg-hover); color: var(--ink); }
+  .th-sort-btn.active { color: var(--accent-ink); background: var(--accent-soft); }
+  .th-sort-ind { width: 13px; height: 13px; flex-shrink: 0; opacity: .55; }
+  .th-sort-btn.active .th-sort-ind { opacity: 1; }
+  .inv-filter-row th { background: var(--bg-card); padding: 6px 8px; border-bottom: 1.5px solid var(--line); vertical-align: middle; }
+  .th-filter-input, .th-filter-select { width: 100%; min-width: 72px; height: 30px; padding: 2px 7px; border-radius: 7px; border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); font-family: inherit; font-size: 11.5px; font-weight: 700; outline: none; transition: var(--tr); }
+  .th-filter-input:focus, .th-filter-select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .th-filter-input.is-filtered, .th-filter-select.is-filtered { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 800; }
+  .th-reset-btn { width: 28px; height: 28px; border-radius: 7px; border: 1.5px solid var(--line); background: var(--bg-soft); color: var(--ink-3); display: inline-grid; place-items: center; cursor: pointer; transition: var(--tr); }
+  .th-reset-btn:hover { border-color: var(--danger); color: var(--danger); background: var(--danger-bg); }
+  .th-reset-btn.has-active { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
+  .table-reset-btn { min-height: 36px; padding: 6px 12px; border-radius: var(--r-md); border: 1.5px solid var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-family: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; white-space: nowrap; transition: var(--tr); }
+  .table-reset-btn:hover { background: var(--accent); color: #fff; }
   .inv-table td { padding: 8px 12px; border-bottom: 1px solid var(--line-soft); color: var(--ink); vertical-align: middle; font-variant-numeric: tabular-nums; }
   .inv-table tbody tr:last-child td { border-bottom: none; }
   .inv-table tbody tr:hover td { background: var(--bg-hover); }
@@ -317,7 +331,7 @@ if (new URLSearchParams(window.location.search).get('embedded') === '1') {
   html.embedded-mode .update-bar { padding: 8px 14px; margin-bottom: 12px; }
 
   @media print {
-    .update-bar, .tabs, .search-box, .view-toggle, .inv-toolbar, .filters, .date-filters, .date-range, .btn-refresh, .print-btn, .theme-btn, .live-pill, .footer, .rec-history-toggle, .rec-actions-bar, .tractors-toggle-btn, #minutesModal { display: none !important; }
+    .update-bar, .tabs, .search-box, .view-toggle, .inv-toolbar, .filters, .date-filters, .date-range, .btn-refresh, .print-btn, .theme-btn, .live-pill, .footer, .rec-history-toggle, .rec-actions-bar, .tractors-toggle-btn, .inv-filter-row, .th-sort-ind, .table-reset-btn, #minutesModal { display: none !important; }
     html, body { background: #fff !important; color: #000 !important; font-size: 12px; height: auto !important; overflow: visible !important; overflow-x: visible !important; }
     .header { position: static !important; background: transparent !important; border-bottom: 2px solid #1a2151 !important; margin: 0 0 16px 0 !important; padding: 0 0 10px 0 !important; }
     html.embedded-mode .header { display: block !important; }
@@ -1175,6 +1189,106 @@ let activeChartItemName = null;
 let balanceView = 'grid';
 try { balanceView = localStorage.getItem('balanceView') || 'grid'; } catch(e) {}
 const openRecHistories = new Set();
+let tableSort = { col: null, dir: 'asc' };
+let tableFilters = { name: '', balance: 'all', rate: 'all', coverage: 'all', share: 'all', status: 'all' };
+
+function hasActiveTableControls() {
+  return Boolean(
+    tableSort.col ||
+    tableFilters.name ||
+    tableFilters.balance !== 'all' ||
+    tableFilters.rate !== 'all' ||
+    tableFilters.coverage !== 'all' ||
+    tableFilters.share !== 'all' ||
+    tableFilters.status !== 'all'
+  );
+}
+
+function resetTableControls() {
+  tableSort = { col: null, dir: 'asc' };
+  tableFilters = { name: '', balance: 'all', rate: 'all', coverage: 'all', share: 'all', status: 'all' };
+}
+
+function getTableStatusKey(item) {
+  const st = getStockSeverity(item);
+  if (st === 'ok' && item && item.is_idle) return 'idle';
+  return st;
+}
+
+function matchesTableColFilters(item, totalBal) {
+  const bal = parseFloat(item.balance) || 0;
+  const rate = parseFloat(item.daily_rate) || 0;
+  const cov = item.coverage_days;
+  const sharePct = totalBal > 0 ? (Math.max(0, bal) / totalBal) * 100 : 0;
+  const stKey = getTableStatusKey(item);
+
+  if (tableFilters.balance === 'pos' && bal <= 0) return false;
+  if (tableFilters.balance === 'gte1000' && bal < 1000) return false;
+  if (tableFilters.balance === 'lt100' && (bal <= 0 || bal >= 100)) return false;
+  if (tableFilters.balance === 'zero' && bal > 0) return false;
+
+  if (tableFilters.rate === 'active' && rate <= 0) return false;
+  if (tableFilters.rate === 'idle' && rate > 0) return false;
+
+  if (tableFilters.coverage === 'lte3' && (cov == null || cov > 3)) return false;
+  if (tableFilters.coverage === 'lte7' && (cov == null || cov > 7)) return false;
+  if (tableFilters.coverage === 'gt7' && (cov == null || cov <= 7)) return false;
+  if (tableFilters.coverage === 'idle' && cov != null && !item.eval_excluded) return false;
+
+  if (tableFilters.share === 'gte5' && sharePct < 5) return false;
+  if (tableFilters.share === 'gte1' && sharePct < 1) return false;
+  if (tableFilters.share === 'lt1' && sharePct >= 1) return false;
+
+  if (tableFilters.status !== 'all' && stKey !== tableFilters.status) return false;
+  return true;
+}
+
+function sortTableItems(items) {
+  if (!tableSort.col) return items;
+  const dir = tableSort.dir === 'desc' ? -1 : 1;
+  const statusRank = { critical: 0, low: 1, ok: 2, idle: 3, excluded_feed: 4 };
+  return items.slice().sort((a, b) => {
+    switch (tableSort.col) {
+      case 'name':
+        return dir * String(a.name || '').localeCompare(String(b.name || ''), 'ar');
+      case 'balance':
+      case 'share':
+        return dir * ((parseFloat(a.balance) || 0) - (parseFloat(b.balance) || 0));
+      case 'rate':
+        return dir * ((parseFloat(a.daily_rate) || 0) - (parseFloat(b.daily_rate) || 0));
+      case 'coverage': {
+        const ac = a.coverage_days;
+        const bc = b.coverage_days;
+        if (ac == null && bc == null) return 0;
+        if (ac == null) return 1;
+        if (bc == null) return -1;
+        return dir * (ac - bc);
+      }
+      case 'status':
+        return dir * ((statusRank[getTableStatusKey(a)] ?? 9) - (statusRank[getTableStatusKey(b)] ?? 9));
+      default:
+        return 0;
+    }
+  });
+}
+
+function renderSortHeader(col, label, extraCls) {
+  const isAct = tableSort.col === col;
+  const arrowSvg = isAct
+    ? (tableSort.dir === 'asc'
+        ? '<svg class="th-sort-ind" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>'
+        : '<svg class="th-sort-ind" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>')
+    : '<svg class="th-sort-ind" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 15l5 5 5-5"/><path d="M7 9l5-5 5 5"/></svg>';
+  return '<th' + (extraCls ? ' class="' + extraCls + '"' : '') + '><button type="button" class="th-sort-btn ' + (isAct ? 'active' : '') + '" data-sort-col="' + col + '">' + label + arrowSvg + '</button></th>';
+}
+
+function renderFilterSelect(col, options, cur) {
+  let h = '<select class="th-filter-select ' + (cur !== 'all' ? 'is-filtered' : '') + '" data-col-filter="' + col + '" aria-label="فلتر ' + col + '">';
+  options.forEach(([val, lbl]) => {
+    h += '<option value="' + val + '"' + (cur === val ? ' selected' : '') + '>' + lbl + '</option>';
+  });
+  return h + '</select>';
+}
 
 function isVisibleBalanceItem(item) {
   if (!item) return false;
@@ -1635,6 +1749,29 @@ function renderStockAlertsPanel(data) {
   return h;
 }
 
+function renderBalanceTableHeader() {
+  const hasAct = hasActiveTableControls();
+  const svgClear = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+  let h = '<thead><tr>';
+  h += '<th class="col-num">#</th>';
+  h += renderSortHeader('name', 'الصنف');
+  h += renderSortHeader('balance', 'الرصيد');
+  h += renderSortHeader('rate', 'السحب اليومي');
+  h += renderSortHeader('coverage', 'الكفاية');
+  h += renderSortHeader('share', 'النسبة', 'col-share');
+  h += renderSortHeader('status', 'الحالة');
+  h += '</tr><tr class="inv-filter-row">';
+  h += '<th class="col-num"><button type="button" class="th-reset-btn ' + (hasAct ? 'has-active' : '') + '" title="إعادة ضبط فلاتر الجدول" aria-label="إعادة ضبط فلاتر الجدول">' + svgClear + '</button></th>';
+  h += '<th><input type="text" class="th-filter-input ' + (tableFilters.name ? 'is-filtered' : '') + '" data-col-filter="name" placeholder="تصفية..." aria-label="تصفية الصنف" value="' + esc(tableFilters.name) + '" /></th>';
+  h += '<th>' + renderFilterSelect('balance', [['all','الكل'],['pos','> 0'],['gte1000','≥ 1 طن'],['lt100','< 100'],['zero','نفد (≤ 0)']], tableFilters.balance) + '</th>';
+  h += '<th>' + renderFilterSelect('rate', [['all','الكل'],['active','عليه سحب'],['idle','بدون سحب']], tableFilters.rate) + '</th>';
+  h += '<th>' + renderFilterSelect('coverage', [['all','الكل'],['lte3','≤ 3 أيام'],['lte7','≤ 7 أيام'],['gt7','> 7 أيام'],['idle','بدون سحب']], tableFilters.coverage) + '</th>';
+  h += '<th class="col-share">' + renderFilterSelect('share', [['all','الكل'],['gte5','≥ 5%'],['gte1','≥ 1%'],['lt1','< 1%']], tableFilters.share) + '</th>';
+  h += '<th>' + renderFilterSelect('status', [['all','الكل'],['critical','حرج جداً'],['low','منخفض'],['ok','متوفر (بسحب)'],['idle','بدون سحب'],['excluded_feed','تصنيع يومي']], tableFilters.status) + '</th>';
+  h += '</tr></thead>';
+  return h;
+}
+
 function renderBalanceTab(data) {
   const allItems = (data.inventory||[]).filter(isVisibleBalanceItem);
   const groups = data.stats && data.stats.groups;
@@ -1658,6 +1795,9 @@ function renderBalanceTab(data) {
   html += chips;
   html += '<div class="inv-toolbar">';
   html += '<div class="search-box"><svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="text" class="search-input" id="searchInput" placeholder="ابحث عن صنف..." aria-label="ابحث عن صنف" /></div>';
+  if (balanceView === 'table' && hasActiveTableControls()) {
+    html += '<button type="button" class="table-reset-btn" id="tableResetBtn">مسح فلاتر الجدول</button>';
+  }
   html += '<div class="view-toggle" role="group" aria-label="طريقة العرض">';
   html += '<button type="button" class="view-btn '+(balanceView==='grid'?'active':'')+'" data-view="grid" aria-pressed="'+(balanceView==='grid')+'">'+svgGrid+' بطاقات</button>';
   html += '<button type="button" class="view-btn '+(balanceView==='table'?'active':'')+'" data-view="table" aria-pressed="'+(balanceView==='table')+'">'+svgRows+' جدول</button>';
@@ -1674,13 +1814,20 @@ function renderBalanceTab(data) {
 
   html += '<div class="inv-groups" id="invList">';
   let globalIdx = 1;
+  let renderedTableRows = 0;
   Object.keys(grouped).sort().forEach(cat=>{
-    const items = grouped[cat];
+    const baseItems = grouped[cat];
+    const items = balanceView === 'table'
+      ? sortTableItems(baseItems.filter(it => matchesTableColFilters(it, totalBal)))
+      : baseItems;
+    if (balanceView === 'table' && !items.length) return;
+
     html += '<section class="inv-group">';
     html += renderBalanceGroupHeader(cat, items);
 
     if (balanceView === 'table') {
-      html += '<div class="inv-table-wrap"><table class="inv-table"><thead><tr><th class="col-num">#</th><th>الصنف</th><th>الرصيد</th><th>السحب اليومي</th><th>الكفاية</th><th class="col-share">النسبة</th><th>الحالة</th></tr></thead><tbody>';
+      renderedTableRows += items.length;
+      html += '<div class="inv-table-wrap"><table class="inv-table">' + renderBalanceTableHeader() + '<tbody>';
       items.forEach(item=>{
         const bal = parseFloat(item.balance)||0;
         const posBal = Math.max(0, bal);
@@ -1735,6 +1882,9 @@ function renderBalanceTab(data) {
     }
     html += '</section>';
   });
+  if (balanceView === 'table' && renderedTableRows === 0) {
+    html += '<div class="inv-table-wrap"><table class="inv-table">' + renderBalanceTableHeader() + '<tbody><tr><td colspan="7" style="text-align:center;padding:24px;color:var(--ink-3);font-weight:700;">لا توجد أصناف مطابقة لفلاتر الجدول الحالية <button type="button" class="table-reset-btn" id="tableEmptyResetBtn" style="margin-inline-start:10px;">إعادة ضبط الفلاتر</button></td></tr></tbody></table></div>';
+  }
   html += '<div class="empty-state" id="invSearchEmpty" style="display:none;"><p>لا توجد أصناف مطابقة للبحث</p></div>';
   html += '</div>';
   return html;
@@ -2834,30 +2984,93 @@ function renderContent() {
   else if (activeTab==='reconciliation') html += renderReconciliationTab(lastData);
   c.innerHTML = html;
 
+  const applyDomSearchAndTableFilters = () => {
+    const siEl = document.getElementById('searchInput');
+    const globalQ = (siEl ? siEl.value : '').toLowerCase().trim();
+    const colNameQ = (activeTab === 'balance' && balanceView === 'table' ? (tableFilters.name || '') : '').toLowerCase().trim();
+    const hasNameFilter = Boolean(globalQ || colNameQ);
+    let totalVisible = 0;
+
+    document.querySelectorAll('#invList .bar-item, #invList .inv-row, #invList .price-item, #invList .cust-item').forEach(it => {
+      const nm = it.dataset.name || '';
+      const match = (!globalQ || nm.includes(globalQ)) && (!colNameQ || nm.includes(colNameQ));
+      it.style.display = match ? '' : 'none';
+      if (match) totalVisible++;
+    });
+
+    document.querySelectorAll('#invList .inv-group').forEach(grp => {
+      const rows = grp.querySelectorAll('.bar-item, .inv-row');
+      let vis = 0;
+      rows.forEach(r => { if (r.style.display !== 'none') vis++; });
+      const activeInside = grp.contains(document.activeElement);
+      grp.style.display = (vis > 0 || activeInside) ? '' : 'none';
+      const cntEl = grp.querySelector('.group-count');
+      if (cntEl) {
+        const total = cntEl.dataset.total || rows.length;
+        cntEl.textContent = hasNameFilter ? (vis + ' / ' + total + ' صنف') : (total + ' صنف');
+      }
+    });
+
+    const emptyEl = document.getElementById('invSearchEmpty');
+    if (emptyEl) {
+      const hasAnyRows = document.querySelectorAll('#invList .bar-item, #invList .inv-row, #invList .price-item, #invList .cust-item').length > 0;
+      emptyEl.style.display = (hasAnyRows && totalVisible === 0) ? 'block' : 'none';
+    }
+    document.querySelectorAll('.th-reset-btn').forEach(btn => btn.classList.toggle('has-active', hasActiveTableControls()));
+  };
+
   const si = document.getElementById('searchInput');
   if (si) {
-    si.addEventListener('input', e => {
-      const q = e.target.value.toLowerCase().trim();
-      let totalVisible = 0;
-      document.querySelectorAll('#invList .bar-item, #invList .inv-row, #invList .price-item, #invList .cust-item').forEach(it => {
-        const match = (it.dataset.name || '').includes(q);
-        it.style.display = match ? '' : 'none';
-        if (match) totalVisible++;
+    si.addEventListener('input', applyDomSearchAndTableFilters);
+  }
+
+  document.querySelectorAll('.th-filter-input[data-col-filter="name"]').forEach(inp => {
+    inp.addEventListener('input', e => {
+      const val = e.target.value;
+      tableFilters.name = val;
+      document.querySelectorAll('.th-filter-input[data-col-filter="name"]').forEach(other => {
+        if (other !== inp) other.value = val;
+        other.classList.toggle('is-filtered', Boolean(val.trim()));
       });
-      document.querySelectorAll('#invList .inv-group').forEach(grp => {
-        const rows = grp.querySelectorAll('.bar-item, .inv-row');
-        let vis = 0;
-        rows.forEach(r => { if (r.style.display !== 'none') vis++; });
-        grp.style.display = vis > 0 ? '' : 'none';
-        const cntEl = grp.querySelector('.group-count');
-        if (cntEl) {
-          const total = cntEl.dataset.total || rows.length;
-          cntEl.textContent = q ? (vis + ' / ' + total + ' صنف') : (total + ' صنف');
-        }
-      });
-      const emptyEl = document.getElementById('invSearchEmpty');
-      if (emptyEl) emptyEl.style.display = totalVisible === 0 ? 'block' : 'none';
+      applyDomSearchAndTableFilters();
     });
+  });
+
+  document.querySelectorAll('.th-filter-select[data-col-filter]').forEach(sel => {
+    sel.addEventListener('change', () => {
+      const col = sel.dataset.colFilter;
+      if (col) {
+        tableFilters[col] = sel.value;
+        renderContent();
+      }
+    });
+  });
+
+  document.querySelectorAll('.th-sort-btn[data-sort-col]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const col = btn.dataset.sortCol;
+      if (!col) return;
+      const defaultDir = (col === 'name' || col === 'coverage' || col === 'status') ? 'asc' : 'desc';
+      if (tableSort.col !== col) {
+        tableSort = { col, dir: defaultDir };
+      } else if (tableSort.dir === defaultDir) {
+        tableSort = { col, dir: defaultDir === 'asc' ? 'desc' : 'asc' };
+      } else {
+        tableSort = { col: null, dir: 'asc' };
+      }
+      renderContent();
+    });
+  });
+
+  document.querySelectorAll('.th-reset-btn, #tableResetBtn, #tableEmptyResetBtn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      resetTableControls();
+      renderContent();
+    });
+  });
+
+  if (activeTab === 'balance' && balanceView === 'table' && tableFilters.name) {
+    applyDomSearchAndTableFilters();
   }
 
   document.querySelectorAll('.view-btn[data-view]').forEach(btn => {
