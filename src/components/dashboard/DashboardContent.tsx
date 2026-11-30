@@ -292,14 +292,18 @@ export function DashboardContent({
     if (stockEval?.alerts?.length) {
       for (const a of stockEval.alerts) {
         const isCrit = a.stock_status === "critical";
+        const rawCov = a.coverage_days ?? 0;
+        const roundedCov = Math.round(rawCov);
         const covLabel =
           a.balance <= 0
             ? "نفد الرصيد"
-            : `يكفي ${fmtNumber(a.coverage_days ?? 0, 1)} يوم`;
+            : roundedCov < 1
+              ? "أقل من يوم"
+              : `يكفي ${fmtNumber(roundedCov, 0)} يوم`;
         list.push({
           type: isCrit ? "danger" : "warning",
           title: `${isCrit ? "مخزون حرج" : "مخزون منخفض"}: ${a.name}`,
-          msg: `الرصيد ${fmtNumber(a.balance, 1)} ${a.unit} | السحب اليومي ${fmtNumber(a.daily_rate, 1)}/ي (${covLabel} من مهلة ${a.lead_days} أيام)`,
+          msg: `الرصيد ${fmtNumber(a.balance, 0)} ${a.unit} | السحب اليومي ${fmtNumber(a.daily_rate, a.daily_rate >= 10 ? 0 : 1)}/ي (${covLabel} من مهلة ${a.lead_days} أيام)`,
           meta: `لتغطية المهلة: +${fmtNumber(Math.ceil(a.deficit_for_lead), 0)} ${a.unit} | مقترح التموين (${a.target_days} ي): +${fmtNumber(Math.ceil(a.recommended_refill_qty), 0)} ${a.unit}`,
           linkTo: "/inventory",
         });
