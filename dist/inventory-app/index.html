@@ -1547,7 +1547,7 @@ function renderKPIs(data, tab) {
       cards = '<div class="kpi-card accent"><div class="kpi-icon">'+svgBox+'</div><div class="kpi-label">أصناف بسحب مخزني</div><div class="kpi-value">'+activeWh.filter(i=>(i.out_30d||0)>0).length+'</div><div class="kpi-sub">خلال آخر 30 يوم</div></div>' +
               '<div class="kpi-card success"><div class="kpi-icon">'+svgTrending+'</div><div class="kpi-label">صافي سحب المخزن (30 ي)</div><div class="kpi-value">'+fmt(total30Out)+'</div><div class="kpi-sub">مبيعات مخزن + تصنيع</div></div>' +
               '<div class="kpi-card warning"><div class="kpi-icon">'+svgList+'</div><div class="kpi-label">سحب كارت التصنيع (30 ي)</div><div class="kpi-value">'+fmt(total30Mfg)+'</div><div class="kpi-sub">كيلو / وحدة</div></div>' +
-              '<div class="kpi-card info"><div class="kpi-icon">'+svgWarn+'</div><div class="kpi-label">جرارات مستبعدة (30 ي)</div><div class="kpi-value">'+fmt(tractors30)+'</div><div class="kpi-sub">'+tractorsCount30+' شحنة من برا برا</div></div>';
+              '<div class="kpi-card info"><div class="kpi-icon">'+svgWarn+'</div><div class="kpi-label">جرارات مستبعدة (30 ي)</div><div class="kpi-value">'+fmt(tractors30)+'</div><div class="kpi-sub">'+tractorsCount30+' شحنة توريد مباشر</div></div>';
     } else {
       const soldItems = invItems.filter(i => i.total_out > 0);
       const totalOut = soldItems.reduce((sum, i) => sum + i.total_out, 0);
@@ -2001,7 +2001,7 @@ function renderTractorsAuditCard(data) {
   let h = '<div class="tractors-audit-card">';
   h += '<div class="tractors-audit-head">';
   h += '  <div class="tractors-audit-info">';
-  h += '    <div class="tractors-audit-title">' + svgTruck + '<span>الجرارات المباشرة المستبعدة من تقييم المخزن (من برا برا)</span></div>';
+  h += '    <div class="tractors-audit-title">' + svgTruck + '<span>الجرارات المباشرة المستبعدة من تقييم المخزن (توريد مباشر للعملاء)</span></div>';
   h += '    <div class="tractors-audit-sub">آخر 30 يوم: <strong>' + (tr.count_30d || 0) + '</strong> شحنة بإجمالي <strong>' + fmt(tr.total_30d_kg || 0) + ' كجم</strong> (' + fmt(total30Ton) + ' طن) &bull; الإجمالي الكلي: <strong>' + (tr.count_all || 0) + '</strong> شحنة (' + fmt(totalAllTon) + ' طن)</div>';
   h += '  </div>';
   if (rows.length) {
