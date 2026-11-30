@@ -87,11 +87,13 @@ if (new URLSearchParams(window.location.search).get('embedded') === '1') {
   .kpi-card.accent::after { background: var(--accent); }
   .kpi-card.success::after { background: var(--success); }
   .kpi-card.warning::after { background: var(--warning); }
+  .kpi-card.danger::after { background: var(--danger); }
   .kpi-card.info::after { background: var(--info); }
   .kpi-icon { width: 38px; height: 38px; border-radius: var(--r-sm); display: grid; place-items: center; margin-bottom: 8px; }
   .kpi-card.accent .kpi-icon { background: var(--accent-soft); color: var(--accent-ink); }
   .kpi-card.success .kpi-icon { background: var(--success-bg); color: var(--success); }
   .kpi-card.warning .kpi-icon { background: var(--warning-bg); color: var(--warning); }
+  .kpi-card.danger .kpi-icon { background: var(--danger-bg); color: var(--danger); }
   .kpi-card.info .kpi-icon { background: var(--info-bg); color: var(--info); }
   .kpi-icon svg { width: 20px; height: 20px; }
   .kpi-label { font-size: 12px; color: var(--ink-2); font-weight: 700; margin-bottom: 3px; }
@@ -156,6 +158,7 @@ if (new URLSearchParams(window.location.search).get('embedded') === '1') {
   .group-count { font-size: 11.5px; font-weight: 800; color: var(--accent-ink); background: var(--accent-soft); padding: 2px 9px; border-radius: 999px; font-variant-numeric: tabular-nums; }
   .group-total { font-size: 12px; font-weight: 700; color: var(--ink-2); background: var(--bg-soft); padding: 2px 9px; border-radius: 999px; font-variant-numeric: tabular-nums; }
   .group-low-pill { font-size: 11.5px; font-weight: 800; color: var(--warning-ink); background: var(--warning-bg); padding: 2px 9px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+  .group-crit-pill { font-size: 11.5px; font-weight: 800; color: var(--danger-ink); background: var(--danger-bg); padding: 2px 9px; border-radius: 999px; font-variant-numeric: tabular-nums; }
 
   .bar-item { background: var(--bg-card); border-radius: var(--r-md); padding: 11px 13px; box-shadow: var(--sh-xs); border: 1.5px solid var(--line); transition: var(--tr); display: flex; flex-direction: column; justify-content: space-between; gap: 7px; min-width: 0; }
   .bar-item:hover { box-shadow: var(--sh-sm); border-color: var(--accent-light); }
@@ -199,6 +202,51 @@ if (new URLSearchParams(window.location.search).get('embedded') === '1') {
   .bar-item-badge.low::before { background: var(--warning); }
   .bar-item-badge.out { background: var(--danger-bg); color: var(--danger-ink); }
   .bar-item-badge.out::before { background: var(--danger); }
+  .bar-item-badge.idle { background: var(--bg-soft); color: var(--ink-3); }
+  .bar-item-badge.idle::before { background: var(--ink-3); }
+
+  /* Stock Evaluation & Alerts Panel */
+  .stock-alerts-panel { background: var(--bg-card); border: 1.5px solid var(--line); border-radius: var(--r-lg); padding: 14px 16px; margin-bottom: 16px; box-shadow: var(--sh-sm); }
+  .stock-alerts-panel.has-critical { border-color: var(--danger); }
+  .stock-alerts-panel.has-warning { border-color: var(--warning); }
+  .stock-alerts-panel.all-ok { border-color: var(--success); }
+  .stock-alerts-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .stock-alerts-title { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 900; color: var(--ink); }
+  .stock-alerts-icon { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; flex-shrink: 0; }
+  .stock-alerts-icon.danger { background: var(--danger-bg); color: var(--danger); }
+  .stock-alerts-icon.warning { background: var(--warning-bg); color: var(--warning); }
+  .stock-alerts-icon.ok { background: var(--success-bg); color: var(--success); }
+  .stock-alerts-icon svg { width: 18px; height: 18px; }
+  .stock-alerts-rule { font-size: 11.5px; font-weight: 700; color: var(--ink-3); background: var(--bg-soft); padding: 4px 10px; border-radius: 999px; }
+  .stock-alerts-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  @media (min-width: 768px) { .stock-alerts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 1120px) { .stock-alerts-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .stock-alert-card { background: var(--bg); border: 1.5px solid var(--line); border-inline-start: 4px solid var(--warning); border-radius: var(--r-md); padding: 11px 13px; display: flex; flex-direction: column; gap: 6px; }
+  .stock-alert-card.critical { border-inline-start-color: var(--danger); background: var(--danger-bg); }
+  .stock-alert-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .stock-alert-name { font-size: 14.5px; font-weight: 900; color: var(--ink); line-height: 1.3; }
+  .stock-alert-grp { font-size: 11px; font-weight: 700; color: var(--ink-3); }
+  .stock-alert-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; font-size: 12px; }
+  .stock-alert-metric { background: var(--bg-card); border: 1px solid var(--line-soft); border-radius: 8px; padding: 5px 8px; }
+  .stock-alert-metric-lbl { font-size: 10.5px; font-weight: 700; color: var(--ink-3); }
+  .stock-alert-metric-val { font-size: 13px; font-weight: 900; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .stock-alert-reorder { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11.5px; font-weight: 800; padding-top: 4px; border-top: 1px dashed var(--line); }
+  .reorder-pill { padding: 3px 9px; border-radius: 6px; background: var(--bg-card); border: 1px solid var(--line); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .reorder-pill strong { color: var(--accent-ink); }
+  .item-eval-sub { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; font-size: 11.5px; font-weight: 700; color: var(--ink-3); padding-top: 2px; }
+  .item-cov-pill { padding: 2px 7px; border-radius: 6px; font-weight: 800; font-variant-numeric: tabular-nums; background: var(--bg-soft); color: var(--ink-2); }
+  .item-cov-pill.low { background: var(--warning-bg); color: var(--warning-ink); }
+  .item-cov-pill.out { background: var(--danger-bg); color: var(--danger-ink); }
+  .item-cov-pill.ok { background: var(--success-bg); color: var(--success-ink); }
+
+  /* Tractors Audit Section */
+  .tractors-audit-card { background: var(--bg-card); border: 1.5px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; margin-bottom: 14px; box-shadow: var(--sh-xs); }
+  .tractors-audit-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .tractors-audit-info { display: flex; flex-direction: column; gap: 2px; }
+  .tractors-audit-title { font-size: 14px; font-weight: 900; color: var(--ink); display: flex; align-items: center; gap: 7px; }
+  .tractors-audit-sub { font-size: 12px; font-weight: 600; color: var(--ink-3); }
+  .tractors-toggle-btn { min-height: 36px; padding: 6px 12px; border-radius: var(--r-sm); border: 1.5px solid var(--line); background: var(--bg-soft); color: var(--ink); font-size: 12px; font-weight: 800; cursor: pointer; font-family: inherit; transition: var(--tr); }
+  .tractors-toggle-btn:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
 
   /* Compact Table View */
   .inv-table-wrap { background: var(--bg-card); border: 1.5px solid var(--line); border-radius: var(--r-md); overflow-x: auto; box-shadow: var(--sh-xs); }
@@ -269,7 +317,7 @@ if (new URLSearchParams(window.location.search).get('embedded') === '1') {
   html.embedded-mode .update-bar { padding: 8px 14px; margin-bottom: 12px; }
 
   @media print {
-    .update-bar, .tabs, .search-box, .view-toggle, .inv-toolbar, .filters, .date-filters, .date-range, .btn-refresh, .print-btn, .theme-btn, .live-pill, .footer, .rec-history-toggle, .rec-actions-bar, #minutesModal { display: none !important; }
+    .update-bar, .tabs, .search-box, .view-toggle, .inv-toolbar, .filters, .date-filters, .date-range, .btn-refresh, .print-btn, .theme-btn, .live-pill, .footer, .rec-history-toggle, .rec-actions-bar, .tractors-toggle-btn, #minutesModal { display: none !important; }
     html, body { background: #fff !important; color: #000 !important; font-size: 12px; height: auto !important; overflow: visible !important; overflow-x: visible !important; }
     .header { position: static !important; background: transparent !important; border-bottom: 2px solid #1a2151 !important; margin: 0 0 16px 0 !important; padding: 0 0 10px 0 !important; }
     html.embedded-mode .header { display: block !important; }
@@ -1121,10 +1169,34 @@ let dateFilter = 'all';
 let customDateStart = null;
 let customDateEnd = null;
 let salesSort = 'rate';
+let salesMode = 'warehouse';
+let showTractorsLog = false;
 let activeChartItemName = null;
 let balanceView = 'grid';
 try { balanceView = localStorage.getItem('balanceView') || 'grid'; } catch(e) {}
 const openRecHistories = new Set();
+
+function isVisibleBalanceItem(item) {
+  if (!item) return false;
+  if (item.stock_status === 'inactive') return false;
+  if (item.stock_status === 'critical' || item.is_active_depleted) return true;
+  return (parseFloat(item.balance) || 0) >= 1;
+}
+
+function getStockSeverity(item) {
+  if (!item) return 'ok';
+  if (item.stock_status) return item.stock_status;
+  const n = parseFloat(item.balance);
+  if (isNaN(n) || n <= 0) return 'critical';
+  if (n < 50) return 'low';
+  return 'ok';
+}
+
+function formatDaysLabel(cov) {
+  if (cov == null || isNaN(cov)) return 'بدون سحب (30 يوم)';
+  if (cov <= 0) return 'نفد الرصيد';
+  return 'يكفي ' + fmt(cov) + ' يوم';
+}
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -1163,11 +1235,22 @@ function filterExcludedItems(data) {
   if (data.invoices && data.invoices.items) {
     data.invoices.items = data.invoices.items.filter(i => !isExcluded(i.name, ''));
   }
+  // Filter stock evaluation items & alerts
+  if (data.stock_evaluation) {
+    if (data.stock_evaluation.warehouse_items) {
+      data.stock_evaluation.warehouse_items = data.stock_evaluation.warehouse_items.filter(i => !isExcluded(i.name, i.group));
+    }
+    if (data.stock_evaluation.alerts) {
+      data.stock_evaluation.alerts = data.stock_evaluation.alerts.filter(a => !isExcluded(a.name, a.group));
+    }
+  }
   // Recalculate stats after filtering
   if (data.inventory) {
     const inv = data.inventory;
     const totalBalance = inv.reduce((s, i) => s + (parseFloat(i.balance) || 0), 0);
-    const lowStock = inv.filter(i => (parseFloat(i.balance) || 0) > 0 && (parseFloat(i.balance) || 0) < 50).length;
+    const criticalStock = inv.filter(i => getStockSeverity(i) === 'critical').length;
+    const lowStock = inv.filter(i => getStockSeverity(i) === 'low').length;
+    const okStock = inv.filter(i => getStockSeverity(i) === 'ok').length;
     const groups = {};
     inv.forEach(i => {
       const g = i.group || 'غير مصنف';
@@ -1178,7 +1261,10 @@ function filterExcludedItems(data) {
     if (!data.stats) data.stats = {};
     data.stats.total_items = inv.length;
     data.stats.total_balance = Math.round(totalBalance * 1000) / 1000;
+    data.stats.critical_stock = criticalStock;
     data.stats.low_stock = lowStock;
+    data.stats.low_and_critical_stock = criticalStock + lowStock;
+    data.stats.ok_stock = okStock;
     data.stats.groups = groups;
     if (data.invoices && data.invoices.items) {
       data.stats.total_transactions = data.invoices.items.reduce((s, i) => s + (i.invoice_count || 0), 0);
@@ -1195,7 +1281,21 @@ function fmt(n) {
   return num.toLocaleString('en-US',{maximumFractionDigits:3});
 }
 function pct(n) { return n.toFixed(1)+'%'; }
-function badge(b) { const n=parseFloat(b); if(isNaN(n)||n<=0) return {cls:'out',t:'نفد'}; if(n<50) return {cls:'low',t:'منخفض'}; return {cls:'ok',t:'متوفر'}; }
+function badge(itemOrBal) {
+  if (itemOrBal && typeof itemOrBal === 'object') {
+    const st = getStockSeverity(itemOrBal);
+    const b = parseFloat(itemOrBal.balance) || 0;
+    if (st === 'critical') return { cls: 'out', t: b <= 0 ? 'نفد (حرج)' : 'حرج جداً' };
+    if (st === 'low') return { cls: 'low', t: 'منخفض' };
+    if (st === 'excluded_feed') return b <= 0 ? { cls: 'out', t: 'نفد (تصنيع يومي)' } : { cls: 'ok', t: 'متوفر (تصنيع يومي)' };
+    if (itemOrBal.is_idle) return { cls: 'idle', t: 'متوفر (بدون سحب)' };
+    return { cls: 'ok', t: 'متوفر' };
+  }
+  const n = parseFloat(itemOrBal);
+  if (isNaN(n) || n <= 0) return { cls: 'out', t: 'نفد' };
+  if (n < 50) return { cls: 'low', t: 'منخفض' };
+  return { cls: 'ok', t: 'متوفر' };
+}
 function colorCls(i) { return 'c'+((i%10)+1); }
 
 // Theme toggle
@@ -1239,13 +1339,16 @@ function renderKPIs(data, tab) {
   let cards = '';
   
   if (tab === 'balance') {
-    const validInv = inv.filter(i => (parseFloat(i.balance)||0) >= 1);
-    const validLow = validInv.filter(i => (parseFloat(i.balance)||0) < 50).length;
+    const validInv = inv.filter(isVisibleBalanceItem);
+    const critCnt = validInv.filter(i => getStockSeverity(i) === 'critical').length;
+    const lowCnt = validInv.filter(i => getStockSeverity(i) === 'low').length;
+    const needOrderCnt = critCnt + lowCnt;
     const validTotalBal = validInv.reduce((sum, i) => sum + (parseFloat(i.balance)||0), 0);
-    
-    cards = '<div class="kpi-card accent"><div class="kpi-icon">'+svgBox+'</div><div class="kpi-label">إجمالي الأصناف</div><div class="kpi-value">'+validInv.length+'</div><div class="kpi-sub">صنف</div></div>' +
+    const kpiSeverityCls = critCnt > 0 ? 'danger' : 'warning';
+
+    cards = '<div class="kpi-card accent"><div class="kpi-icon">'+svgBox+'</div><div class="kpi-label">إجمالي الأصناف</div><div class="kpi-value">'+validInv.length+'</div><div class="kpi-sub">صنف نشط بالمخزن</div></div>' +
             '<div class="kpi-card success"><div class="kpi-icon">'+svgCheck+'</div><div class="kpi-label">إجمالي الأرصدة</div><div class="kpi-value">'+fmt(validTotalBal)+'</div><div class="kpi-sub">كيلو/وحدة</div></div>' +
-            '<div class="kpi-card warning"><div class="kpi-icon">'+svgWarn+'</div><div class="kpi-label">منخفضة</div><div class="kpi-value">'+validLow+'</div><div class="kpi-sub">تحت 50 كيلو</div></div>' +
+            '<div class="kpi-card '+kpiSeverityCls+'"><div class="kpi-icon">'+svgWarn+'</div><div class="kpi-label">تنبيهات المخزون</div><div class="kpi-value">'+needOrderCnt+'</div><div class="kpi-sub">'+(critCnt > 0 ? critCnt+' حرج • ' : '')+lowCnt+' منخفض (مهلة 3/7 أيام)</div></div>' +
             '<div class="kpi-card info"><div class="kpi-icon">'+svgList+'</div><div class="kpi-label">إجمالي الفواتير</div><div class="kpi-value">'+fmt(s.total_transactions||0)+'</div><div class="kpi-sub">حركة</div></div>';
   } else if (tab === 'customers') {
     let custMap = {};
@@ -1301,14 +1404,28 @@ function renderKPIs(data, tab) {
             '<div class="kpi-card success"><div class="kpi-icon">'+svgCheck+'</div><div class="kpi-label">أصناف بها زيادة</div><div class="kpi-value">'+fmt(sum.surplus_items_count||0)+'</div><div class="kpi-sub">'+surplusSub+'</div></div>' +
             '<div class="kpi-card info"><div class="kpi-icon">'+svgTrending+'</div><div class="kpi-label">متوسط العجز في الطن</div><div class="kpi-value">'+(sum.avg_kg_per_ton||0)+'</div><div class="kpi-sub">كجم / طن (للخامات والأعلاف)</div></div>';
   } else {
-    // top, least, salesrate
-    const soldItems = invItems.filter(i => i.total_out > 0);
-    const totalOut = soldItems.reduce((sum, i) => sum + i.total_out, 0);
-    const totalRev = soldItems.reduce((sum, i) => sum + i.total_revenue, 0);
-    cards = '<div class="kpi-card accent"><div class="kpi-icon">'+svgBox+'</div><div class="kpi-label">أصناف مباعة</div><div class="kpi-value">'+soldItems.length+'</div><div class="kpi-sub">صنف</div></div>' +
-            '<div class="kpi-card success"><div class="kpi-icon">'+svgTrending+'</div><div class="kpi-label">إجمالي المسحوبات</div><div class="kpi-value">'+fmt(totalOut)+'</div><div class="kpi-sub">كيلو</div></div>' +
-            '<div class="kpi-card warning"><div class="kpi-icon">'+svgMoney+'</div><div class="kpi-label">إجمالي المبيعات</div><div class="kpi-value">'+fmt(totalRev)+'</div><div class="kpi-sub">جنيه</div></div>' +
-            '<div class="kpi-card info"><div class="kpi-icon">'+svgList+'</div><div class="kpi-label">إجمالي الفواتير</div><div class="kpi-value">'+fmt(s.total_transactions||0)+'</div><div class="kpi-sub">حركة</div></div>';
+    // salesrate
+    const se = data.stock_evaluation || {};
+    const whItems = se.warehouse_items || [];
+    if (tab === 'salesrate' && salesMode === 'warehouse' && whItems.length) {
+      const activeWh = whItems.filter(i => (i.out_30d || 0) > 0 || (i.total_out || 0) > 0);
+      const total30Out = activeWh.reduce((sum, i) => sum + (i.out_30d || 0), 0);
+      const total30Mfg = activeWh.reduce((sum, i) => sum + (i.mfg_30d || 0), 0);
+      const tractors30 = (se.tractors && se.tractors.total_30d_kg) || 0;
+      const tractorsCount30 = (se.tractors && se.tractors.count_30d) || 0;
+      cards = '<div class="kpi-card accent"><div class="kpi-icon">'+svgBox+'</div><div class="kpi-label">أصناف بسحب مخزني</div><div class="kpi-value">'+activeWh.filter(i=>(i.out_30d||0)>0).length+'</div><div class="kpi-sub">خلال آخر 30 يوم</div></div>' +
+              '<div class="kpi-card success"><div class="kpi-icon">'+svgTrending+'</div><div class="kpi-label">صافي سحب المخزن (30 ي)</div><div class="kpi-value">'+fmt(total30Out)+'</div><div class="kpi-sub">مبيعات مخزن + تصنيع</div></div>' +
+              '<div class="kpi-card warning"><div class="kpi-icon">'+svgList+'</div><div class="kpi-label">سحب كارت التصنيع (30 ي)</div><div class="kpi-value">'+fmt(total30Mfg)+'</div><div class="kpi-sub">كيلو / وحدة</div></div>' +
+              '<div class="kpi-card info"><div class="kpi-icon">'+svgWarn+'</div><div class="kpi-label">جرارات مستبعدة (30 ي)</div><div class="kpi-value">'+fmt(tractors30)+'</div><div class="kpi-sub">'+tractorsCount30+' شحنة من برا برا</div></div>';
+    } else {
+      const soldItems = invItems.filter(i => i.total_out > 0);
+      const totalOut = soldItems.reduce((sum, i) => sum + i.total_out, 0);
+      const totalRev = soldItems.reduce((sum, i) => sum + i.total_revenue, 0);
+      cards = '<div class="kpi-card accent"><div class="kpi-icon">'+svgBox+'</div><div class="kpi-label">أصناف مباعة</div><div class="kpi-value">'+soldItems.length+'</div><div class="kpi-sub">صنف</div></div>' +
+              '<div class="kpi-card success"><div class="kpi-icon">'+svgTrending+'</div><div class="kpi-label">إجمالي المسحوبات</div><div class="kpi-value">'+fmt(totalOut)+'</div><div class="kpi-sub">كيلو</div></div>' +
+              '<div class="kpi-card warning"><div class="kpi-icon">'+svgMoney+'</div><div class="kpi-label">إجمالي المبيعات</div><div class="kpi-value">'+fmt(totalRev)+'</div><div class="kpi-sub">جنيه</div></div>' +
+              '<div class="kpi-card info"><div class="kpi-icon">'+svgList+'</div><div class="kpi-label">إجمالي الفواتير</div><div class="kpi-value">'+fmt(s.total_transactions||0)+'</div><div class="kpi-sub">حركة</div></div>';
+    }
   }
   
   return '<div class="kpi-grid">' + cards + '</div>';
@@ -1361,6 +1478,7 @@ function filterByDate(items) {
 
   return items.map(item => {
     let filteredQty = 0; let filteredCount = 0;
+    let filteredSalesWh = 0; let filteredMfg = 0; let filteredTractors = 0;
     let custMap = {};
     if (item.daily_out) {
       Object.entries(item.daily_out).forEach(([date, qty]) => {
@@ -1371,6 +1489,21 @@ function filterByDate(items) {
             filteredCount++;
           }
         } catch(e) {}
+      });
+    }
+    if (item.daily_sales_wh) {
+      Object.entries(item.daily_sales_wh).forEach(([date, qty]) => {
+        try { const td = new Date(date); if (td >= startDate && (!endDate || td < endDate)) filteredSalesWh += qty; } catch(e) {}
+      });
+    }
+    if (item.daily_mfg) {
+      Object.entries(item.daily_mfg).forEach(([date, qty]) => {
+        try { const td = new Date(date); if (td >= startDate && (!endDate || td < endDate)) filteredMfg += qty; } catch(e) {}
+      });
+    }
+    if (item.daily_tractors) {
+      Object.entries(item.daily_tractors).forEach(([date, qty]) => {
+        try { const td = new Date(date); if (td >= startDate && (!endDate || td < endDate)) filteredTractors += qty; } catch(e) {}
       });
     }
     // Use daily_customers if available, otherwise use top_customers as fallback
@@ -1394,8 +1527,18 @@ function filterByDate(items) {
       ? Object.entries(custMap).map(([n,q])=>({name:n,qty:Math.round(q*1000)/1000}))
       : null;
     const ratio = item.total_out > 0 ? filteredQty / item.total_out : 0;
-    const filteredRev = item.total_revenue * ratio;
-    return { ...item, total_out: Math.round(filteredQty*1000)/1000, total_revenue: Math.round(filteredRev*100)/100, invoice_count: filteredCount, top_customers: topCusts, all_customers: allCusts };
+    const filteredRev = (item.total_revenue || 0) * ratio;
+    return {
+      ...item,
+      total_out: Math.round(filteredQty*1000)/1000,
+      total_sales_wh: Math.round(filteredSalesWh*1000)/1000,
+      total_mfg: Math.round(filteredMfg*1000)/1000,
+      total_tractors: Math.round(filteredTractors*1000)/1000,
+      total_revenue: Math.round(filteredRev*100)/100,
+      invoice_count: filteredCount,
+      top_customers: topCusts,
+      all_customers: allCusts
+    };
   }).filter(i => i.invoice_count > 0);
 }
 
@@ -1415,7 +1558,8 @@ function renderDateFilters() {
 
 function renderBalanceGroupHeader(cat, items) {
   const totalGrpBal = items.reduce((s, i) => s + (parseFloat(i.balance) || 0), 0);
-  const lowCnt = items.filter(i => { const b = parseFloat(i.balance) || 0; return b > 0 && b < 50; }).length;
+  const critCnt = items.filter(i => getStockSeverity(i) === 'critical').length;
+  const lowCnt = items.filter(i => getStockSeverity(i) === 'low').length;
   const units = [...new Set(items.map(i => (i.unit || '').trim()).filter(Boolean))];
   const unitLabel = units.length === 1 ? units[0] : '';
   const isKilo = unitLabel.includes('كيلو');
@@ -1425,6 +1569,7 @@ function renderBalanceGroupHeader(cat, items) {
   let h = '<div class="group-header">';
   h += '<div class="group-title"><span class="group-icon">' + svgLayer + '</span><span>' + esc(cat) + '</span></div>';
   h += '<div class="group-meta">';
+  if (critCnt > 0) h += '<span class="group-crit-pill">' + critCnt + ' حرج</span>';
   if (lowCnt > 0) h += '<span class="group-low-pill">' + lowCnt + ' منخفض</span>';
   if (totalGrpBal > 0) h += '<span class="group-total">الإجمالي: ' + fmt(totalGrpBal) + (unitLabel ? ' ' + esc(unitLabel) : '') + tonNote + '</span>';
   h += '<span class="group-count" data-total="' + items.length + '">' + items.length + ' صنف</span>';
@@ -1432,24 +1577,85 @@ function renderBalanceGroupHeader(cat, items) {
   return h;
 }
 
+function renderStockAlertsPanel(data) {
+  const se = data.stock_evaluation;
+  if (!se) return '';
+  const alerts = se.alerts || [];
+  const cfg = se.config || {};
+  const tractors = se.tractors || {};
+  const critCount = alerts.filter(a => a.stock_status === 'critical').length;
+  const lowCount = alerts.filter(a => a.stock_status === 'low').length;
+
+  const panelCls = critCount > 0 ? 'has-critical' : (lowCount > 0 ? 'has-warning' : 'all-ok');
+  const iconCls = critCount > 0 ? 'danger' : (lowCount > 0 ? 'warning' : 'ok');
+  const svgAlert = critCount > 0 || lowCount > 0
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>';
+
+  let h = '<div class="stock-alerts-panel ' + panelCls + '">';
+  h += '<div class="stock-alerts-head">';
+  h += '<div class="stock-alerts-title"><span class="stock-alerts-icon ' + iconCls + '">' + svgAlert + '</span><span>';
+  if (!alerts.length) {
+    h += 'جميع الأصناف النشطة فوق مهلة الأمان المطلوبة';
+  } else {
+    h += 'تنبيهات إعادة الطلب والانخفاض (' + alerts.length + ' ' + (alerts.length === 1 ? 'صنف' : 'أصناف') + ')';
+  }
+  h += '</span></div>';
+  h += '<span class="stock-alerts-rule">خامات: مهلة ' + (cfg.raw_lead_days || 3) + ' أيام (بدون الجرارات) | إضافات وشكاير: مهلة ' + (cfg.additive_lead_days || 7) + ' أيام</span>';
+  h += '</div>';
+
+  if (!alerts.length) {
+    h += '<div style="font-size:12.5px;color:var(--ink-2);font-weight:600;">تقييم آخر 30 يوم من المخزن الفعلي' + (tractors.total_30d_kg > 0 ? ' (تم عزل ' + fmt(Math.round(tractors.total_30d_kg / 10) / 100) + ' طن جرارات مباشرة)' : '') + ' — لا توجد أصناف دون حد المهلة.</div>';
+    h += '</div>';
+    return h;
+  }
+
+  h += '<div class="stock-alerts-grid">';
+  alerts.forEach(a => {
+    const isCrit = a.stock_status === 'critical';
+    const covText = (a.balance <= 0) ? 'نفد الرصيد' : ('يكفي ' + fmt(a.coverage_days) + ' يوم');
+    const unit = a.unit || 'كيلو';
+    h += '<div class="stock-alert-card ' + (isCrit ? 'critical' : '') + '">';
+    h += '  <div class="stock-alert-top">';
+    h += '    <div><div class="stock-alert-name">' + esc(a.name) + '</div><div class="stock-alert-grp">' + esc(a.group) + ' • مهلة ' + a.lead_days + ' أيام</div></div>';
+    h += '    <span class="bar-item-badge ' + (isCrit ? 'out' : 'low') + '">' + esc(a.stock_status_label) + '</span>';
+    h += '  </div>';
+    h += '  <div class="stock-alert-metrics">';
+    h += '    <div class="stock-alert-metric"><div class="stock-alert-metric-lbl">الرصيد الحالي</div><div class="stock-alert-metric-val">' + fmt(a.balance) + ' ' + esc(unit) + '</div></div>';
+    h += '    <div class="stock-alert-metric"><div class="stock-alert-metric-lbl">السحب اليومي</div><div class="stock-alert-metric-val">' + fmt(a.daily_rate) + '/ي</div></div>';
+    h += '    <div class="stock-alert-metric"><div class="stock-alert-metric-lbl">الكفاية</div><div class="stock-alert-metric-val" style="color:' + (isCrit ? 'var(--danger-ink)' : 'var(--warning-ink)') + ';">' + covText + '</div></div>';
+    h += '  </div>';
+    h += '  <div class="stock-alert-reorder">';
+    h += '    <span class="reorder-pill">لتغطية المهلة (' + a.lead_days + ' ي): <strong>+' + fmt(Math.ceil(a.deficit_for_lead)) + ' ' + esc(unit) + '</strong></span>';
+    h += '    <span class="reorder-pill">مقترح التموين (' + a.target_days + ' ي): <strong>+' + fmt(Math.ceil(a.recommended_refill_qty)) + ' ' + esc(unit) + '</strong></span>';
+    h += '  </div>';
+    h += '</div>';
+  });
+  h += '</div></div>';
+  return h;
+}
+
 function renderBalanceTab(data) {
-  const allItems = (data.inventory||[]).filter(i => (parseFloat(i.balance)||0) >= 1);
+  const allItems = (data.inventory||[]).filter(isVisibleBalanceItem);
   const groups = data.stats && data.stats.groups;
   if (!allItems.length) return '<div class="empty-state"><p>لا توجد أصناف</p></div>';
-  const totalBal = allItems.reduce((s,i)=>s+(parseFloat(i.balance)||0),0);
-  const statusLowCount = allItems.filter(i => (parseFloat(i.balance)||0) > 0 && (parseFloat(i.balance)||0) < 50).length;
-  const statusOkCount = allItems.filter(i => (parseFloat(i.balance)||0) >= 50).length;
+  const totalBal = allItems.reduce((s,i)=>s+Math.max(0, parseFloat(i.balance)||0), 0);
+  const statusCritCount = allItems.filter(i => getStockSeverity(i) === 'critical').length;
+  const statusLowCount = allItems.filter(i => getStockSeverity(i) === 'low').length;
+  const statusOkCount = allItems.filter(i => { const st = getStockSeverity(i); return st === 'ok' || st === 'excluded_feed'; }).length;
 
   let chips = '<div class="filters"><button class="chip '+(activeFilter==='all'?'active':'')+'" data-filter="all">الكل ('+allItems.length+')</button>';
-  if (statusOkCount > 0) chips += '<button class="chip '+(activeFilter==='status-ok'?'active':'')+'" data-filter="status-ok">متوفر ('+statusOkCount+')</button>';
+  if (statusCritCount > 0) chips += '<button class="chip '+(activeFilter==='status-critical'?'active':'')+'" data-filter="status-critical">حرج جداً ('+statusCritCount+')</button>';
   if (statusLowCount > 0) chips += '<button class="chip '+(activeFilter==='status-low'?'active':'')+'" data-filter="status-low">منخفض ('+statusLowCount+')</button>';
+  if (statusOkCount > 0) chips += '<button class="chip '+(activeFilter==='status-ok'?'active':'')+'" data-filter="status-ok">متوفر ('+statusOkCount+')</button>';
   if (groups) { Object.keys(groups).sort().forEach(g=>{ const cnt = allItems.filter(i=>(i.group||'')===g).length; if(cnt>0) chips += '<button class="chip '+(activeFilter===g?'active':'')+'" data-filter="'+esc(g)+'">'+esc(g)+' ('+cnt+')</button>'; }); }
   chips += '</div>';
 
   const svgGrid = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>';
   const svgRows = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>';
 
-  let html = chips;
+  let html = renderStockAlertsPanel(data);
+  html += chips;
   html += '<div class="inv-toolbar">';
   html += '<div class="search-box"><svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="text" class="search-input" id="searchInput" placeholder="ابحث عن صنف..." aria-label="ابحث عن صنف" /></div>';
   html += '<div class="view-toggle" role="group" aria-label="طريقة العرض">';
@@ -1458,8 +1664,9 @@ function renderBalanceTab(data) {
   html += '</div></div>';
 
   let filtered = allItems;
-  if (activeFilter === 'status-ok') filtered = allItems.filter(i=>(parseFloat(i.balance)||0)>=50);
-  else if (activeFilter === 'status-low') filtered = allItems.filter(i=>(parseFloat(i.balance)||0)>0 && (parseFloat(i.balance)||0)<50);
+  if (activeFilter === 'status-critical') filtered = allItems.filter(i => getStockSeverity(i) === 'critical');
+  else if (activeFilter === 'status-low') filtered = allItems.filter(i => getStockSeverity(i) === 'low');
+  else if (activeFilter === 'status-ok') filtered = allItems.filter(i => { const st = getStockSeverity(i); return st === 'ok' || st === 'excluded_feed'; });
   else if (activeFilter !== 'all') filtered = allItems.filter(i=>(i.group||'')===activeFilter);
 
   const grouped = {};
@@ -1473,19 +1680,25 @@ function renderBalanceTab(data) {
     html += renderBalanceGroupHeader(cat, items);
 
     if (balanceView === 'table') {
-      html += '<div class="inv-table-wrap"><table class="inv-table"><thead><tr><th class="col-num">#</th><th>الصنف</th><th>الرصيد</th><th class="col-share">النسبة</th><th>الحالة</th></tr></thead><tbody>';
+      html += '<div class="inv-table-wrap"><table class="inv-table"><thead><tr><th class="col-num">#</th><th>الصنف</th><th>الرصيد</th><th>السحب اليومي</th><th>الكفاية</th><th class="col-share">النسبة</th><th>الحالة</th></tr></thead><tbody>';
       items.forEach(item=>{
         const bal = parseFloat(item.balance)||0;
-        const p = totalBal>0 ? (bal/totalBal*100) : 0;
-        const logP = totalBal>0 ? (Math.log(bal+1)/Math.log(totalBal+1))*100 : 0;
+        const posBal = Math.max(0, bal);
+        const p = totalBal>0 ? (posBal/totalBal*100) : 0;
+        const logP = totalBal>0 ? (Math.log(posBal+1)/Math.log(totalBal+1))*100 : 0;
         const bw = Math.max(logP, 8);
-        const b = badge(item.balance);
+        const b = badge(item);
         const isKilo = (item.unit||'').includes('كيلو');
-        const tonSub = isKilo && bal >= 1000 ? '<span class="bar-item-ton">(' + fmt(Math.round(bal/10)/100) + ' طن)</span>' : '';
+        const tonSub = isKilo && Math.abs(bal) >= 1000 ? '<span class="bar-item-ton">(' + fmt(Math.round(bal/10)/100) + ' طن)</span>' : '';
+        const covCls = b.cls === 'out' ? 'out' : (b.cls === 'low' ? 'low' : (b.cls === 'ok' ? 'ok' : ''));
+        const rateTxt = (item.daily_rate || 0) > 0 ? (fmt(item.daily_rate) + '/ي') : '—';
+        const covTxt = item.eval_excluded ? 'تصنيع يومي' : formatDaysLabel(item.coverage_days);
         html += '<tr class="inv-row" data-name="'+esc((item.name||'').toLowerCase())+'">';
         html += '<td class="col-num">'+(globalIdx++)+'</td>';
         html += '<td style="font-weight:800;">'+esc(item.name)+'</td>';
         html += '<td class="col-bal">'+fmt(bal)+'<span class="col-unit">'+esc(item.unit||'')+'</span>'+tonSub+'</td>';
+        html += '<td>'+rateTxt+'</td>';
+        html += '<td><span class="item-cov-pill '+covCls+'">'+covTxt+'</span></td>';
         html += '<td class="col-share"><div class="inv-share-cell"><div class="bar-track"><div class="bar-fill '+b.cls+'" style="width:'+bw.toFixed(1)+'%"></div></div><span class="inv-share-val">'+pct(p)+'</span></div></td>';
         html += '<td><span class="bar-item-badge '+b.cls+'">'+b.t+'</span></td>';
         html += '</tr>';
@@ -1495,16 +1708,26 @@ function renderBalanceTab(data) {
       html += '<div class="items-grid">';
       items.forEach(item=>{
         const bal = parseFloat(item.balance)||0;
-        const p = totalBal>0 ? (bal/totalBal*100) : 0;
-        const logP = totalBal>0 ? (Math.log(bal+1)/Math.log(totalBal+1))*100 : 0;
+        const posBal = Math.max(0, bal);
+        const p = totalBal>0 ? (posBal/totalBal*100) : 0;
+        const logP = totalBal>0 ? (Math.log(posBal+1)/Math.log(totalBal+1))*100 : 0;
         const bw = Math.max(logP, 8);
-        const b = badge(item.balance);
+        const b = badge(item);
         const isKilo = (item.unit||'').includes('كيلو');
-        const tonSub = isKilo && bal >= 1000 ? '<span class="bar-item-ton">(' + fmt(Math.round(bal/10)/100) + ' طن)</span>' : '';
+        const tonSub = isKilo && Math.abs(bal) >= 1000 ? '<span class="bar-item-ton">(' + fmt(Math.round(bal/10)/100) + ' طن)</span>' : '';
         const statusCls = b.cls === 'low' ? ' is-low' : (b.cls === 'out' ? ' is-out' : '');
+        const covCls = b.cls === 'out' ? 'out' : (b.cls === 'low' ? 'low' : (b.cls === 'ok' ? 'ok' : ''));
+        const covLabel = item.eval_excluded ? 'تصنيع يومي' : formatDaysLabel(item.coverage_days);
+        const rateText = (item.daily_rate || 0) > 0
+          ? ('سحب يومي: <strong>' + fmt(item.daily_rate) + '</strong> ' + esc(item.unit||'') + '/ي' + (item.lead_days ? ' (مهلة ' + item.lead_days + 'ي)' : ''))
+          : (item.eval_excluded ? 'مستبعد من تنبيه المخزون' : 'بدون سحب آخر 30 يوم');
         html += '<div class="bar-item'+statusCls+'" data-name="'+esc((item.name||'').toLowerCase())+'">';
         html += '<div class="bar-item-header"><div class="bar-item-title"><span class="bar-item-idx">'+(globalIdx++)+'</span><div class="bar-item-name">'+esc(item.name)+'</div></div><span class="bar-item-badge '+b.cls+'">'+b.t+'</span></div>';
         html += '<div class="bar-item-metrics"><div class="bar-item-balance"><strong>'+fmt(bal)+'</strong> '+esc(item.unit||'')+tonSub+'</div><span class="bar-item-pct">'+pct(p)+'</span></div>';
+        html += '<div class="item-eval-sub"><span>'+rateText+'</span><span class="item-cov-pill '+covCls+'">'+covLabel+'</span></div>';
+        if ((item.tractors_30d || 0) > 0) {
+          html += '<div style="font-size:11px;font-weight:700;color:var(--info-ink);">مستبعد من الخامات: ' + fmt(Math.round(item.tractors_30d/10)/100) + ' طن جرارات (30 يوم)</div>';
+        }
         html += '<div class="bar-track"><div class="bar-fill '+b.cls+'" style="width:'+bw.toFixed(1)+'%"></div></div>';
         html += '</div>';
       });
@@ -1599,37 +1822,112 @@ function renderCustomersTab(data) {
   return html;
 }
 
+function renderTractorsAuditCard(data) {
+  const se = data.stock_evaluation;
+  if (!se || !se.tractors) return '';
+  const tr = se.tractors;
+  const rows = tr.items || [];
+  const total30Ton = Math.round((tr.total_30d_kg || 0) / 10) / 100;
+  const totalAllTon = Math.round((tr.total_all_kg || 0) / 10) / 100;
+  const svgTruck = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>';
+
+  let h = '<div class="tractors-audit-card">';
+  h += '<div class="tractors-audit-head">';
+  h += '  <div class="tractors-audit-info">';
+  h += '    <div class="tractors-audit-title">' + svgTruck + '<span>الجرارات المباشرة المستبعدة من تقييم المخزن (من برا برا)</span></div>';
+  h += '    <div class="tractors-audit-sub">آخر 30 يوم: <strong>' + (tr.count_30d || 0) + '</strong> شحنة بإجمالي <strong>' + fmt(tr.total_30d_kg || 0) + ' كجم</strong> (' + fmt(total30Ton) + ' طن) &bull; الإجمالي الكلي: <strong>' + (tr.count_all || 0) + '</strong> شحنة (' + fmt(totalAllTon) + ' طن)</div>';
+  h += '  </div>';
+  if (rows.length) {
+    h += '  <button type="button" class="tractors-toggle-btn" id="toggleTractorsBtn">' + (showTractorsLog ? 'إخفاء سجل الجرارات' : 'عرض سجل الجرارات (' + rows.length + ')') + '</button>';
+  }
+  h += '</div>';
+
+  if (showTractorsLog && rows.length) {
+    h += '<div class="inv-table-wrap" style="margin-top:12px;"><table class="inv-table"><thead><tr><th>التاريخ</th><th>الصنف</th><th>العميل</th><th>الكمية</th><th>طريقة الاكتشاف</th></tr></thead><tbody>';
+    rows.forEach(r => {
+      const tag = r.in_30d ? ' <span class="bar-item-badge low" style="padding:1px 6px;font-size:10px;">آخر 30 يوم</span>' : '';
+      const buyHint = r.buy_qty ? ' (شراء ' + fmt(r.buy_qty) + ' كجم' + (r.diff_pct != null ? ' • فرق ' + r.diff_pct + '%' : '') + ')' : '';
+      h += '<tr>';
+      h += '<td dir="ltr" style="white-space:nowrap;font-weight:700;">' + esc(r.date) + '</td>';
+      h += '<td style="font-weight:800;">' + esc(r.name) + tag + '</td>';
+      h += '<td>' + esc(r.customer || '—') + '</td>';
+      h += '<td style="font-weight:900;white-space:nowrap;">' + fmt(r.qty) + ' كجم <span class="bar-item-ton">(' + fmt(Math.round(r.qty / 10) / 100) + ' طن)</span></td>';
+      h += '<td style="font-size:12px;font-weight:700;color:var(--info-ink);">' + esc(r.reason_label) + buyHint + '</td>';
+      h += '</tr>';
+    });
+    h += '</tbody></table></div>';
+  }
+  h += '</div>';
+  return h;
+}
+
 function renderSalesRateTab(data) {
-  const allItems = (data.invoices && data.invoices.items) || [];
-  if (!allItems.length) return '<div class="empty-state"><p>لا توجد بيانات</p></div>';
-  let html = renderDateFilters();
-  let filtered = filterByDate(allItems).filter(i=>i.total_out>0);
-  if (!filtered.length) return html + '<div class="empty-state"><p>لا توجد بيانات في هذه الفترة</p></div>';
+  const se = data.stock_evaluation || {};
+  const whSource = se.warehouse_items || [];
+  const invSource = (data.invoices && data.invoices.items) || [];
+  const hasWarehouseData = whSource.length > 0;
+  if (!hasWarehouseData && !invSource.length) return '<div class="empty-state"><p>لا توجد بيانات</p></div>';
 
-  // Compute daily average sales rate per item
-  const { startDate, endDate } = getFilterDateRange(allItems);
-  const dayCount = Math.max(Math.ceil((endDate - startDate) / (1000*60*60*24)), 1);
+  const effectiveMode = (salesMode === 'warehouse' && hasWarehouseData) ? 'warehouse' : 'invoices';
+  const sourceItems = effectiveMode === 'warehouse' ? whSource : invSource;
 
-  // Compute sales rate (qty per day) for each item
-  // Count actual days with sales in the filtered period
-  const rateData = filtered.map(item => {
-    let activeDays = 0;
-    if (item.daily_out) {
-      Object.entries(item.daily_out).forEach(([date, qty]) => {
-        try {
-          const td = new Date(date);
-          if (td >= startDate && (!endDate || td < endDate) && qty > 0) {
-            activeDays++;
-          }
-        } catch(e) {}
-      });
-    }
-    const divisor = activeDays > 0 ? activeDays : dayCount;
-    const ratePerDay = item.total_out / divisor;
-    return { ...item, rate_per_day: Math.round(ratePerDay*1000)/1000, active_days: activeDays };
-  }).sort((a,b) => {
-    if (salesSort === 'top') return b.total_out - a.total_out;
-    if (salesSort === 'least') return a.total_out - b.total_out;
+  // Mode toggle chips
+  let html = '<div class="filters" style="margin-bottom:10px;">';
+  if (hasWarehouseData) {
+    html += '<button class="chip mode-chip '+(effectiveMode==='warehouse'?'active':'')+'" data-mode="warehouse">صافي السحب المخزني (بدون الجرارات + التصنيع)</button>';
+  }
+  html += '<button class="chip mode-chip '+(effectiveMode==='invoices'?'active':'')+'" data-mode="invoices">فواتير البيع شاملة الجرارات</button>';
+  html += '</div>';
+
+  if (effectiveMode === 'warehouse') {
+    html += renderTractorsAuditCard(data);
+  }
+
+  html += renderDateFilters();
+
+  let rateData = [];
+  if (effectiveMode === 'warehouse' && dateFilter === 'all') {
+    // Use exact 30-day calendar warehouse rate consistent with stock alerts
+    rateData = sourceItems
+      .filter(i => (i.out_30d || 0) > 0 || (i.total_out || 0) > 0)
+      .map(item => ({
+        ...item,
+        display_out: item.out_30d || 0,
+        rate_per_day: item.rate_30d || 0,
+        active_days: item.active_days_30d || 0,
+      }));
+  } else {
+    let filtered = filterByDate(sourceItems).filter(i => i.total_out > 0);
+    if (!filtered.length) return html + '<div class="empty-state"><p>لا توجد بيانات في هذه الفترة</p></div>';
+    const { startDate, endDate } = getFilterDateRange(sourceItems);
+    const dayCount = Math.max(Math.ceil((endDate - startDate) / (1000*60*60*24)), 1);
+
+    rateData = filtered.map(item => {
+      let activeDays = 0;
+      if (item.daily_out) {
+        Object.entries(item.daily_out).forEach(([date, qty]) => {
+          try {
+            const td = new Date(date);
+            if (td >= startDate && (!endDate || td < endDate) && qty > 0) activeDays++;
+          } catch(e) {}
+        });
+      }
+      const divisor = effectiveMode === 'warehouse' ? dayCount : (activeDays > 0 ? activeDays : dayCount);
+      const ratePerDay = item.total_out / divisor;
+      return {
+        ...item,
+        display_out: item.total_out,
+        rate_per_day: Math.round(ratePerDay*1000)/1000,
+        active_days: activeDays,
+      };
+    });
+  }
+
+  if (!rateData.length) return html + '<div class="empty-state"><p>لا توجد بيانات في هذه الفترة</p></div>';
+
+  rateData.sort((a,b) => {
+    if (salesSort === 'top') return b.display_out - a.display_out;
+    if (salesSort === 'least') return a.display_out - b.display_out;
     return b.rate_per_day - a.rate_per_day;
   });
 
@@ -1642,34 +1940,49 @@ function renderSalesRateTab(data) {
   html += '<button class="chip sort-chip '+(salesSort==='least'?'active':'')+'" data-sort="least">الأقل سحباً</button>';
   html += '</div>';
 
-  // Item selector dropdown
+  // Item selector search
   html += '<div class="search-box"><svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="text" class="search-input" id="searchInput" placeholder="ابحث عن صنف لعرض رسم بياني مفصل..." /></div>';
 
   // Summary chart - bar chart of all items' rates
-  html += '<div class="section-title">إحصائيات الأصناف <div class="line"></div></div>';
+  const sectionTitle = effectiveMode === 'warehouse' && dateFilter === 'all'
+    ? 'معدل السحب المخزني اليومي (آخر 30 يوم تقويمي — ÷ 30)'
+    : 'إحصائيات الأصناف';
+  html += '<div class="section-title">' + sectionTitle + ' <div class="line"></div></div>';
   html += '<div class="items-grid" id="invList">';
   let ci = 0;
   rateData.forEach((item, idx) => {
-    let p, logP, bw;
+    let bw;
     if (salesSort === 'rate') {
-      p = (item.rate_per_day / maxRate) * 100;
-      logP = (Math.log(item.rate_per_day+1)/Math.log(maxRate+1))*100;
+      const logP = (Math.log(item.rate_per_day+1)/Math.log(maxRate+1))*100;
       bw = Math.max(logP, 8);
     } else {
-      const maxOut = Math.max(...rateData.map(i=>i.total_out), 1);
-      p = (item.total_out / maxOut) * 100;
-      logP = maxOut>0 ? (Math.log(item.total_out+1)/Math.log(maxOut+1))*100 : 0;
+      const maxOut = Math.max(...rateData.map(i=>i.display_out), 1);
+      const logP = maxOut>0 ? (Math.log(item.display_out+1)/Math.log(maxOut+1))*100 : 0;
       bw = Math.max(logP, 8);
     }
-    
+
     html += '<div class="bar-item" data-name="'+esc((item.name||'').toLowerCase())+'" data-item-index="'+ci+'">';
     html += '<div class="bar-item-header"><div class="bar-item-title"><span class="bar-item-idx">'+(idx+1)+'</span><div class="bar-item-name">'+esc(item.name)+'</div></div><span class="bar-item-pct">'+fmt(item.rate_per_day)+'/ي</span></div>';
     html += '<div class="bar-track"><div class="bar-fill '+colorCls(ci++)+'" style="width:'+bw+'%"></div></div>';
     html += '<div class="rate-stats-row">';
-    html += '<div class="rate-stat"><div class="rate-stat-lbl">مسحوب ('+item.active_days+' يوم)</div><div class="rate-stat-val">'+fmt(item.total_out)+' '+esc(item.unit||'')+'</div></div>';
-    html += '<div class="rate-stat"><div class="rate-stat-lbl">إجمالي المبيعات</div><div class="rate-stat-val">'+fmt(item.total_revenue)+' ج</div></div>';
-    html += '<div class="rate-stat"><div class="rate-stat-lbl">المعدل اليومي</div><div class="rate-stat-val">'+fmt(item.rate_per_day)+'</div></div>';
-    html += '</div>';
+    if (effectiveMode === 'warehouse') {
+      const whSales = dateFilter === 'all' ? (item.sales_wh_30d || 0) : (item.total_sales_wh || 0);
+      const whMfg = dateFilter === 'all' ? (item.mfg_30d || 0) : (item.total_mfg || 0);
+      const whTractors = dateFilter === 'all' ? (item.tractors_30d || 0) : (item.total_tractors || 0);
+      html += '<div class="rate-stat"><div class="rate-stat-lbl">'+(dateFilter==='all'?'سحب 30 يوم':'مسحوب')+' ('+item.active_days+'ي)</div><div class="rate-stat-val">'+fmt(item.display_out)+' '+esc(item.unit||'')+'</div></div>';
+      html += '<div class="rate-stat"><div class="rate-stat-lbl">مبيعات / تصنيع</div><div class="rate-stat-val">'+fmt(whSales)+' / '+fmt(whMfg)+'</div></div>';
+      html += '<div class="rate-stat"><div class="rate-stat-lbl">المعدل اليومي</div><div class="rate-stat-val">'+fmt(item.rate_per_day)+'</div></div>';
+      if (whTractors > 0) {
+        html += '</div><div style="font-size:11px;font-weight:700;color:var(--info-ink);margin-top:2px;">تم استبعاد '+fmt(whTractors)+' '+esc(item.unit||'')+' جرارات مباشرة</div>';
+      } else {
+        html += '</div>';
+      }
+    } else {
+      html += '<div class="rate-stat"><div class="rate-stat-lbl">مسحوب ('+item.active_days+' يوم)</div><div class="rate-stat-val">'+fmt(item.display_out)+' '+esc(item.unit||'')+'</div></div>';
+      html += '<div class="rate-stat"><div class="rate-stat-lbl">إجمالي المبيعات</div><div class="rate-stat-val">'+fmt(item.total_revenue)+' ج</div></div>';
+      html += '<div class="rate-stat"><div class="rate-stat-lbl">المعدل اليومي</div><div class="rate-stat-val">'+fmt(item.rate_per_day)+'</div></div>';
+      html += '</div>';
+    }
     html += '</div>';
   });
   html += '</div>';
@@ -1716,8 +2029,8 @@ function renderItemDetailChart(item, dayCount) {
 
   let svg = '<div style="position:relative;background:var(--bg-card);border-radius:var(--r-md);padding:18px 16px;box-shadow:var(--sh-sm);border:1.5px solid var(--line-soft);margin-bottom:14px;">';
   svg += '<div id="closeChartBtn" style="position:absolute;top:15px;left:15px;width:32px;height:32px;display:flex;align-items:center;justify-content:center;background:var(--line-soft);border-radius:50%;cursor:pointer;color:var(--ink);font-weight:bold;font-size:20px;transition:0.2s;" onmouseover="this.style.background=\'var(--danger)\';this.style.color=\'#fff\'" onmouseout="this.style.background=\'var(--line-soft)\';this.style.color=\'var(--ink)\'">&times;</div>';
-  svg += '<div style="font-size:17px;font-weight:800;margin-bottom:4px;padding-left:40px;">'+item.name+'</div>';
-  svg += '<div style="font-size:13px;color:var(--ink-3);font-weight:600;margin-bottom:14px;padding-left:40px;">رسم بياني شهري لمعدل المبيعات</div>';
+  svg += '<div style="font-size:17px;font-weight:800;margin-bottom:4px;padding-left:40px;">'+esc(item.name)+'</div>';
+  svg += '<div style="font-size:13px;color:var(--ink-3);font-weight:600;margin-bottom:14px;padding-left:40px;">'+(salesMode==='warehouse'?'رسم بياني شهري لمعدل السحب المخزني (بدون الجرارات + التصنيع)':'رسم بياني شهري لمعدل المبيعات')+'</div>';
   svg += '<div style="overflow-x:auto;" dir="ltr"><svg style="min-width:'+(chartW-20)+'px;height:'+chartH+'px;display:block;" viewBox="0 0 '+chartW+' '+chartH+'" preserveAspectRatio="xMidYMid meet">';
 
   // Y-axis grid
@@ -2575,14 +2888,24 @@ function renderContent() {
   });
 
   document.querySelectorAll('.chip[data-filter]').forEach(ch=>{ ch.addEventListener('click',()=>{ activeFilter=ch.dataset.filter; renderContent(); }); });
+  document.querySelectorAll('.mode-chip[data-mode]').forEach(ch=>{ ch.addEventListener('click',()=>{ salesMode=ch.dataset.mode; activeChartItemName=null; renderContent(); }); });
   document.querySelectorAll('.sort-chip').forEach(ch=>{ ch.addEventListener('click',()=>{ salesSort=ch.dataset.sort; renderContent(); }); });
   document.querySelectorAll('.date-chip').forEach(ch=>{ ch.addEventListener('click',()=>{ dateFilter=ch.dataset.date; renderContent(); }); });
+  const toggleTractorsBtn = document.getElementById('toggleTractorsBtn');
+  if (toggleTractorsBtn) {
+    toggleTractorsBtn.addEventListener('click', () => {
+      showTractorsLog = !showTractorsLog;
+      renderContent();
+    });
+  }
   const dateApply = document.getElementById('dateApply');
   if (dateApply) { dateApply.addEventListener('click',()=>{ customDateStart=document.getElementById('dateStart').value; customDateEnd=document.getElementById('dateEnd').value; renderContent(); }); }
 
   // Click on item in salesrate tab to show detail chart
   if (activeTab === 'salesrate') {
-    const allItems = (lastData.invoices && lastData.invoices.items) || [];
+    const whItems = (lastData.stock_evaluation && lastData.stock_evaluation.warehouse_items) || [];
+    const invItems = (lastData.invoices && lastData.invoices.items) || [];
+    const allItems = (salesMode === 'warehouse' && whItems.length) ? whItems : invItems;
     
     const bindCloseBtn = (detail) => {
       const closeBtn = document.getElementById('closeChartBtn');
@@ -2652,6 +2975,7 @@ function loadData() {
       store_name: EMBEDDED_DATA.store_name,
       inventory: EMBEDDED_DATA.inventory,
       reconciliations: EMBEDDED_DATA.reconciliations,
+      stock_evaluation: EMBEDDED_DATA.stock_evaluation,
       invoices: { items: [], top_customers: [], daily_totals: [], print_date: '', total_transactions: 0 },
       stats: { ...EMBEDDED_DATA.stats, total_transactions: 0 }
     };

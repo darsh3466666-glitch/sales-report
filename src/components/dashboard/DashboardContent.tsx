@@ -1,6 +1,7 @@
 import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
-import { fmtPct } from "@/lib/formatters";
+import { fmtNumber, fmtPct } from "@/lib/formatters";
 import { sortProducts } from "@/lib/product-sorting";
 import { CustomerTable } from "@/components/dashboard/CustomerTable";
 import { AiSummaryCard } from "@/components/dashboard/AiSummaryCard";
@@ -137,6 +138,40 @@ export function DashboardContent({
   const w = data.comparisons.lastWeek;
   const m = data.comparisons.lastMonth;
 
+  const { data: stockEval } = useQuery({
+    queryKey: ["inventoryStockAlerts"],
+    queryFn: async () => {
+      if (typeof window === "undefined") return null;
+      const basePath = window.location.pathname.startsWith("/sales-report")
+        ? "/sales-report/"
+        : "/";
+      const res = await fetch(`${basePath}inventory_data.json?t=${Date.now()}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return null;
+      const json = await res.json();
+      return (json?.stock_evaluation ?? null) as {
+        alerts?: Array<{
+          code: string;
+          name: string;
+          group: string;
+          unit: string;
+          balance: number;
+          daily_rate: number;
+          coverage_days: number | null;
+          lead_days: number;
+          target_days: number;
+          stock_status: "critical" | "low";
+          deficit_for_lead: number;
+          recommended_refill_qty: number;
+        }>;
+      } | null;
+    },
+    enabled: typeof window !== "undefined",
+    refetchInterval: 60000,
+    staleTime: 30000,
+  });
+
   const getReportTotalDebt = (report: any) => {
     if (!report) return 0;
     return (
@@ -254,6 +289,22 @@ export function DashboardContent({
   // Alerts engine
   const alerts = useMemo(() => {
     const list: AlertItem[] = [];
+    if (stockEval?.alerts?.length) {
+      for (const a of stockEval.alerts) {
+        const isCrit = a.stock_status === "critical";
+        const covLabel =
+          a.balance <= 0
+            ? "نفد الرصيد"
+            : `يكفي ${fmtNumber(a.coverage_days ?? 0, 1)} يوم`;
+        list.push({
+          type: isCrit ? "danger" : "warning",
+          title: `${isCrit ? "مخزون حرج" : "مخزون منخفض"}: ${a.name}`,
+          msg: `الرصيد ${fmtNumber(a.balance, 1)} ${a.unit} | السحب اليومي ${fmtNumber(a.daily_rate, 1)}/ي (${covLabel} من مهلة ${a.lead_days} أيام)`,
+          meta: `لتغطية المهلة: +${fmtNumber(Math.ceil(a.deficit_for_lead), 0)} ${a.unit} | مقترح التموين (${a.target_days} ي): +${fmtNumber(Math.ceil(a.recommended_refill_qty), 0)} ${a.unit}`,
+          linkTo: "/inventory",
+        });
+      }
+    }
     if (concentrationPct > 50) {
       list.push({
         type: "danger",
@@ -312,7 +363,7 @@ export function DashboardContent({
       });
     }
     return list;
-  }, [concentrationPct, r.collection_rate, r.total_sales, r.total_collected, y, m, todayCustomers]);
+  }, [stockEval, concentrationPct, r.collection_rate, r.total_sales, r.total_collected, y, m, todayCustomers]);
 
   return (
     <>
