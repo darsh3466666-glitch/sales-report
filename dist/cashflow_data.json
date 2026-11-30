@@ -1,12 +1,12 @@
 {
   "reportDate": "2026-11-30",
-  "generatedAt": "2026-11-30T16:23:23.153538",
+  "generatedAt": "2026-11-30T17:39:47.069967",
   "weekStart": "2026-11-25",
   "weekEnd": "2026-12-01",
   "weeklyGoal": 4000000,
   "totalExpected": 10972778.857139,
   "totalCollected": 6830.0,
-  "customerCount": 54,
+  "customerCount": 56,
   "remainingToTarget": 3993170.0,
   "collectionRate": 0.0006224494349994426,
   "masterCustomerNames": [
@@ -5382,6 +5382,20 @@
       "description": "نقدي",
       "type": "كاش",
       "date": "2026-11-30"
+    },
+    {
+      "receipt": "live_2026-11-30_10",
+      "amount": 1800.0,
+      "description": "راضي منصور",
+      "type": "أ احمد",
+      "date": "2026-11-30"
+    },
+    {
+      "receipt": "live_2026-11-30_11",
+      "amount": 8000.0,
+      "description": "عاطف راغب",
+      "type": "كاش",
+      "date": "2026-11-30"
     }
   ],
   "customers": [
@@ -5988,6 +6002,20 @@
       "index": 43
     },
     {
+      "customerName": "راضي منصور",
+      "normalizedName": "راضي منصور",
+      "currentBalance": 2240.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-02",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "مكالمة من ا احمد",
+      "isPinned": false,
+      "index": 44
+    },
+    {
       "customerName": "سيد الهواري - كوم أبو راضي",
       "normalizedName": "سيد الهواري كوم ابو راضي",
       "currentBalance": 175.0,
@@ -5999,7 +6027,7 @@
       "remaining": 0.0,
       "notes": "والحساب يوم الثلاثاء  3/11/2026",
       "isPinned": false,
-      "index": 44
+      "index": 45
     },
     {
       "customerName": "خالد عبد الوهاب (البيضاء)",
@@ -6013,7 +6041,7 @@
       "remaining": 0.0,
       "notes": "اسبوع بلاغ محمد شعبان",
       "isPinned": false,
-      "index": 45
+      "index": 46
     },
     {
       "customerName": "محمود اسماعيل",
@@ -6027,7 +6055,7 @@
       "remaining": 0.0,
       "notes": "باقي الفاتورة يوم الخميس 26/11/2026",
       "isPinned": false,
-      "index": 46
+      "index": 47
     },
     {
       "customerName": "ابراهيم عبدالمولى - الهداهدة",
@@ -6041,7 +6069,7 @@
       "remaining": 0.0,
       "notes": "بلاغ ا احمد",
       "isPinned": false,
-      "index": 47
+      "index": 48
     },
     {
       "customerName": "محمود محمد محمود رضوان (ادريس)",
@@ -6055,7 +6083,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 48
+      "index": 49
     },
     {
       "customerName": "احمد محمد مرداشي (وحيد كامل)",
@@ -6069,7 +6097,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 49
+      "index": 50
     },
     {
       "customerName": "بدوي احمد سالم (ابو شويقي)",
@@ -6083,7 +6111,21 @@
       "remaining": 0.0,
       "notes": "الباقي يوم 22/9/2026",
       "isPinned": false,
-      "index": 50
+      "index": 51
+    },
+    {
+      "customerName": "عاطف راغب (الهداهده)",
+      "normalizedName": "عاطف راغب الهداهده",
+      "currentBalance": 26125.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2027-01-21",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "بلاغ صالح مسعود",
+      "isPinned": false,
+      "index": 52
     },
     {
       "customerName": "محيسن ابو حمره (كوم ابو راضي)",
@@ -6097,7 +6139,7 @@
       "remaining": 0.0,
       "notes": "اخر النهار",
       "isPinned": false,
-      "index": 51
+      "index": 53
     },
     {
       "customerName": "مصطفى محمد حسن (الحطي)",
@@ -6111,7 +6153,7 @@
       "remaining": 0.0,
       "notes": "بلاغ استاذ احمد",
       "isPinned": false,
-      "index": 52
+      "index": 54
     },
     {
       "customerName": "عبود عدلي عبود قيصر",
@@ -6125,7 +6167,7 @@
       "remaining": 0.0,
       "notes": "هيصفي الباقي بعد  رمضان و ع العيد الكبير",
       "isPinned": false,
-      "index": 53
+      "index": 55
     },
     {
       "customerName": "احمد حلمي هليل عبدالحليم",
@@ -6139,7 +6181,7 @@
       "remaining": 0.0,
       "notes": "دورة جديدة  5 شهور",
       "isPinned": false,
-      "index": 54
+      "index": 56
     }
   ]
 }
