@@ -191,22 +191,25 @@ export function cleanCustomerMatchingName(s: string): string {
     .replace(/[يى]/g, "ي")
     .replace(/ذ/g, "ز") // Egyptian colloquial typing: ابوذيد -> ابوزيد
     .replace(/ظ/g, "ض")
-    .replace(/[\s\-_]+/g, " ");
+    .replace(/\s+/g, " ")
+    .trim();
 
-  const parenIdx = res.indexOf("(");
-  if (parenIdx >= 0) res = res.slice(0, parenIdx);
-  const dashIdx = res.indexOf(" - ");
-  if (dashIdx >= 0) res = res.slice(0, dashIdx);
-
-  // Strip common Egyptian honorific titles and punctuation from beginning (e.g. د.محمد, المعلم/, الحاج /)
+  // Strip leading Egyptian honorific titles BEFORE stripping trailing '-' branch qualifiers
+  // so names like "مهندس - عمرو نبيل" keep the customer name intact.
   res = res
     .replace(
-      /^(المعلم|حاج|الحاج|مهندس|المهندس|م|استاذ|الاستاذ|أ|شيخ|الشيخ|دكتور|د)[\.\/\\\s\-_]+/g,
+      /^(المعلم|حاج|الحاج|مهندس|المهندس|م|استاذ|الاستاذ|أ|شيخ|الشيخ|دكتور|د|العمده|عمده)[\.\/\\\s\-_]+/g,
       ""
     )
     .replace(/^[\.\/\\\-_]+/, "");
 
+  const parenIdx = res.indexOf("(");
+  if (parenIdx >= 0) res = res.slice(0, parenIdx);
+  const dashIdx = res.indexOf("-");
+  if (dashIdx >= 0) res = res.slice(0, dashIdx);
+
   res = res
+    .replace(/[\s\-_]+/g, " ")
     .replace(/عيد\s*التواب/g, "عبدالتواب")
     .replace(/عبد\s+/g, "عبد")
     .replace(/ابو\s+/g, "ابو")
@@ -395,6 +398,7 @@ export function scoreTreasuryMatch(
   const ccWords = cc.split(" ").filter((w) => w.length >= 2);
 
   // 7a. Prefix matching on primary customer name (only when treasury clerk wrote no uncompared paren/dash tokens)
+  // Exact in-order prefix ALWAYS outranks out-of-order / partial token matching.
   if (!hasDescParensOrDash && allDescWords.length >= 2 && ccWords.length >= 2) {
     let mCount = 0;
     const minLen = Math.min(allDescWords.length, ccWords.length);
@@ -407,12 +411,14 @@ export function scoreTreasuryMatch(
       }
     }
     if (mCount >= 2 && mCount === allDescWords.length) {
-      return mCount === ccWords.length ? 86 : 75;
+      return mCount === ccWords.length ? 86 : 82;
     }
   }
 
   // 7b. Order-invariant full-token matching across ALL words written by treasury clerk vs ALL words of customer
-  // Guarantees ZERO words written by the treasury clerk are ever ignored!
+  // Guarantees ZERO words written by the treasury clerk are ever ignored, while preventing
+  // 2-word reversed/relative subsets (e.g. "عبود عدلي" -> "حسام عدلي عبود", "جمال مختار" -> "مختار محمد محمد جمال")
+  // from stealing payments when the primary first name differs.
   const allCustWords = extractAllWords(customerName, false);
   if (allDescWords.length >= 2 && allCustWords.length >= 2) {
     let matchedTokens = 0;
@@ -428,13 +434,24 @@ export function scoreTreasuryMatch(
       }
     }
     if (matchedTokens >= 2 && matchedTokens === allDescWords.length) {
-      return matchedTokens === allCustWords.length ? 84 : 78;
+      if (matchedTokens === allCustWords.length) {
+        return 84;
+      }
+      const sameFirstName = ccWords.length > 0 && wordsMatch(allDescWords[0], ccWords[0], false);
+      const branchPlusPrefix =
+        allDescWords.length >= 3 &&
+        ccWords.length >= 2 &&
+        wordsMatch(allDescWords[1], ccWords[0], false) &&
+        wordsMatch(allDescWords[2], ccWords[1], false);
+      if (sameFirstName || branchPlusPrefix) {
+        return 72;
+      }
     }
   }
 
-  // 7c. Distinctive single entity or compound surname (strictly >= 4 chars & non-generic, no ignored extra words)
+  // 7c. Distinctive single entity or compound surname (strictly >= 4 chars & non-generic, primary name only — never parenthesized notes)
   if (allDescWords.length === 1 && allDescWords[0].length >= 4 && !GENERIC_SINGLE_NAMES.has(allDescWords[0])) {
-    if (allCustWords.some((w) => wordsMatch(allDescWords[0], w, false))) {
+    if (ccWords.some((w) => wordsMatch(allDescWords[0], w, false))) {
       return 45;
     }
   }
@@ -2646,8 +2663,34 @@ export async function getLiveCashFlowData(options?: {
       }
     }
 
+    const todayStr = new Date().toISOString().split("T")[0];
+
+    const masterListAll = Array.isArray(rawData?.masterCustomers) && rawData.masterCustomers.length > 0
+      ? rawData.masterCustomers
+      : (rawData?.masterCustomerNames || []).map((n: string) => ({ customerName: n }));
+
+    const masterMetaMap = new Map<string, any>();
+    for (const mc of masterListAll) {
+      if (mc?.customerName) {
+        masterMetaMap.set(normalizeArabicName(mc.customerName), mc);
+      }
+    }
+
+    const getDateDiffMs = (dStr: string | undefined, refDate: string) => {
+      if (!dStr || dStr.length < 10) return Number.MAX_SAFE_INTEGER;
+      const d = new Date(dStr.slice(0, 10)).getTime();
+      const t = new Date(refDate.slice(0, 10)).getTime();
+      return isNaN(d) || isNaN(t) ? Number.MAX_SAFE_INTEGER : Math.abs(d - t);
+    };
+
+    const isActiveDebtor = (bal: number, exp: number, notes?: string, isKhalis?: boolean) => {
+      const settled = Boolean(isKhalis || notes?.includes("عميل خالص") || notes?.includes("تم التصفية"));
+      return !settled && (exp > 0 || bal > 0);
+    };
+
     for (const tx of cycleTreasuryTx) {
       let matched = false;
+      const txDate = tx.date || liveReportDate || todayStr;
 
       // Evaluate match confidence globally across BOTH Tier 1 (active week) and Tier 2 (Master_Data)
       // so a weaker partial/prefix match in Tier 1 can never steal a payment from a stronger exact match in Tier 2!
@@ -2655,10 +2698,6 @@ export async function getLiveCashFlowData(options?: {
         .map((c) => ({ cust: c, score: scoreTreasuryMatch(tx.description, c.customerName) }))
         .filter((item) => item.score > 0);
       const bestTier1Score = tier1Scored.reduce((m, item) => Math.max(m, item.score), 0);
-
-      const masterListAll = Array.isArray(rawData?.masterCustomers) && rawData.masterCustomers.length > 0
-        ? rawData.masterCustomers
-        : (rawData?.masterCustomerNames || []).map((n: string) => ({ customerName: n }));
 
       let bestTier2Score = 0;
       const tier2Scored: Array<{ mc: any; score: number }> = [];
@@ -2671,11 +2710,68 @@ export async function getLiveCashFlowData(options?: {
         }
       }
 
-      // Only allow Tier 1 to claim the payment when no Master_Data customer has a strictly higher match score
-      const candidateCusts =
+      const bestGlobalScore = Math.max(bestTier1Score, bestTier2Score);
+
+      // Ambiguity Guard: Never auto-assign a partial/weak match (score < 85) when 2+ distinct active debtors
+      // (or 2+ inactive accounts with no active debtor) tie at the best score without an exact sheet amount match.
+      if (bestGlobalScore > 0 && bestGlobalScore < 85) {
+        const tiedCandidates = new Map<string, { active: boolean; sheetMatch: boolean }>();
+        for (const item of tier1Scored) {
+          if (item.score !== bestGlobalScore) continue;
+          const normK = normalizeArabicName(item.cust.customerName);
+          const meta = masterMetaMap.get(normK);
+          const active = isActiveDebtor(
+            Number(item.cust.currentBalance) || 0,
+            Number(item.cust.expectedAmount) || 0,
+            item.cust.notes,
+            meta?.isKhalis
+          );
+          const sheetMatch = Math.abs((item.cust.collectedFromSheet || 0) - tx.amount) < 1;
+          tiedCandidates.set(normK, { active, sheetMatch });
+        }
+        for (const item of tier2Scored) {
+          if (item.score !== bestGlobalScore) continue;
+          const normK = normalizeArabicName(item.mc.customerName);
+          if (tiedCandidates.has(normK)) continue;
+          const active = isActiveDebtor(
+            Number(item.mc.currentBalance) || 0,
+            0,
+            item.mc.notes,
+            item.mc.isKhalis
+          );
+          const sheetMatch = Math.abs((Number(item.mc.collectedFromSheet) || 0) - tx.amount) < 1;
+          tiedCandidates.set(normK, { active, sheetMatch });
+        }
+
+        const hasUniqueSheetMatch = Array.from(tiedCandidates.values()).filter((v) => v.sheetMatch).length === 1;
+        const activeCount = Array.from(tiedCandidates.values()).filter((v) => v.active).length;
+        if (!hasUniqueSheetMatch && (activeCount >= 2 || (activeCount === 0 && tiedCandidates.size >= 2))) {
+          unmatchedTreasuryTx.push(tx);
+          continue;
+        }
+      }
+
+      // Only allow Tier 1 to claim the payment when no Master_Data customer has a strictly higher match score,
+      // and for partial/weak matches (< 85), don't let an inactive Tier 1 ghost block an active Tier 2 debtor.
+      let candidateCusts =
         bestTier1Score > 0 && bestTier1Score >= bestTier2Score
           ? tier1Scored.filter((item) => item.score === bestTier1Score).map((item) => item.cust)
           : [];
+
+      if (bestTier1Score < 85 && candidateCusts.length > 0) {
+        const tier1HasActive = candidateCusts.some((c) => {
+          const meta = masterMetaMap.get(normalizeArabicName(c.customerName));
+          return isActiveDebtor(Number(c.currentBalance) || 0, Number(c.expectedAmount) || 0, c.notes, meta?.isKhalis);
+        });
+        const tier2HasActive = tier2Scored.some(
+          (item) =>
+            item.score === bestTier1Score &&
+            isActiveDebtor(Number(item.mc.currentBalance) || 0, 0, item.mc.notes, item.mc.isKhalis)
+        );
+        if (!tier1HasActive && tier2HasActive) {
+          candidateCusts = [];
+        }
+      }
 
       let prioritizedCandidates = candidateCusts;
       if (candidateCusts.length > 1) {
@@ -2693,7 +2789,19 @@ export async function getLiveCashFlowData(options?: {
 
           const aExp = (a.expectedAmount || 0) > 0 ? 1 : 0;
           const bExp = (b.expectedAmount || 0) > 0 ? 1 : 0;
-          return bExp - aExp;
+          if (bExp !== aExp) return bExp - aExp;
+
+          const aMeta = masterMetaMap.get(normalizeArabicName(a.customerName));
+          const bMeta = masterMetaMap.get(normalizeArabicName(b.customerName));
+          const aActive = isActiveDebtor(Number(a.currentBalance) || 0, 0, a.notes, aMeta?.isKhalis) ? 1 : 0;
+          const bActive = isActiveDebtor(Number(b.currentBalance) || 0, 0, b.notes, bMeta?.isKhalis) ? 1 : 0;
+          if (bActive !== aActive) return bActive - aActive;
+
+          const aDiff = getDateDiffMs(a.dueDate, txDate);
+          const bDiff = getDateDiffMs(b.dueDate, txDate);
+          if (aDiff !== bDiff) return aDiff - bDiff;
+
+          return (Number(b.currentBalance) || 0) - (Number(a.currentBalance) || 0);
         });
       }
 
@@ -2731,24 +2839,16 @@ export async function getLiveCashFlowData(options?: {
         let matchedMasterName = masterExactNormMap.get(normTxDesc) || "";
 
         if (!matchedMasterName && tier2Scored.length > 0) {
-          const txDate = tx.date || liveReportDate || todayStr;
-          const getDiff = (dStr?: string) => {
-            if (!dStr || dStr.length < 10) return 9999;
-            const d = new Date(dStr.slice(0, 10)).getTime();
-            const t = new Date(txDate.slice(0, 10)).getTime();
-            return isNaN(d) || isNaN(t) ? 9999 : Math.abs(d - t);
-          };
-
           const sortedTier2 = [...tier2Scored].sort((a, b) => {
             if (b.score !== a.score) return b.score - a.score;
             const aBal = Number(a.mc.currentBalance) || 0;
             const bBal = Number(b.mc.currentBalance) || 0;
-            const aActive = !a.mc.isKhalis && aBal > 0 ? 1 : 0;
-            const bActive = !b.mc.isKhalis && bBal > 0 ? 1 : 0;
+            const aActive = isActiveDebtor(aBal, 0, a.mc.notes, a.mc.isKhalis) ? 1 : 0;
+            const bActive = isActiveDebtor(bBal, 0, b.mc.notes, b.mc.isKhalis) ? 1 : 0;
             if (bActive !== aActive) return bActive - aActive;
 
-            const aDiff = getDiff(a.mc.dueDate);
-            const bDiff = getDiff(b.mc.dueDate);
+            const aDiff = getDateDiffMs(a.mc.dueDate, txDate);
+            const bDiff = getDateDiffMs(b.mc.dueDate, txDate);
             if (aDiff !== bDiff) return aDiff - bDiff;
 
             return bBal - aBal;
@@ -2861,6 +2961,25 @@ export async function getLiveCashFlowData(options?: {
       }
     }
 
+    // Remove stale zero-expected, sub-5000/settled unpaid rows that only existed in savedCycle from prior mis-matches
+    const manualAddedNormSet = new Set(
+      (overrides.addedCustomers || []).map((ac) => ac.normalizedName || normalizeArabicName(ac.customerName))
+    );
+    baseCustomers = baseCustomers.filter((c) => {
+      if (c.customerName === CASH_NAME || c.customerName.includes("نقدي")) return true;
+      if (c.isPinned) return true;
+      const normC = c.normalizedName || normalizeArabicName(c.customerName);
+      if (manualAddedNormSet.has(normC)) return true;
+      const hasPaid = (c.collectedFromTreasury || 0) > 0 || (c.collectedFromSheet || 0) > 0;
+      if (hasPaid) return true;
+      const meta = masterMetaMap.get(normC);
+      const isSettled = Boolean(meta?.isKhalis || c.notes?.includes("عميل خالص") || c.notes?.includes("تم التصفية"));
+      if (isSettled) return false;
+      if ((c.expectedAmount || 0) === 0 && (Number(c.currentBalance) || 0) < 5000) return false;
+      if ((c.expectedAmount || 0) === 0 && c.isUnexpectedInflow) return false;
+      return true;
+    });
+
     // Re-index remaining customers 1..N
     baseCustomers.forEach((c, idx) => {
       c.index = idx + 1;
@@ -2872,8 +2991,6 @@ export async function getLiveCashFlowData(options?: {
     let collectedFromSheet = 0;
     let collectedFromTreasury = 0;
     let overdueCount = 0;
-
-    const todayStr = new Date().toISOString().split("T")[0];
 
     for (const cust of baseCustomers) {
       // Avoid double-counting when treasury transactions already represent the sheet collection

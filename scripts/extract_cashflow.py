@@ -28,25 +28,37 @@ def clean_arabic_matching(text):
     if not text:
         return ''
     s = str(text).strip()
+    s = re.sub(r'[\u064B-\u065F\u0670]', '', s)
+    s = s.replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+    s = s.replace('ة', 'ه').replace('ى', 'ي')
+    s = s.replace('ذ', 'ز').replace('ظ', 'ض')
+    s = ' '.join(s.split())
+    s = re.sub(r'^(المعلم|حاج|الحاج|مهندس|المهندس|م|استاذ|الاستاذ|أ|شيخ|الشيخ|دكتور|د|العمده|عمده)[\.\/\\\s\-_]+', '', s)
+    s = re.sub(r'^[\.\/\\\-_]+', '', s)
     idx = s.find('(')
     if idx >= 0:
         s = s[:idx]
-    idx_dash = s.find(' - ')
+    idx_dash = s.find('-')
     if idx_dash >= 0:
         s = s[:idx_dash]
-    s = re.sub(r'^(المعلم|حاج|الحاج|مهندس|المهندس|م|استاذ|الاستاذ|أ|شيخ|الشيخ|دكتور|د)[\.\/\\\s\-_]+', '', s)
-    s = re.sub(r'^[\.\/\\\-_]+', '', s)
-    s = s.replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
-    s = s.replace('ة', 'ه').replace('ى', 'ي')
-    s = s.replace('ذ', 'ز').replace('ض', 'ظ')
+    s = re.sub(r'[\s\-_]+', ' ', s)
     s = s.replace('عيد التواب', 'عبدالتواب').replace('عبد ', 'عبد').replace('ابو ', 'ابو').replace('بن ', 'بن')
-    for ch in ['-', '/', '\\', '_', '.', ',', '،']:
+    for ch in ['/', '\\', '_', '.', ',', '،']:
         s = s.replace(ch, ' ')
     return ' '.join(s.split())
 
 GENERIC_SINGLE_NAMES = {
     'احمد', 'محمد', 'محمود', 'علي', 'حسن', 'حسين', 'سيد', 'ابراهيم', 'مصطفي', 'مصطفى',
-    'خالد', 'طارق', 'عمرو', 'عمر', 'يوسف', 'سعيد', 'اشرف', 'جمال', 'عادل', 'رضا', 'نقدي', 'كاش'
+    'خالد', 'طارق', 'عمرو', 'عمر', 'يوسف', 'سعيد', 'اشرف', 'جمال', 'عادل', 'رضا', 'نقدي', 'كاش',
+    'رمضان', 'شعبان', 'ربيع', 'صلاح', 'عدلي', 'مراد', 'جمعه', 'سعد', 'منصور', 'سلامه',
+    'عطيه', 'فايز', 'فتحي', 'سامي', 'هاني', 'حسام', 'ايمن', 'توفيق', 'سمير', 'عمران',
+    'صالح', 'عبدالله', 'محسن', 'كمال', 'وحيد', 'خميس', 'عثمان', 'رجب', 'مرسي', 'فؤاد',
+    'ناصر', 'سالم', 'سليم', 'مدحت', 'شريف', 'هشام', 'وليد', 'ياسر', 'مجدي', 'نبيل', 'عصام'
+}
+
+GENERIC_ENTITIES = {
+    'مزرعه', 'مزرعة', 'محل', 'شركه', 'شركة', 'مصنع', 'محطه', 'محطة',
+    'توكيل', 'معرض', 'عميل', 'حساب', 'مكتب'
 }
 
 def is_one_edit_apart(s1, s2):
@@ -56,7 +68,7 @@ def is_one_edit_apart(s1, s2):
         return True
     if abs(len(s1) - len(s2)) > 1:
         return False
-    if len(s1) < 3 or len(s2) < 3:
+    if len(s1) < 5 or len(s2) < 5:
         return False
     edits = 0
     i, j = 0, 0
@@ -108,60 +120,109 @@ TREASURY_CUSTOMER_ALIASES = {
     normalize_arabic("توفيق محمد"): "توفيق محمد (نجع العرب)",
     normalize_arabic("سلامه حمدي"): "سلامه حمدي ( البرنسة)",
     normalize_arabic("حسام عدلي عبود"): "حسام عدلي عبود(قيصر)",
+    normalize_arabic("محمد احمد مرداش"): "احمد محمد مرداشي (وحيد كامل)",
+    normalize_arabic("الخيرات"): "مزرعه الخيرات",
 }
 
-def match_treasury_to_customer(desc, cust_name):
+def _extract_all_words(raw, strip_leading_title):
+    cleaned = normalize_arabic(raw).replace('ذ', 'ز').replace('ظ', 'ض')
+    if strip_leading_title:
+        cleaned = re.sub(r'^(المعلم|حاج|الحاج|مهندس|المهندس|م|استاذ|الاستاذ|أ|شيخ|الشيخ|دكتور|د)[\.\/\\\s\-_]+', '', cleaned)
+        cleaned = re.sub(r'^[\.\/\\\-_]+', '', cleaned)
+    cleaned = cleaned.replace('عيد التواب', 'عبدالتواب').replace('عبد ', 'عبد').replace('ابو ', 'ابو').replace('بن ', 'بن')
+    cleaned = re.sub(r'[\.\/\\\s\-_()]+', ' ', cleaned).strip()
+    return [w for w in cleaned.split() if len(w) >= 2]
+
+def score_treasury_match(desc, cust_name):
     if not desc or not cust_name:
-        return False
-    norm_d = normalize_arabic(desc)
-    resolved_desc = TREASURY_CUSTOMER_ALIASES.get(norm_d, desc)
+        return 0
+    raw_nd = normalize_arabic(desc)
+    resolved_desc = TREASURY_CUSTOMER_ALIASES.get(raw_nd, desc)
+    nd = normalize_arabic(resolved_desc)
+    nc = normalize_arabic(cust_name)
+    if not nd or not nc:
+        return 0
+
+    if nd == nc or (nd != raw_nd and nd == nc):
+        return 100
+
+    strip_prefix = lambda s: re.sub(
+        r'^(المعلم|حاج|الحاج|مهندس|المهندس|م|استاذ|الاستاذ|أ|شيخ|الشيخ|دكتور|د|مزرعة|مزرعه|شركة|شركه|محطة|محطه|مصنع|معمل|معرض)[\.\/\\\s\-_]+',
+        '',
+        s
+    ).strip()
+    sd = strip_prefix(nd)
+    sc = strip_prefix(nc)
+    if sd and sc and (sd == sc or words_match(sd, sc, allow_fuzzy=False)):
+        return 92
+
+    has_parens_or_dash = '(' in resolved_desc or ' - ' in resolved_desc
     cd = clean_arabic_matching(resolved_desc)
     cc = clean_arabic_matching(cust_name)
-    if not cd or not cc:
-        return False
-    if cd == cc or words_match(cd, cc, allow_fuzzy=False):
-        return True
+    if not has_parens_or_dash and cd and cc and (cd == cc or words_match(cd, cc, allow_fuzzy=False)):
+        return 90
 
-    cd_words = [w for w in cd.split() if len(w) >= 2]
+    bd = normalize_arabic(resolved_desc.split('(')[0].strip())
+    bc = normalize_arabic(cust_name.split('(')[0].strip())
+    if not has_parens_or_dash and bd and bc and (bd == bc or sd == bc or bd == sc or words_match(bd, bc, allow_fuzzy=False)):
+        return 88
+
+    if any(k in nd or k in nc for k in GENERIC_ENTITIES):
+        return 0
+
+    all_desc_words = _extract_all_words(resolved_desc, True)
     cc_words = [w for w in cc.split() if len(w) >= 2]
 
-    # Prefix match on clean words (allowing fuzzy tolerance on last word if prior words match)
-    if len(cd_words) >= 2 and len(cc_words) >= 2:
+    if not has_parens_or_dash and len(all_desc_words) >= 2 and len(cc_words) >= 2:
         m_count = 0
-        min_len = min(len(cd_words), len(cc_words))
+        min_len = min(len(all_desc_words), len(cc_words))
         for i in range(min_len):
             is_last = (i == min_len - 1 and i >= 2)
-            if words_match(cd_words[i], cc_words[i], allow_fuzzy=is_last):
+            if words_match(all_desc_words[i], cc_words[i], allow_fuzzy=is_last):
                 m_count += 1
             else:
                 break
-        if m_count >= 2 and (m_count == len(cd_words) or m_count == len(cc_words)):
-            return True
+        if m_count >= 2 and m_count == len(all_desc_words):
+            return 86 if m_count == len(cc_words) else 82
 
-    # Order-invariant & full tokens match (including paren annotations like مرسي مدشه or حلوان احمد سلامه)
-    raw_norm = normalize_arabic(cust_name)
-    for ch in ['-', '/', '\\', '_', '.', ',', '،', '(', ')']:
-        raw_norm = raw_norm.replace(ch, ' ')
-    all_cust_words = [w for w in raw_norm.split() if len(w) >= 2]
-    if len(cd_words) >= 2 and len(all_cust_words) >= 2:
+    all_cust_words = _extract_all_words(cust_name, False)
+    if len(all_desc_words) >= 2 and len(all_cust_words) >= 2:
         matched_tokens = 0
         used = set()
-        for i, dw in enumerate(cd_words):
+        for i, dw in enumerate(all_desc_words):
             is_fuzzy = (i >= 2)
             for idx, cw in enumerate(all_cust_words):
                 if idx not in used and words_match(dw, cw, allow_fuzzy=is_fuzzy):
                     matched_tokens += 1
                     used.add(idx)
                     break
-        if matched_tokens >= 2 and (matched_tokens == len(cd_words) or matched_tokens == len(all_cust_words)):
-            return True
+        if matched_tokens >= 2 and matched_tokens == len(all_desc_words):
+            if matched_tokens == len(all_cust_words):
+                return 84
+            same_first = len(cc_words) > 0 and words_match(all_desc_words[0], cc_words[0], allow_fuzzy=False)
+            branch_plus_prefix = (
+                len(all_desc_words) >= 3 and len(cc_words) >= 2
+                and words_match(all_desc_words[1], cc_words[0], allow_fuzzy=False)
+                and words_match(all_desc_words[2], cc_words[1], allow_fuzzy=False)
+            )
+            if same_first or branch_plus_prefix:
+                return 72
 
-    # Distinctive single entity or compound name (e.g. الخيرات or ابوحمزه)
-    if len(cd_words) == 1 and cd_words[0] not in GENERIC_SINGLE_NAMES:
-        if any(words_match(cd_words[0], w, allow_fuzzy=False) for w in cc_words):
-            return True
+    if len(all_desc_words) == 1 and len(all_desc_words[0]) >= 4 and all_desc_words[0] not in GENERIC_SINGLE_NAMES:
+        if any(words_match(all_desc_words[0], w, allow_fuzzy=False) for w in cc_words):
+            return 45
 
-    return False
+    d_words = [w for w in nd.split() if len(w) >= 2]
+    c_words = [w for w in bc.split() if len(w) >= 2]
+    if not has_parens_or_dash and len(d_words) >= 2 and (nc.startswith(nd + ' ') or bc.startswith(nd + ' ')):
+        return 70
+    if not has_parens_or_dash and len(c_words) >= 2 and nd == bc:
+        return 85
+
+    return 0
+
+def match_treasury_to_customer(desc, cust_name):
+    return score_treasury_match(desc, cust_name) > 0
 
 def format_date(val):
     if not val:
@@ -367,12 +428,6 @@ def extract_cashflow():
     existing_weekly_tx = all_weekly_tx
     print(f"Total authentic weekly treasury transactions assembled: {len(existing_weekly_tx)}, sum = {sum(t['amount'] for t in existing_weekly_tx)}")
 
-    paid_names_set = set()
-    for t in existing_weekly_tx:
-        p_desc = normalize_arabic(t.get('description', ''))
-        if p_desc:
-            paid_names_set.add(p_desc)
-
     # 2. Extract actual collections from 'قبض' sheet in 'شيت تحصيل.xlsm' for the active week
     week_start, week_end = get_current_week_window()
     sheet_collections = {}
@@ -437,10 +492,12 @@ def extract_cashflow():
             matched_sheet_collections[sq_norm] = matched_sheet_collections.get(sq_norm, 0.0) + sq_amt
         else:
             best_match = None
+            best_score = 0
             for m_norm, m_info in master_dict.items():
-                if match_treasury_to_customer(sq_norm, m_info['name']):
+                sc = score_treasury_match(sq_norm, m_info['name'])
+                if sc > best_score:
+                    best_score = sc
                     best_match = m_norm
-                    break
             if best_match:
                 matched_sheet_collections[best_match] = matched_sheet_collections.get(best_match, 0.0) + sq_amt
 
@@ -469,6 +526,43 @@ def extract_cashflow():
         return 0.0
 
     # 3. Extract baseline customers strictly from Master_Data for current cycle window
+    # Resolve each treasury tx to AT MOST ONE highest-scoring customer (never pollute relatives/namesakes)
+    matched_treasury_norms = set()
+    for tx in existing_weekly_tx:
+        tx_desc = tx.get('description', '')
+        tx_date = str(tx.get('date', '') or datetime.date.today().strftime('%Y-%m-%d'))[:10]
+        scored = []
+        best_score = 0
+        for m_norm, m_info in master_dict.items():
+            sc = score_treasury_match(tx_desc, m_info['name'])
+            if sc > 0:
+                scored.append((m_norm, m_info, sc))
+                if sc > best_score:
+                    best_score = sc
+        if best_score <= 0:
+            continue
+        top = [item for item in scored if item[2] == best_score]
+        active_top = [item for item in top if (not item[1]['isKhalis'] and item[1]['balance'] > 0)]
+        if best_score < 85 and (len(active_top) >= 2 or (len(active_top) == 0 and len(top) >= 2)):
+            continue
+
+        def _date_diff_days(due_str):
+            try:
+                if due_str and len(due_str) >= 10:
+                    d1 = datetime.datetime.strptime(due_str[:10], '%Y-%m-%d')
+                    d2 = datetime.datetime.strptime(tx_date, '%Y-%m-%d')
+                    return abs((d1 - d2).days)
+            except Exception:
+                pass
+            return 9999
+
+        top.sort(key=lambda item: (
+            0 if (not item[1]['isKhalis'] and item[1]['balance'] > 0) else 1,
+            _date_diff_days(item[1]['dueDate']),
+            -item[1]['balance']
+        ))
+        matched_treasury_norms.add(top[0][0])
+
     data_rows = []
 
     for norm, m_info in master_dict.items():
@@ -483,9 +577,7 @@ def extract_cashflow():
         sheet_amt = get_sheet_collection(m_name, norm)
         has_paid = (
             sheet_amt > 0 or
-            norm in paid_names_set or
-            any(norm in pn or pn in norm for pn in paid_names_set) or
-            any(match_treasury_to_customer(tx.get('description', ''), m_name) for tx in existing_weekly_tx)
+            norm in matched_treasury_norms
         )
 
         # Exclusion 1: Settled accounts (عميل خالص / تم التصفية) unless customer paid this week or is pinned

@@ -1,6 +1,8 @@
 import fs from "fs";
+import os from "os";
 import path from "path";
 import assert from "assert";
+import { execFileSync } from "child_process";
 
 const args = process.argv.slice(2);
 const checkArg = args.find((a) => a.startsWith("--check="));
@@ -93,6 +95,39 @@ if (checkName === "treasury-matching") {
     fnCode.includes("allDescWords") && fnCode.includes("hasDescParensOrDash"),
     "All words written by treasury clerk (including branch/parens/dash) must be honored"
   );
+  assert(
+    fnCode.includes("bestGlobalScore < 85"),
+    "Ambiguity guard must block auto-assigning ambiguous partial/single-word ties"
+  );
+  // Execute live TypeScript matching regression checks
+  const tsCheckCode = [
+    'import assert from "assert";',
+    `import { scoreTreasuryMatch, cleanCustomerMatchingName } from ${JSON.stringify(path.resolve("src/lib/cashflow.functions.ts"))};`,
+    'assert.strictEqual(cleanCustomerMatchingName("جمال مختار - قمن العروس"), "جمال مختار");',
+    'assert.strictEqual(cleanCustomerMatchingName("مهندس - عمرو نبيل"), "عمرو نبيل");',
+    'assert(scoreTreasuryMatch("جمال مختار", "جمال مختار - قمن العروس") >= 90);',
+    'assert.strictEqual(scoreTreasuryMatch("جمال مختار", "مختار محمد محمد جمال"), 0);',
+    'assert(scoreTreasuryMatch("عبود عدلي", "عبود عدلي عبود قيصر") >= 80);',
+    'assert.strictEqual(scoreTreasuryMatch("عبود عدلي", "حسام عدلي عبود(قيصر)"), 0);',
+    'assert.strictEqual(scoreTreasuryMatch("عبود عدلي", "ايمن عدلي عبود قيصر"), 0);',
+    'assert.strictEqual(scoreTreasuryMatch("فرحات", "احمد فرحات عبد الحميد (منشأة دمو)"), 45);',
+    'assert.strictEqual(scoreTreasuryMatch("فرحات", "امير رياض(احمد فرحات) ريست الفيوم"), 0);',
+    'assert.strictEqual(scoreTreasuryMatch("عيد احمد عبد الفتاح(ابو السعود)", "عمر عيد احمد عبد الفتاح(ابو السعود)"), 0);',
+    'assert(scoreTreasuryMatch("مرسي مدشه", "مرسي محمد (مدشه)") > 0);',
+    'assert(scoreTreasuryMatch("حلوان احمد سلامه", "احمد سلامه (حلوان)") >= 80);',
+    'process.exit(0);',
+  ].join("\n");
+  const tmpCheckFile = path.join(os.tmpdir(), `verify-treasury-${Date.now()}.ts`);
+  fs.writeFileSync(tmpCheckFile, tsCheckCode, "utf-8");
+  try {
+    execFileSync(
+      process.platform === "win32" ? "npx.cmd" : "npx",
+      ["tsx", tmpCheckFile],
+      { stdio: "inherit", shell: process.platform === "win32" }
+    );
+  } finally {
+    try { fs.unlinkSync(tmpCheckFile); } catch {}
+  }
   console.log("PASS: treasury matching safety verified");
   process.exit(0);
 }
