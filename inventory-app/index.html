@@ -1326,7 +1326,9 @@ function getStockSeverity(item) {
 function formatDaysLabel(cov) {
   if (cov == null || isNaN(cov)) return 'بدون سحب (30 يوم)';
   if (cov <= 0) return 'نفد الرصيد';
-  return 'يكفي ' + fmt(cov) + ' يوم';
+  const rounded = Math.round(cov);
+  if (rounded < 1) return 'أقل من يوم';
+  return 'يكفي ' + rounded.toLocaleString('en-US') + ' يوم';
 }
 
 function esc(s) {
@@ -1744,7 +1746,7 @@ function renderStockAlertsPanel(data) {
   h += '<div class="stock-alerts-grid">';
   alerts.forEach(a => {
     const isCrit = a.stock_status === 'critical';
-    const covText = (a.balance <= 0) ? 'نفد الرصيد' : ('يكفي ' + fmt(a.coverage_days) + ' يوم');
+    const covText = (a.balance <= 0) ? 'نفد الرصيد' : formatDaysLabel(a.coverage_days);
     const unit = a.unit || 'كيلو';
     h += '<div class="stock-alert-card ' + (isCrit ? 'critical' : '') + '">';
     h += '  <div class="stock-alert-top">';
@@ -1753,7 +1755,7 @@ function renderStockAlertsPanel(data) {
     h += '  </div>';
     h += '  <div class="stock-alert-metrics">';
     h += '    <div class="stock-alert-metric"><div class="stock-alert-metric-lbl">الرصيد الحالي</div><div class="stock-alert-metric-val">' + fmt(a.balance) + ' ' + esc(unit) + '</div></div>';
-    h += '    <div class="stock-alert-metric"><div class="stock-alert-metric-lbl">السحب اليومي</div><div class="stock-alert-metric-val">' + fmt(a.daily_rate) + '/ي</div></div>';
+    h += '    <div class="stock-alert-metric"><div class="stock-alert-metric-lbl">السحب اليومي</div><div class="stock-alert-metric-val">' + fmtRate(a.daily_rate) + '/ي</div></div>';
     h += '    <div class="stock-alert-metric"><div class="stock-alert-metric-lbl">الكفاية</div><div class="stock-alert-metric-val" style="color:' + (isCrit ? 'var(--danger-ink)' : 'var(--warning-ink)') + ';">' + covText + '</div></div>';
     h += '  </div>';
     h += '  <div class="stock-alert-reorder">';
@@ -1855,7 +1857,7 @@ function renderBalanceTab(data) {
         const isKilo = (item.unit||'').includes('كيلو');
         const tonSub = isKilo && Math.abs(bal) >= 1000 ? '<span class="bar-item-ton">(' + fmt(Math.round(bal/10)/100) + ' طن)</span>' : '';
         const covCls = b.cls === 'out' ? 'out' : (b.cls === 'low' ? 'low' : (b.cls === 'ok' ? 'ok' : ''));
-        const rateTxt = (item.daily_rate || 0) > 0 ? (fmt(item.daily_rate) + '/ي') : '—';
+        const rateTxt = (item.daily_rate || 0) > 0 ? (fmtRate(item.daily_rate) + '/ي') : '—';
         const covTxt = item.eval_excluded ? 'تصنيع يومي' : formatDaysLabel(item.coverage_days);
         html += '<tr class="inv-row" data-name="'+esc((item.name||'').toLowerCase())+'">';
         html += '<td class="col-num">'+(globalIdx++)+'</td>';
@@ -1883,7 +1885,7 @@ function renderBalanceTab(data) {
         const covCls = b.cls === 'out' ? 'out' : (b.cls === 'low' ? 'low' : (b.cls === 'ok' ? 'ok' : ''));
         const covLabel = item.eval_excluded ? 'تصنيع يومي' : formatDaysLabel(item.coverage_days);
         const rateText = (item.daily_rate || 0) > 0
-          ? ('سحب يومي: <strong>' + fmt(item.daily_rate) + '</strong> ' + esc(item.unit||'') + '/ي' + (item.lead_days ? ' (مهلة ' + item.lead_days + 'ي)' : ''))
+          ? ('سحب يومي: <strong>' + fmtRate(item.daily_rate) + '</strong> ' + esc(item.unit||'') + '/ي' + (item.lead_days ? ' (مهلة ' + item.lead_days + 'ي)' : ''))
           : (item.eval_excluded ? 'مستبعد من تنبيه المخزون' : 'بدون سحب آخر 30 يوم');
         html += '<div class="bar-item'+statusCls+'" data-name="'+esc((item.name||'').toLowerCase())+'">';
         html += '<div class="bar-item-header"><div class="bar-item-title"><span class="bar-item-idx">'+(globalIdx++)+'</span><div class="bar-item-name">'+esc(item.name)+'</div></div><span class="bar-item-badge '+b.cls+'">'+b.t+'</span></div>';
