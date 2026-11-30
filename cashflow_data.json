@@ -1,14 +1,14 @@
 {
   "reportDate": "2026-11-30",
-  "generatedAt": "2026-11-30T09:44:08.773938",
+  "generatedAt": "2026-11-30T10:15:20.944121",
   "weekStart": "2026-11-25",
   "weekEnd": "2026-12-01",
   "weeklyGoal": 4000000,
-  "totalExpected": 12553799.857139,
+  "totalExpected": 11224998.857139,
   "totalCollected": 6830.0,
   "customerCount": 64,
   "remainingToTarget": 3993170.0,
-  "collectionRate": 0.0005440583789549558,
+  "collectionRate": 0.0006084633136204001,
   "masterCustomerNames": [
     "محمد سيف الترساوي(ابو شويقي)",
     "احمد صابر ضيف الله (ابوشويقي)",
@@ -1009,7 +1009,7 @@
     {
       "customerName": "مزرعه الخيرات",
       "currentBalance": 1516018.4700000007,
-      "dueDate": "2026-12-01",
+      "dueDate": "2026-12-05",
       "notes": "الخيرات بكرا 26/11/2026",
       "isActive2026": true,
       "isKhalis": false,
@@ -2359,7 +2359,7 @@
     {
       "customerName": "د.هاني محمود يوسف (طاميه)",
       "currentBalance": 1328801.0,
-      "dueDate": "2026-12-01",
+      "dueDate": "2026-12-05",
       "notes": "",
       "isActive2026": true,
       "isKhalis": false,
@@ -3007,7 +3007,7 @@
     {
       "customerName": "محمد يونس عبد اللطيف(قلمشاه)",
       "currentBalance": 982073.0500000007,
-      "dueDate": "2026-12-01",
+      "dueDate": "2026-12-05",
       "notes": "خلال الاسبوع ده هيجيب من 450 ل500 الف",
       "isActive2026": true,
       "isKhalis": false,
@@ -3160,7 +3160,7 @@
     {
       "customerName": "بادية فارم (كوم ابو راضي)",
       "currentBalance": 124813.85713900067,
-      "dueDate": "2026-11-29",
+      "dueDate": "2026-12-05",
       "notes": "بكرا 23/11/2026",
       "isActive2026": true,
       "isKhalis": false,
@@ -4915,69 +4915,6 @@
   ],
   "weeklyTreasuryTransactions": [
     {
-      "receipt": "live_2026-11-29_0",
-      "amount": 40000.0,
-      "description": "احمد شعبان",
-      "type": "كاش",
-      "date": "2026-11-29"
-    },
-    {
-      "receipt": "live_2026-11-29_1",
-      "amount": 170000.0,
-      "description": "عارف صلاح",
-      "type": "م علي منير",
-      "date": "2026-11-29"
-    },
-    {
-      "receipt": "live_2026-11-29_2",
-      "amount": 4450.0,
-      "description": "نقدي",
-      "type": "كاش",
-      "date": "2026-11-29"
-    },
-    {
-      "receipt": "live_2026-11-29_3",
-      "amount": 1700.0,
-      "description": "نقدي",
-      "type": "كاش",
-      "date": "2026-11-29"
-    },
-    {
-      "receipt": "live_2026-11-29_4",
-      "amount": 30000.0,
-      "description": "جمعه محمد حسن",
-      "type": "ب مصر",
-      "date": "2026-11-29"
-    },
-    {
-      "receipt": "live_2026-11-29_5",
-      "amount": 50000.0,
-      "description": "عيد احمد عبد الفتاح(ابو السعود)",
-      "type": "كاش",
-      "date": "2026-11-29"
-    },
-    {
-      "receipt": "live_2026-11-29_6",
-      "amount": 680.0,
-      "description": "نقدي",
-      "type": "كاش",
-      "date": "2026-11-29"
-    },
-    {
-      "receipt": "live_2026-11-29_7",
-      "amount": 29000.0,
-      "description": "الحمد للاعلاف",
-      "type": "ب مصر",
-      "date": "2026-11-29"
-    },
-    {
-      "receipt": "live_2026-11-29_8",
-      "amount": 7000.0,
-      "description": "نقدي",
-      "type": "كاش",
-      "date": "2026-11-29"
-    },
-    {
       "receipt": "live_2026-11-25_0",
       "amount": 1000.0,
       "description": "شعبان فتحي",
@@ -5312,23 +5249,72 @@
       "description": "هاني مبروك",
       "type": "كاش",
       "date": "2026-11-28"
+    },
+    {
+      "receipt": "live_2026-11-29_0",
+      "amount": 40000.0,
+      "description": "احمد شعبان",
+      "type": "كاش",
+      "date": "2026-11-29"
+    },
+    {
+      "receipt": "live_2026-11-29_1",
+      "amount": 170000.0,
+      "description": "عارف صلاح",
+      "type": "م علي منير",
+      "date": "2026-11-29"
+    },
+    {
+      "receipt": "live_2026-11-29_2",
+      "amount": 4450.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-11-29"
+    },
+    {
+      "receipt": "live_2026-11-29_3",
+      "amount": 1700.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-11-29"
+    },
+    {
+      "receipt": "live_2026-11-29_4",
+      "amount": 30000.0,
+      "description": "جمعه محمد حسن",
+      "type": "ب مصر",
+      "date": "2026-11-29"
+    },
+    {
+      "receipt": "live_2026-11-29_5",
+      "amount": 50000.0,
+      "description": "عيد احمد عبد الفتاح(ابو السعود)",
+      "type": "كاش",
+      "date": "2026-11-29"
+    },
+    {
+      "receipt": "live_2026-11-29_6",
+      "amount": 680.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-11-29"
+    },
+    {
+      "receipt": "live_2026-11-29_7",
+      "amount": 29000.0,
+      "description": "الحمد للاعلاف",
+      "type": "ب مصر",
+      "date": "2026-11-29"
+    },
+    {
+      "receipt": "live_2026-11-29_8",
+      "amount": 7000.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-11-29"
     }
   ],
   "customers": [
-    {
-      "customerName": "بادية فارم (كوم ابو راضي)",
-      "normalizedName": "باديه فارم كوم ابو راضي",
-      "currentBalance": 124813.85713900067,
-      "expectedAmount": 124813.85713900067,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-11-29",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 124813.85713900067,
-      "notes": "بكرا 23/11/2026",
-      "isPinned": true,
-      "index": 1
-    },
     {
       "customerName": "المعلم/ عبد الفتاح ربيع",
       "normalizedName": "المعلم عبدالفتاح ربيع",
@@ -5341,49 +5327,7 @@
       "remaining": 150000.0,
       "notes": "الاحد من كل اسبوع",
       "isPinned": true,
-      "index": 2
-    },
-    {
-      "customerName": "مزرعه الخيرات",
-      "normalizedName": "مزرعه الخيرات",
-      "currentBalance": 1516018.4700000007,
-      "expectedAmount": 200000.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-01",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 200000.0,
-      "notes": "الخيرات بكرا 26/11/2026",
-      "isPinned": true,
-      "index": 3
-    },
-    {
-      "customerName": "د.هاني محمود يوسف (طاميه)",
-      "normalizedName": "د هاني محمود يوسف طاميه",
-      "currentBalance": 1328801.0,
-      "expectedAmount": 1328801.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-01",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 1328801.0,
-      "notes": "",
-      "isPinned": true,
-      "index": 4
-    },
-    {
-      "customerName": "محمد يونس عبد اللطيف(قلمشاه)",
-      "normalizedName": "محمد يونس عبداللطيف قلمشاه",
-      "currentBalance": 982073.0500000007,
-      "expectedAmount": 200000.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-01",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 200000.0,
-      "notes": "خلال الاسبوع ده هيجيب من 450 ل500 الف",
-      "isPinned": true,
-      "index": 5
+      "index": 1
     },
     {
       "customerName": "عيد احمد عبد الفتاح(ابو السعود)",
@@ -5397,7 +5341,7 @@
       "remaining": 150000.0,
       "notes": "الاحد 22/11/2026",
       "isPinned": true,
-      "index": 6
+      "index": 2
     },
     {
       "customerName": "عبد التواب احمد( ميدوم )",
@@ -5411,7 +5355,7 @@
       "remaining": 120000.0,
       "notes": "الاثنين مكالمة تليفون  16/11/202680 الف",
       "isPinned": true,
-      "index": 7
+      "index": 3
     },
     {
       "customerName": "ابو حمزة للأعلاف",
@@ -5425,7 +5369,35 @@
       "remaining": 140000.0,
       "notes": "عميل كاش",
       "isPinned": true,
-      "index": 8
+      "index": 4
+    },
+    {
+      "customerName": "مزرعه الخيرات",
+      "normalizedName": "مزرعه الخيرات",
+      "currentBalance": 1516018.4700000007,
+      "expectedAmount": 200000.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-05",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 200000.0,
+      "notes": "الخيرات بكرا 26/11/2026",
+      "isPinned": true,
+      "index": 5
+    },
+    {
+      "customerName": "د.هاني محمود يوسف (طاميه)",
+      "normalizedName": "د هاني محمود يوسف طاميه",
+      "currentBalance": 1328801.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-05",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "",
+      "isPinned": true,
+      "index": 6
     },
     {
       "customerName": "ايمن محمود يوسف (طاميه)",
@@ -5439,7 +5411,21 @@
       "remaining": 150000.0,
       "notes": "وزود 123 الف عن بداية السنة",
       "isPinned": true,
-      "index": 9
+      "index": 7
+    },
+    {
+      "customerName": "محمد يونس عبد اللطيف(قلمشاه)",
+      "normalizedName": "محمد يونس عبداللطيف قلمشاه",
+      "currentBalance": 982073.0500000007,
+      "expectedAmount": 200000.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-05",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 200000.0,
+      "notes": "خلال الاسبوع ده هيجيب من 450 ل500 الف",
+      "isPinned": true,
+      "index": 8
     },
     {
       "customerName": "ايه بي ديري /هشام فؤادطارق حسن وشركاه",
@@ -5452,6 +5438,20 @@
       "status": "لم يسدد",
       "remaining": 100000.0,
       "notes": "جهينة",
+      "isPinned": true,
+      "index": 9
+    },
+    {
+      "customerName": "بادية فارم (كوم ابو راضي)",
+      "normalizedName": "باديه فارم كوم ابو راضي",
+      "currentBalance": 124813.85713900067,
+      "expectedAmount": 124813.85713900067,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-05",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 124813.85713900067,
+      "notes": "بكرا 23/11/2026",
       "isPinned": true,
       "index": 10
     },
