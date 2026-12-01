@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-01",
-  "generatedAt": "2026-12-01T16:12:52.410923",
+  "generatedAt": "2026-12-01T16:55:13.867248",
   "weekStart": "2026-11-25",
   "weekEnd": "2026-12-01",
   "weeklyGoal": 4000000,
@@ -5453,6 +5453,20 @@
       "receipt": "live_2026-12-01_5",
       "amount": 1750.0,
       "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-01"
+    },
+    {
+      "receipt": "live_2026-12-01_6",
+      "amount": 7400.0,
+      "description": "احمد سويلم",
+      "type": "ب مصر",
+      "date": "2026-12-01"
+    },
+    {
+      "receipt": "live_2026-12-01_7",
+      "amount": 7000.0,
+      "description": "محمد عدلي نايف",
       "type": "كاش",
       "date": "2026-12-01"
     }
