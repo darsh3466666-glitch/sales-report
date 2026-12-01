@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-01",
-  "generatedAt": "2026-12-01T13:40:55.144804",
+  "generatedAt": "2026-12-01T13:49:09.410492",
   "weekStart": "2026-11-25",
   "weekEnd": "2026-12-01",
   "weeklyGoal": 4000000,
@@ -2289,7 +2289,7 @@
       "customerName": "محمود صالح عبد العاطي",
       "currentBalance": 9500.0,
       "dueDate": "2026-12-01",
-      "notes": "شهر من تاريخ اخر فاتورة",
+      "notes": "استاذ محمد شعبان هيروح له",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -5881,7 +5881,7 @@
       "rate": 0.0,
       "status": "لم يسدد",
       "remaining": 9500.0,
-      "notes": "شهر من تاريخ اخر فاتورة",
+      "notes": "استاذ محمد شعبان هيروح له",
       "isPinned": false,
       "index": 33
     },
