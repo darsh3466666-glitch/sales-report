@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-01",
-  "generatedAt": "2026-12-01T13:39:46.196500",
+  "generatedAt": "2026-12-01T13:40:55.144804",
   "weekStart": "2026-11-25",
   "weekEnd": "2026-12-01",
   "weeklyGoal": 4000000,
@@ -1541,8 +1541,8 @@
     {
       "customerName": "احمد سيد جبالى مهدى بيه",
       "currentBalance": 97355.0,
-      "dueDate": "2026-12-03",
-      "notes": "الخميس 3/12/2026",
+      "dueDate": "2026-12-05",
+      "notes": "السبت 5/12/2026",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
