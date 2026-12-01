@@ -1,14 +1,14 @@
 {
   "reportDate": "2026-12-01",
-  "generatedAt": "2026-12-01T13:01:49.178774",
+  "generatedAt": "2026-12-01T13:02:32.915266",
   "weekStart": "2026-11-25",
   "weekEnd": "2026-12-01",
   "weeklyGoal": 4000000,
-  "totalExpected": 9915883.857139,
+  "totalExpected": 7169968.857139001,
   "totalCollected": 3965.0,
   "customerCount": 55,
   "remainingToTarget": 3996035.0,
-  "collectionRate": 0.0003998634975081293,
+  "collectionRate": 0.0005530010072571132,
   "masterCustomerNames": [
     "محمد سيف الترساوي(ابو شويقي)",
     "احمد صابر ضيف الله (ابوشويقي)",
@@ -3089,8 +3089,8 @@
     {
       "customerName": "مجدي محمد عبد العال",
       "currentBalance": 2745915.0,
-      "dueDate": "2026-12-01",
-      "notes": "الاثنين او الثلاثاء",
+      "dueDate": "2026-12-03",
+      "notes": "مجدي محمد عبدالعال يوم الخميس  3/12/2026",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -5886,20 +5886,6 @@
       "index": 33
     },
     {
-      "customerName": "مجدي محمد عبد العال",
-      "normalizedName": "مجدي محمد عبدالعال",
-      "currentBalance": 2745915.0,
-      "expectedAmount": 2745915.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-01",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 2745915.0,
-      "notes": "الاثنين او الثلاثاء",
-      "isPinned": false,
-      "index": 34
-    },
-    {
       "customerName": "احمد سيد جبالى مهدى بيه",
       "normalizedName": "احمد سيد جبالي مهدي بيه",
       "currentBalance": 97355.0,
@@ -5911,7 +5897,7 @@
       "remaining": 97355.0,
       "notes": "اسبوع بالكتير  خلال اسبوع",
       "isPinned": false,
-      "index": 35
+      "index": 34
     },
     {
       "customerName": "جمعه محمد حسن (الحطي)",
@@ -5925,7 +5911,7 @@
       "remaining": 46325.0,
       "notes": "هيدفع قديم 25175 يوم30/11/2026",
       "isPinned": false,
-      "index": 36
+      "index": 35
     },
     {
       "customerName": "محمود دبور",
@@ -5939,7 +5925,7 @@
       "remaining": 28900.0,
       "notes": "يوم 1/12/2026",
       "isPinned": false,
-      "index": 37
+      "index": 36
     },
     {
       "customerName": "محمود صالح عبد العاطي",
@@ -5953,7 +5939,7 @@
       "remaining": 9500.0,
       "notes": "شهر من تاريخ اخر فاتورة",
       "isPinned": false,
-      "index": 38
+      "index": 37
     },
     {
       "customerName": "عبد الغفورعلي عبد الباقي(كوم ابو راضي)",
@@ -5967,7 +5953,7 @@
       "remaining": 8700.0,
       "notes": "يومين وجي",
       "isPinned": false,
-      "index": 39
+      "index": 38
     },
     {
       "customerName": "احمد سويلم (العياط)",
@@ -5981,7 +5967,7 @@
       "remaining": 7650.0,
       "notes": "باقى 7400ياحج أحمد يوم 1فى الشهر المقبل",
       "isPinned": false,
-      "index": 40
+      "index": 39
     },
     {
       "customerName": "هاني مبروك - قمن العروس",
@@ -5995,7 +5981,7 @@
       "remaining": 0.0,
       "notes": "الباقي الاربعاء 2/12",
       "isPinned": false,
-      "index": 41
+      "index": 40
     },
     {
       "customerName": "راضي منصور",
@@ -6008,6 +5994,20 @@
       "status": "لم يسدد",
       "remaining": 0.0,
       "notes": "مكالمة من ا احمد",
+      "isPinned": false,
+      "index": 41
+    },
+    {
+      "customerName": "مجدي محمد عبد العال",
+      "normalizedName": "مجدي محمد عبدالعال",
+      "currentBalance": 2745915.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-03",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "مجدي محمد عبدالعال يوم الخميس  3/12/2026",
       "isPinned": false,
       "index": 42
     },
