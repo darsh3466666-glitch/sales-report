@@ -1,14 +1,14 @@
 {
   "reportDate": "2026-12-01",
-  "generatedAt": "2026-12-01T17:03:18.442625",
+  "generatedAt": "2026-12-01T17:04:40.813670",
   "weekStart": "2026-11-25",
   "weekEnd": "2026-12-01",
   "weeklyGoal": 4000000,
-  "totalExpected": 3768343.8571390007,
-  "totalCollected": 3965.0,
+  "totalExpected": 3920503.8571390007,
+  "totalCollected": 2620.0,
   "customerCount": 53,
-  "remainingToTarget": 3996035.0,
-  "collectionRate": 0.0010521863583357557,
+  "remainingToTarget": 3997380.0,
+  "collectionRate": 0.000668281449393077,
   "masterCustomerNames": [
     "محمد سيف الترساوي(ابو شويقي)",
     "احمد صابر ضيف الله (ابوشويقي)",
@@ -500,7 +500,8 @@
     "وجيه مراد (فانوس)",
     "الحمد للاعلاف",
     "ياسر عبد الصمد",
-    "طارق عطية رزق (الهداهدة)"
+    "طارق عطية رزق (الهداهدة)",
+    "مجدي ابو المجد (المريوطية)"
   ],
   "masterCustomers": [
     {
@@ -1387,7 +1388,7 @@
     },
     {
       "customerName": "محروس محمود عبد الوهاب (لطيف)",
-      "currentBalance": 380865.0,
+      "currentBalance": 455740.0,
       "dueDate": "2027-01-16",
       "notes": "دورة جديدة",
       "isActive2026": true,
@@ -2575,7 +2576,7 @@
     },
     {
       "customerName": "محمد عدلي (الوسطى)",
-      "currentBalance": 13250.0,
+      "currentBalance": 6250.0,
       "dueDate": "2026-11-28",
       "notes": "بكرا  28/1/2026",
       "isActive2026": true,
@@ -3088,7 +3089,7 @@
     },
     {
       "customerName": "مجدي محمد عبد العال",
-      "currentBalance": 2745915.0,
+      "currentBalance": 2770385.0,
       "dueDate": "2026-12-03",
       "notes": "مجدي محمد عبدالعال يوم الخميس  3/12/2026",
       "isActive2026": true,
@@ -3160,7 +3161,7 @@
     },
     {
       "customerName": "بادية فارم (كوم ابو راضي)",
-      "currentBalance": 124813.85713900067,
+      "currentBalance": 147223.85713900067,
       "dueDate": "2026-12-05",
       "notes": "بكرا 23/11/2026",
       "isActive2026": true,
@@ -3196,7 +3197,7 @@
     },
     {
       "customerName": "احمد سويلم (العياط)",
-      "currentBalance": 7650.0,
+      "currentBalance": 250.0,
       "dueDate": "2026-12-01",
       "notes": "باقى 7400ياحج أحمد يوم 1فى الشهر المقبل",
       "isActive2026": true,
@@ -3286,7 +3287,7 @@
     },
     {
       "customerName": "احمد فرحات عبد الحميد (منشأة دمو)",
-      "currentBalance": 3211105.0,
+      "currentBalance": 211105.0,
       "dueDate": "2026-12-03",
       "notes": "من الثلاثاء للخميس حسابه هيكون صفر",
       "isActive2026": true,
@@ -3880,7 +3881,7 @@
     },
     {
       "customerName": "احمد شعبان (البيضاء)",
-      "currentBalance": 237760.0,
+      "currentBalance": 276040.0,
       "dueDate": "2026-11-29",
       "notes": "احمد شعبان البيضه جي في الطريق",
       "isActive2026": true,
@@ -4897,11 +4898,11 @@
     },
     {
       "customerName": "الحمد للاعلاف",
-      "currentBalance": 0.0,
+      "currentBalance": 105870.0,
       "dueDate": "2026-11-29",
       "notes": "لو محمولش نزله ل ا علي",
       "isActive2026": true,
-      "isKhalis": true,
+      "isKhalis": false,
       "collectedFromSheet": 0.0
     },
     {
@@ -4917,6 +4918,15 @@
       "customerName": "طارق عطية رزق (الهداهدة)",
       "currentBalance": 2600.0,
       "dueDate": "2026-12-04",
+      "notes": "",
+      "isActive2026": true,
+      "isKhalis": false,
+      "collectedFromSheet": 0.0
+    },
+    {
+      "customerName": "مجدي ابو المجد (المريوطية)",
+      "currentBalance": 49275.0,
+      "dueDate": "",
       "notes": "",
       "isActive2026": true,
       "isKhalis": false,
@@ -5587,13 +5597,13 @@
     {
       "customerName": "بادية فارم (كوم ابو راضي)",
       "normalizedName": "باديه فارم كوم ابو راضي",
-      "currentBalance": 124813.85713900067,
-      "expectedAmount": 124813.85713900067,
+      "currentBalance": 147223.85713900067,
+      "expectedAmount": 147223.85713900067,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-12-05",
       "rate": 0.0,
       "status": "لم يسدد",
-      "remaining": 124813.85713900067,
+      "remaining": 147223.85713900067,
       "notes": "بكرا 23/11/2026",
       "isPinned": true,
       "index": 9
@@ -5617,7 +5627,7 @@
       "normalizedName": "عميل نقدي كاش",
       "currentBalance": 0.0,
       "expectedAmount": 0,
-      "collectedFromSheet": 3965.0,
+      "collectedFromSheet": 2620.0,
       "dueDate": "",
       "rate": 1.0,
       "status": "مكتمل",
@@ -5797,13 +5807,13 @@
     {
       "customerName": "محمد عدلي (الوسطى)",
       "normalizedName": "محمد عدلي الوسطي",
-      "currentBalance": 13250.0,
-      "expectedAmount": 13250.0,
+      "currentBalance": 6250.0,
+      "expectedAmount": 6250.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-11-28",
       "rate": 0.0,
       "status": "لم يسدد",
-      "remaining": 13250.0,
+      "remaining": 6250.0,
       "notes": "بكرا  28/1/2026",
       "isPinned": false,
       "index": 24
@@ -5825,16 +5835,30 @@
     {
       "customerName": "احمد شعبان (البيضاء)",
       "normalizedName": "احمد شعبان البيضاء",
-      "currentBalance": 237760.0,
-      "expectedAmount": 237760.0,
+      "currentBalance": 276040.0,
+      "expectedAmount": 276040.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-11-29",
       "rate": 0.0,
       "status": "لم يسدد",
-      "remaining": 237760.0,
+      "remaining": 276040.0,
       "notes": "احمد شعبان البيضه جي في الطريق",
       "isPinned": false,
       "index": 26
+    },
+    {
+      "customerName": "الحمد للاعلاف",
+      "normalizedName": "الحمد للاعلاف",
+      "currentBalance": 105870.0,
+      "expectedAmount": 105870.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-11-29",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 105870.0,
+      "notes": "لو محمولش نزله ل ا علي",
+      "isPinned": false,
+      "index": 27
     },
     {
       "customerName": "طارق ايوب (باديه فارم)",
@@ -5848,7 +5872,7 @@
       "remaining": 28855.0,
       "notes": "مطالبة تاني حتى التصفية",
       "isPinned": false,
-      "index": 27
+      "index": 28
     },
     {
       "customerName": "محمود عباس (القطوري)",
@@ -5861,20 +5885,6 @@
       "status": "لم يسدد",
       "remaining": 7325.0,
       "notes": "المرة الجاية هصفي  مش هيبقي تاني",
-      "isPinned": false,
-      "index": 28
-    },
-    {
-      "customerName": "الحمد للاعلاف",
-      "normalizedName": "الحمد للاعلاف",
-      "currentBalance": 0.0,
-      "expectedAmount": 0.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-11-29",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 0.0,
-      "notes": "لو محمولش نزله ل ا علي",
       "isPinned": false,
       "index": 29
     },
@@ -5951,13 +5961,13 @@
     {
       "customerName": "احمد سويلم (العياط)",
       "normalizedName": "احمد سويلم العياط",
-      "currentBalance": 7650.0,
-      "expectedAmount": 7650.0,
+      "currentBalance": 250.0,
+      "expectedAmount": 250.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-12-01",
       "rate": 0.0,
       "status": "لم يسدد",
-      "remaining": 7650.0,
+      "remaining": 250.0,
       "notes": "باقى 7400ياحج أحمد يوم 1فى الشهر المقبل",
       "isPinned": false,
       "index": 35
@@ -5977,23 +5987,9 @@
       "index": 36
     },
     {
-      "customerName": "احمد فرحات عبد الحميد (منشأة دمو)",
-      "normalizedName": "احمد فرحات عبدالحميد منشاه دمو",
-      "currentBalance": 3211105.0,
-      "expectedAmount": 0.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-03",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 0.0,
-      "notes": "من الثلاثاء للخميس حسابه هيكون صفر",
-      "isPinned": false,
-      "index": 37
-    },
-    {
       "customerName": "مجدي محمد عبد العال",
       "normalizedName": "مجدي محمد عبدالعال",
-      "currentBalance": 2745915.0,
+      "currentBalance": 2770385.0,
       "expectedAmount": 0.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-12-03",
@@ -6001,6 +5997,20 @@
       "status": "لم يسدد",
       "remaining": 0.0,
       "notes": "مجدي محمد عبدالعال يوم الخميس  3/12/2026",
+      "isPinned": false,
+      "index": 37
+    },
+    {
+      "customerName": "احمد فرحات عبد الحميد (منشأة دمو)",
+      "normalizedName": "احمد فرحات عبدالحميد منشاه دمو",
+      "currentBalance": 211105.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-03",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "من الثلاثاء للخميس حسابه هيكون صفر",
       "isPinned": false,
       "index": 38
     },
