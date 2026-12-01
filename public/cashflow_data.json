@@ -5420,6 +5420,34 @@
       "description": "هيثم عبد الهادي",
       "type": "كاش",
       "date": "2026-12-01"
+    },
+    {
+      "receipt": "live_2026-12-01_1",
+      "amount": 870.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-01"
+    },
+    {
+      "receipt": "live_2026-12-01_2",
+      "amount": 3000000.0,
+      "description": "احمد فرحات",
+      "type": "ب مصر",
+      "date": "2026-12-01"
+    },
+    {
+      "receipt": "live_2026-12-01_3",
+      "amount": 35000.0,
+      "description": "الحمد للاعلاف",
+      "type": "ب مصر",
+      "date": "2026-12-01"
+    },
+    {
+      "receipt": "live_2026-12-01_4",
+      "amount": 15000.0,
+      "description": "مجدي محمد عبدالعال",
+      "type": "ب مصر",
+      "date": "2026-12-01"
     }
   ],
   "customers": [
