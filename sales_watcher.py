@@ -153,6 +153,11 @@ def clean_stale_git_locks():
                 os.remove(git_lock)
                 log("Cleaned up stale git index.lock")
 
+        for rebase_dir in ('rebase-merge', 'rebase-apply'):
+            if os.path.exists(os.path.join(git_dir, rebase_dir)):
+                log(f"Stale {rebase_dir} detected; aborting incomplete rebase...")
+                subprocess.run(['git', 'rebase', '--abort'], cwd=REPO_DIR, capture_output=True, creationflags=CREATE_NO_WINDOW)
+
         index_path = os.path.join(git_dir, 'index')
         if os.path.exists(index_path):
             try:
@@ -344,20 +349,25 @@ def push_data_to_github():
     )
     if push_main.returncode != 0:
         log(f"git push origin main failed, attempting pull --rebase: {push_main.stderr.strip()}")
-        subprocess.run(
-            ['git', 'pull', '--rebase', '--autostash', 'origin', 'main'],
+        rebase_res = subprocess.run(
+            ['git', 'pull', '--rebase', '--autostash', '-X', 'theirs', 'origin', 'main'],
             cwd=REPO_DIR,
             capture_output=True,
+            text=True,
             creationflags=CREATE_NO_WINDOW,
             timeout=60,
         )
-        subprocess.run(
-            ['git', 'push', 'origin', 'main'],
-            cwd=REPO_DIR,
-            capture_output=True,
-            creationflags=CREATE_NO_WINDOW,
-            timeout=60,
-        )
+        if rebase_res.returncode != 0:
+            log(f"git pull --rebase failed, aborting rebase to keep repo clean: {rebase_res.stderr.strip()}")
+            subprocess.run(['git', 'rebase', '--abort'], cwd=REPO_DIR, capture_output=True, creationflags=CREATE_NO_WINDOW)
+        else:
+            subprocess.run(
+                ['git', 'push', 'origin', 'main'],
+                cwd=REPO_DIR,
+                capture_output=True,
+                creationflags=CREATE_NO_WINDOW,
+                timeout=60,
+            )
 
     # Push dist to gh-pages branch instantaneously (< 1 second) via direct tree commit
     log("Updating gh-pages branch (fast tree-commit)...")

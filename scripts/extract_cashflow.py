@@ -11,17 +11,12 @@ DIST_DIR = r'dist'
 import re
 from functools import lru_cache
 
-@lru_cache(maxsize=4096)
-def normalize_arabic(text):
-    if not text:
-        return ''
-    text = str(text).strip()
-    text = text.replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
-    text = text.replace('ة', 'ه').replace('ى', 'ي')
-    text = text.replace('عبد ', 'عبد')
-    for ch in ['(', ')', '-', '/', '\\', '_', '.', ',', '،']:
-        text = text.replace(ch, ' ')
-    return ' '.join(text.split())
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from treasury_history import (
+    TREASURY_CUSTOMER_ALIASES,
+    assemble_weekly_treasury_transactions,
+    normalize_arabic,
+)
 
 @lru_cache(maxsize=4096)
 def clean_arabic_matching(text):
@@ -105,24 +100,6 @@ def words_match(w1, w2, allow_fuzzy=False):
     if allow_fuzzy and is_one_edit_apart(sw1, sw2):
         return True
     return False
-
-TREASURY_CUSTOMER_ALIASES = {
-    normalize_arabic("احمد عدلي مصطفي"): "اشرف عدلي مصطفي",
-    normalize_arabic("احمد عدلي"): "اشرف عدلي مصطفي",
-    normalize_arabic("احمد عدلى مصطفى"): "اشرف عدلي مصطفي",
-    normalize_arabic("احمد عدلى"): "اشرف عدلي مصطفي",
-    normalize_arabic("جمعه محمد عزوز"): "جمعه محمد عزوز(العياط)",
-    normalize_arabic("جمعه محمد عزوز العياط"): "جمعه محمد عزوز(العياط)",
-    normalize_arabic("سيد خالد السواق"): "سيد خالد السواق-الحموي",
-    normalize_arabic("سيد خالد"): "سيد خالد السواق-الحموي",
-    normalize_arabic("عيد احمد عبدالفتاح"): "عيد احمد عبد الفتاح(ابو السعود)",
-    normalize_arabic("عيد احمد عبد الفتاح"): "عيد احمد عبد الفتاح(ابو السعود)",
-    normalize_arabic("توفيق محمد"): "توفيق محمد (نجع العرب)",
-    normalize_arabic("سلامه حمدي"): "سلامه حمدي ( البرنسة)",
-    normalize_arabic("حسام عدلي عبود"): "حسام عدلي عبود(قيصر)",
-    normalize_arabic("محمد احمد مرداش"): "احمد محمد مرداشي (وحيد كامل)",
-    normalize_arabic("الخيرات"): "مزرعه الخيرات",
-}
 
 def _extract_all_words(raw, strip_leading_title):
     cleaned = normalize_arabic(raw).replace('ذ', 'ز').replace('ظ', 'ض')
@@ -308,124 +285,18 @@ def extract_cashflow():
     fixed_amounts = existing_config.get("fixedAmounts", {})
     notes = existing_config.get("notes", {})
 
-    # 1. Load active week treasury transactions dynamically:
-    # Auto-fetch all daily snapshots directly from cowshedelnour-glitch/treasury-dashboard repository history
-    # This guarantees 100% independence from user PC, absences, and local watcher pauses!
+    # 1. Load active week treasury transactions dynamically via shared resilient fetcher:
+    # Uses shallow Git mirror (zero API rate limit), authenticated paginated REST API fallback,
+    # live today overlay, and ironclad per-date cache preservation so past days are never wiped.
     week_start, week_end = get_current_week_window()
     data_path = os.path.join(PUBLIC_DIR, 'cashflow_data.json')
-    
-    all_weekly_tx = []
-    seen_tx_sigs = set()
-
-    # (A) Query GitHub repository commits for all days in this active week
-    try:
-        import urllib.request
-        commits_url = f"https://api.github.com/repos/cowshedelnour-glitch/treasury-dashboard/commits?since={week_start}T00:00:00Z&until={week_end}T23:59:59Z&per_page=100"
-        req = urllib.request.Request(commits_url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=8) as resp:
-            commits = json.loads(resp.read().decode('utf-8'))
-        
-        latest_by_date = {}
-        for c in commits:
-            dt = c['commit']['author']['date'].split('T')[0]
-            if dt not in latest_by_date and week_start <= dt <= week_end:
-                latest_by_date[dt] = c['sha']
-        
-        print(f"Discovered {len(latest_by_date)} daily treasury snapshots in active week: {sorted(latest_by_date.keys())}")
-        
-        for dt in sorted(latest_by_date.keys()):
-            sha = latest_by_date[dt]
-            raw_url = f"https://raw.githubusercontent.com/cowshedelnour-glitch/treasury-dashboard/{sha}/data.json"
-            try:
-                r_snap = urllib.request.Request(raw_url, headers={"User-Agent": "Mozilla/5.0"})
-                with urllib.request.urlopen(r_snap, timeout=6) as resp_snap:
-                    snap_data = json.loads(resp_snap.read().decode('utf-8'))
-                    incoming_list = snap_data.get('transactions', {}).get('incoming', [])
-                    for idx, item in enumerate(incoming_list):
-                        i_amt = float(item.get('amount', 0))
-                        i_desc = str(item.get('description', '')).strip()
-                        i_type = str(item.get('type', 'خزينة')).strip()
-                        i_date = str(item.get('date', dt)).strip() or dt
-                        if not (week_start <= i_date <= week_end):
-                            continue
-                        i_rcpt = str(item.get('receipt', '')).strip() or f"live_{i_date}_{idx}"
-                        norm_i = normalize_arabic(i_desc)
-                        sig = f"{i_date}_{norm_i}_{i_amt}_{i_rcpt}"
-                        if i_amt > 0 and norm_i and sig not in seen_tx_sigs:
-                            # Exclude internal non-customer movements
-                            if any(x in norm_i for x in ['النور نقد', 'نقديه النور', 'نقدية النور', 'نقدي النور']) or norm_i in ['النور', 'معلف النور']:
-                                continue
-                            if norm_i in TREASURY_CUSTOMER_ALIASES:
-                                i_desc = TREASURY_CUSTOMER_ALIASES[norm_i]
-                            seen_tx_sigs.add(sig)
-                            all_weekly_tx.append({
-                                "receipt": i_rcpt,
-                                "amount": i_amt,
-                                "description": i_desc,
-                                "type": i_type,
-                                "date": i_date
-                            })
-            except Exception as e_snap:
-                print(f"Note: error fetching snapshot for {dt}:", e_snap)
-    except Exception as e_commits:
-        print("Note: GitHub commits fetch failed or offline, falling back to cached/live data:", e_commits)
-
-    # (B) Fallback / Real-time Today overlay from live URL
-    try:
-        req_live = urllib.request.Request(
-            "https://cowshedelnour-glitch.github.io/treasury-dashboard/data.json",
-            headers={"User-Agent": "Mozilla/5.0"}
-        )
-        with urllib.request.urlopen(req_live, timeout=5) as resp_live:
-            t_data = json.loads(resp_live.read().decode('utf-8'))
-            t_rep_date = str(t_data.get('reportDate', '')).strip() or datetime.date.today().strftime('%Y-%m-%d')
-            for idx, item in enumerate(t_data.get('transactions', {}).get('incoming', [])):
-                i_amt = float(item.get('amount', 0))
-                i_desc = str(item.get('description', '')).strip()
-                i_type = str(item.get('type', 'خزينة')).strip()
-                i_date = str(item.get('date', t_rep_date)).strip() or t_rep_date
-                if not (week_start <= i_date <= week_end):
-                    continue
-                i_rcpt = str(item.get('receipt', '')).strip() or f"live_{i_date}_{idx}"
-                norm_i = normalize_arabic(i_desc)
-                sig = f"{i_date}_{norm_i}_{i_amt}_{i_rcpt}"
-                if i_amt > 0 and norm_i and sig not in seen_tx_sigs:
-                    if any(x in norm_i for x in ['النور نقد', 'نقديه النور', 'نقدية النور', 'نقدي النور']) or norm_i in ['النور', 'معلف النور']:
-                        continue
-                    if norm_i in TREASURY_CUSTOMER_ALIASES:
-                        i_desc = TREASURY_CUSTOMER_ALIASES[norm_i]
-                    seen_tx_sigs.add(sig)
-                    all_weekly_tx.append({
-                        "receipt": i_rcpt,
-                        "amount": i_amt,
-                        "description": i_desc,
-                        "type": i_type,
-                        "date": i_date
-                    })
-    except Exception as e_live:
-        print("Note: live treasury incoming fetch failed:", e_live)
-
-    # (C) Merge with cached past transactions only if no transactions were discovered
-    if len(all_weekly_tx) == 0 and os.path.exists(data_path):
-        try:
-            with open(data_path, 'r', encoding='utf-8') as f:
-                prev_d = json.load(f)
-                if isinstance(prev_d, dict) and 'weeklyTreasuryTransactions' in prev_d:
-                    for idx, t in enumerate(prev_d['weeklyTreasuryTransactions']):
-                        t_date = str(t.get('date', '')).strip()
-                        t_desc = normalize_arabic(t.get('description', ''))
-                        t_amt = float(t.get('amount', 0))
-                        t_rcpt = str(t.get('receipt', '')).strip()
-                        sig = f"{t_date}_{t_desc}_{t_amt}_{t_rcpt}"
-                        if t_amt > 0 and t_desc and (week_start <= t_date <= week_end) and sig not in seen_tx_sigs:
-                            if any(x in t_desc for x in ['النور نقد', 'نقديه النور', 'نقدية النور', 'نقدي النور']) or t_desc in ['النور', 'معلف النور']:
-                                continue
-                            seen_tx_sigs.add(sig)
-                            all_weekly_tx.append(t)
-        except Exception as e_cached:
-            print("Note: cached data read:", e_cached)
-
-    existing_weekly_tx = all_weekly_tx
+    dist_data_path = os.path.join(DIST_DIR, 'cashflow_data.json')
+    existing_weekly_tx, _tx_meta = assemble_weekly_treasury_transactions(
+        week_start,
+        week_end,
+        cache_paths=[data_path, dist_data_path],
+        default_type='خزينة',
+    )
     print(f"Total authentic weekly treasury transactions assembled: {len(existing_weekly_tx)}, sum = {sum(t['amount'] for t in existing_weekly_tx)}")
 
     # 2. Extract actual collections from 'قبض' sheet in 'شيت تحصيل.xlsm' for the active week
