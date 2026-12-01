@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-01",
-  "generatedAt": "2026-12-01T12:45:39.952643",
+  "generatedAt": "2026-12-01T12:47:19.506764",
   "weekStart": "2026-11-25",
   "weekEnd": "2026-12-01",
   "weeklyGoal": 4000000,
@@ -1009,7 +1009,7 @@
     },
     {
       "customerName": "مزرعه الخيرات",
-      "currentBalance": 1516178.4700000007,
+      "currentBalance": 1366178.4700000007,
       "dueDate": "2026-12-05",
       "notes": "الخيرات بكرا 26/11/2026",
       "isActive2026": true,
@@ -3556,11 +3556,11 @@
     },
     {
       "customerName": "هيثم عبد الهادي (السحابة)",
-      "currentBalance": 0.0,
+      "currentBalance": 460.0,
       "dueDate": "2026-11-20",
       "notes": "هيجي واحده",
       "isActive2026": true,
-      "isKhalis": true,
+      "isKhalis": false,
       "collectedFromSheet": 0.0
     },
     {
@@ -5461,7 +5461,7 @@
     {
       "customerName": "مزرعه الخيرات",
       "normalizedName": "مزرعه الخيرات",
-      "currentBalance": 1516178.4700000007,
+      "currentBalance": 1366178.4700000007,
       "expectedAmount": 200000.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-12-05",
