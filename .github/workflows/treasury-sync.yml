@@ -6,6 +6,10 @@ on:
     - cron: '*/30 6-16 * * *'
   workflow_dispatch: # يتيح لك تشغيله يدوياً في أي وقت بضغطة زر
 
+concurrency:
+  group: treasury-auto-sync
+  cancel-in-progress: false
+
 jobs:
   sync:
     runs-on: ubuntu-latest
@@ -33,12 +37,57 @@ jobs:
           git config --global user.name 'github-actions[bot]'
           git config --global user.email 'github-actions[bot]@users.noreply.github.com'
           git add public/cashflow_data.json dist/cashflow_data.json
-          if ! git diff --staged --quiet; then
-            git commit -m 'chore: auto-sync treasury data'
-            git pull --rebase -X ours origin main || git rebase --abort
-            git push origin main
-            git fetch origin gh-pages
-            tree=$(git write-tree --prefix=dist/)
-            commit=$(git commit-tree $tree -p origin/gh-pages -m "deploy: auto-sync treasury data")
-            git push origin ${commit}:refs/heads/gh-pages
+          if git diff --staged --quiet; then
+            echo "No treasury changes to commit."
+            exit 0
           fi
+
+          git commit -m 'chore: auto-sync treasury data'
+
+          pushed_main=0
+          for attempt in 1 2 3; do
+            if ! git pull --rebase -X ours origin main; then
+              git rebase --abort || true
+              git fetch origin main
+              git reset --hard origin/main
+              python scripts/sync_treasury_cloud.py
+              git add public/cashflow_data.json dist/cashflow_data.json
+              if git diff --staged --quiet; then
+                pushed_main=1
+                break
+              fi
+              git commit -m 'chore: auto-sync treasury data'
+            fi
+            if git push origin main; then
+              pushed_main=1
+              break
+            fi
+            sleep 2
+          done
+
+          if [ "$pushed_main" -ne 1 ]; then
+            echo "Failed to push main after 3 attempts"
+            exit 1
+          fi
+
+          for attempt in 1 2 3; do
+            git fetch origin gh-pages || true
+            tree=$(git write-tree --prefix=dist/)
+            parent_sha=$(git rev-parse origin/gh-pages 2>/dev/null || echo "")
+            if [ -n "$parent_sha" ]; then
+              parent_tree=$(git rev-parse "${parent_sha}^{tree}" 2>/dev/null || echo "")
+              if [ "$tree" = "$parent_tree" ]; then
+                echo "gh-pages already matches dist tree."
+                exit 0
+              fi
+              commit=$(git commit-tree "$tree" -p "$parent_sha" -m "deploy: auto-sync treasury data")
+            else
+              commit=$(git commit-tree "$tree" -m "deploy: auto-sync treasury data")
+            fi
+            if git push origin "${commit}:refs/heads/gh-pages"; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Failed to push gh-pages after 3 attempts"
+          exit 1

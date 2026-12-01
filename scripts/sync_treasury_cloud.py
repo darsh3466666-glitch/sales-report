@@ -7,9 +7,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from treasury_history import assemble_weekly_treasury_transactions
 
 
+CAIRO_TZ = datetime.timezone(datetime.timedelta(hours=2))
+
+
 def get_current_week_window(ref_date=None):
     if not ref_date:
-        ref_date = datetime.date.today()
+        ref_date = datetime.datetime.now(CAIRO_TZ).date()
     offset = (ref_date.weekday() - 2) % 7
     start_date = ref_date - datetime.timedelta(days=offset)
     end_date = start_date + datetime.timedelta(days=6)
