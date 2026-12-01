@@ -1,14 +1,14 @@
 {
   "reportDate": "2026-12-01",
-  "generatedAt": "2026-12-01T13:32:58.215775",
+  "generatedAt": "2026-12-01T13:35:49.949296",
   "weekStart": "2026-11-25",
   "weekEnd": "2026-12-01",
   "weeklyGoal": 4000000,
-  "totalExpected": 7076803.857139001,
+  "totalExpected": 3865698.8571390007,
   "totalCollected": 3965.0,
   "customerCount": 54,
   "remainingToTarget": 3996035.0,
-  "collectionRate": 0.0005602811777805813,
+  "collectionRate": 0.001025687759582621,
   "masterCustomerNames": [
     "محمد سيف الترساوي(ابو شويقي)",
     "احمد صابر ضيف الله (ابوشويقي)",
@@ -2603,8 +2603,8 @@
     {
       "customerName": "د.محمد العسكري (اطفيح)",
       "currentBalance": -368018.3499999996,
-      "dueDate": "2026-12-01",
-      "notes": "600 الف الاثنين او الثلاثاء",
+      "dueDate": "2026-12-03",
+      "notes": "الخميس 3/12/2026",
       "isActive2026": true,
       "isKhalis": true,
       "collectedFromSheet": 0.0
@@ -3287,7 +3287,7 @@
     {
       "customerName": "احمد فرحات عبد الحميد (منشأة دمو)",
       "currentBalance": 3211105.0,
-      "dueDate": "2026-12-01",
+      "dueDate": "2026-12-03",
       "notes": "من الثلاثاء للخميس حسابه هيكون صفر",
       "isActive2026": true,
       "isKhalis": false,
@@ -5844,20 +5844,6 @@
       "index": 30
     },
     {
-      "customerName": "احمد فرحات عبد الحميد (منشأة دمو)",
-      "normalizedName": "احمد فرحات عبدالحميد منشاه دمو",
-      "currentBalance": 3211105.0,
-      "expectedAmount": 3211105.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-01",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 3211105.0,
-      "notes": "من الثلاثاء للخميس حسابه هيكون صفر",
-      "isPinned": false,
-      "index": 31
-    },
-    {
       "customerName": "احمد سيد جبالى مهدى بيه",
       "normalizedName": "احمد سيد جبالي مهدي بيه",
       "currentBalance": 97355.0,
@@ -5869,7 +5855,7 @@
       "remaining": 97355.0,
       "notes": "اسبوع بالكتير  خلال اسبوع",
       "isPinned": false,
-      "index": 32
+      "index": 31
     },
     {
       "customerName": "جمعه محمد حسن (الحطي)",
@@ -5883,7 +5869,7 @@
       "remaining": 46325.0,
       "notes": "هيدفع قديم 25175 يوم30/11/2026",
       "isPinned": false,
-      "index": 33
+      "index": 32
     },
     {
       "customerName": "محمود دبور",
@@ -5897,7 +5883,7 @@
       "remaining": 28900.0,
       "notes": "يوم 1/12/2026",
       "isPinned": false,
-      "index": 34
+      "index": 33
     },
     {
       "customerName": "محمود صالح عبد العاطي",
@@ -5911,7 +5897,7 @@
       "remaining": 9500.0,
       "notes": "شهر من تاريخ اخر فاتورة",
       "isPinned": false,
-      "index": 35
+      "index": 34
     },
     {
       "customerName": "عبد الغفورعلي عبد الباقي(كوم ابو راضي)",
@@ -5925,7 +5911,7 @@
       "remaining": 8700.0,
       "notes": "يومين وجي",
       "isPinned": false,
-      "index": 36
+      "index": 35
     },
     {
       "customerName": "احمد سويلم (العياط)",
@@ -5939,7 +5925,7 @@
       "remaining": 7650.0,
       "notes": "باقى 7400ياحج أحمد يوم 1فى الشهر المقبل",
       "isPinned": false,
-      "index": 37
+      "index": 36
     },
     {
       "customerName": "هاني مبروك - قمن العروس",
@@ -5952,6 +5938,20 @@
       "status": "لم يسدد",
       "remaining": 0.0,
       "notes": "الباقي الاربعاء 2/12",
+      "isPinned": false,
+      "index": 37
+    },
+    {
+      "customerName": "احمد فرحات عبد الحميد (منشأة دمو)",
+      "normalizedName": "احمد فرحات عبدالحميد منشاه دمو",
+      "currentBalance": 3211105.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-03",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "من الثلاثاء للخميس حسابه هيكون صفر",
       "isPinned": false,
       "index": 38
     },
