@@ -23,6 +23,8 @@ jobs:
           python-version: '3.11'
 
       - name: Run Treasury Extraction
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python scripts/sync_treasury_cloud.py
 
@@ -31,7 +33,12 @@ jobs:
           git config --global user.name 'github-actions[bot]'
           git config --global user.email 'github-actions[bot]@users.noreply.github.com'
           git add public/cashflow_data.json dist/cashflow_data.json
-          git diff --quiet && git diff --staged --quiet || (git commit -m 'chore: auto-sync treasury data' && git push origin main)
-          tree=$(git write-tree --prefix=dist/)
-          commit=$(git commit-tree $tree -p origin/gh-pages -m "deploy: auto-sync treasury data")
-          git push origin ${commit}:refs/heads/gh-pages
+          if ! git diff --staged --quiet; then
+            git commit -m 'chore: auto-sync treasury data'
+            git pull --rebase -X ours origin main || git rebase --abort
+            git push origin main
+            git fetch origin gh-pages
+            tree=$(git write-tree --prefix=dist/)
+            commit=$(git commit-tree $tree -p origin/gh-pages -m "deploy: auto-sync treasury data")
+            git push origin ${commit}:refs/heads/gh-pages
+          fi
