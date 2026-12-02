@@ -369,11 +369,11 @@ function CashFlowHistoryPage() {
         onOpenChange={(open) => !open && setSelectedWeek(null)}
       >
         <DialogContent
-          className="max-w-4xl max-h-[90vh] overflow-hidden flex flex-col p-6 border-2 border-primary/30 shadow-2xl"
+          className="w-[95vw] max-w-5xl max-h-[90vh] overflow-hidden flex flex-col p-4 sm:p-6 rounded-2xl border-2 border-primary/30 shadow-2xl"
           dir="rtl"
         >
           <DialogHeader className="space-y-1.5 text-right pb-3 border-b">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center justify-between gap-3 pe-8">
               <div className="flex items-center gap-2">
                 <Archive className="h-5 w-5 text-primary" />
                 <DialogTitle className="text-lg font-black text-foreground">
