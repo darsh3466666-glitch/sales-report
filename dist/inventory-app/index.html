@@ -3317,6 +3317,17 @@ function loadData() {
     .catch(()=>null);
 }
 
+function notifyParentInventoryUpdated(d) {
+  if (d && window.parent && window.parent !== window) {
+    try {
+      window.parent.postMessage(
+        { type: 'INVENTORY_DATA_UPDATED', generated_at: d.generated_at },
+        window.location.origin
+      );
+    } catch(e) {}
+  }
+}
+
 async function refresh(silent) {
   if (!silent) { setPill('syncing','جاري التحديث...'); document.getElementById('refreshIcon').classList.add('spinning'); }
   const data = await loadData();
@@ -3327,6 +3338,7 @@ async function refresh(silent) {
   setPill('live','مباشر');
   if (!silent) { document.getElementById('refreshIcon').classList.remove('spinning'); toast('تم تحديث البيانات'); }
   renderContent();
+  notifyParentInventoryUpdated(data);
 }
 
 document.getElementById('refreshBtn').addEventListener('click',()=>refresh(false));
@@ -3389,7 +3401,7 @@ window.addEventListener('message', (event) => {
   }
 });
 
-refresh(true).then(()=>{ setInterval(()=>{ fetch('../inventory_data.json?t='+Date.now()).then(r=>r.ok?r.json():fetch('inventory_data.json?t='+Date.now()).then(r2=>r2.ok?r2.json():null)).then(d=>{ if(d){lastData=filterExcludedItems(d);document.getElementById('lastUpdate').textContent=new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});setPill('live','مباشر');renderContent();} }).catch(()=>{}); },60000); });
+refresh(true).then(()=>{ setInterval(()=>{ fetch('../inventory_data.json?t='+Date.now()).then(r=>r.ok?r.json():fetch('inventory_data.json?t='+Date.now()).then(r2=>r2.ok?r2.json():null)).then(d=>{ if(d){lastData=filterExcludedItems(d);document.getElementById('lastUpdate').textContent=new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});setPill('live','مباشر');renderContent();notifyParentInventoryUpdated(d);} }).catch(()=>{}); },60000); });
 </script>
 </body>
 </html>

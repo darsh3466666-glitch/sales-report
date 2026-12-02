@@ -152,12 +152,11 @@ export function mapToTargetPricingProduct(rawName: string): string | null {
     }
   }
 
-  // 5. Exact matching for نخالة (Wheat Bran / ردة)
-  if (
-    (norm.includes("نخال") || norm.includes("رده") || norm.includes("ردة")) &&
-    !norm.includes("علف") &&
-    !norm.includes("مركز")
-  ) {
+  // 5. Exact matching for نخالة (Wheat Bran / ردة) - word-boundary safe so "النهارده"/"برده" never false-match
+  const hasWheatBranTerm =
+    norm.includes("نخال") ||
+    /(?:^|[\s(/\\-])(?:(?:[وبكف]?ال|لل)?رد[ةه])(?=[\s)/\\-]|$)/.test(norm);
+  if (hasWheatBranTerm && !norm.includes("علف") && !norm.includes("مركز")) {
     return "نخالة";
   }
 

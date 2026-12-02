@@ -279,6 +279,25 @@
   display: none;
 }
 
+.agent-print-sheet-table {
+  page-break-inside: auto;
+  break-inside: auto;
+}
+.agent-print-sheet-table thead {
+  display: table-header-group;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.agent-print-sheet-table tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.agent-print-sheet-root * {
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+  color-adjust: exact !important;
+}
+
 @page {
   size: A4 landscape;
   margin: 8mm 10mm;

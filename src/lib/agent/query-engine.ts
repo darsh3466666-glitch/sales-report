@@ -359,20 +359,40 @@ function stripArabicAl(s: string): string {
     .trim();
 }
 
+const PRODUCT_FILLER_TERMS = [
+  "نهارده",
+  "يوم",
+  "امبارح",
+  "امس",
+  "رينج",
+  "نطاق",
+  "اصناف",
+  "صنف",
+  "منتجات",
+  "منتج",
+  "اسعار",
+  "سعر",
+];
+
 function findMatchingProductName(
   rawInput: string,
   normInput: string,
   reports: any[],
 ): string | null {
-  const rawNoAl = stripArabicAl(
+  const cleanedRaw = stripArabicTerms(
     normalizeArabicName(rawInput).replace(/[؟?!.,،؛:]/g, " "),
+    PRODUCT_FILLER_TERMS,
   );
-  const normNoAl = stripArabicAl(normInput);
+  const cleanedNorm = stripArabicTerms(normInput, PRODUCT_FILLER_TERMS);
+  if (!cleanedRaw && !cleanedNorm) return null;
+
+  const rawNoAl = stripArabicAl(cleanedRaw);
+  const normNoAl = stripArabicAl(cleanedNorm);
   const mapped =
-    mapToTargetPricingProduct(rawInput) ||
-    mapToTargetPricingProduct(rawNoAl) ||
-    mapToTargetPricingProduct(normInput) ||
-    mapToTargetPricingProduct(normNoAl);
+    (cleanedRaw ? mapToTargetPricingProduct(cleanedRaw) : null) ||
+    (rawNoAl ? mapToTargetPricingProduct(rawNoAl) : null) ||
+    (cleanedNorm ? mapToTargetPricingProduct(cleanedNorm) : null) ||
+    (normNoAl ? mapToTargetPricingProduct(normNoAl) : null);
   if (mapped) return mapped;
 
   const prodNames = new Set<string>();
@@ -493,6 +513,47 @@ function handleNavigationIntent(norm: string): AgentQueryResult | null {
   return null;
 }
 
+function isRangeBreachQuery(norm: string): boolean {
+  if (
+    norm.includes("خرجت عن الرينج") ||
+    norm.includes("خرج عن الرينج") ||
+    norm.includes("خارج الرينج") ||
+    norm.includes("بره الرينج") ||
+    norm.includes("تجاوز الرينج") ||
+    norm.includes("تجاوزت الرينج") ||
+    norm.includes("خرجت عن النطاق") ||
+    norm.includes("خرج عن النطاق") ||
+    norm.includes("خارج النطاق") ||
+    norm.includes("تجاوز النطاق") ||
+    norm.includes("تجاوزت النطاق") ||
+    norm.includes("انحراف السعر") ||
+    norm.includes("انحرافات السعر") ||
+    norm.includes("انحرافات الاسعار") ||
+    norm.includes("اسعار شاز") ||
+    norm.includes("الاسعار الشاز") ||
+    norm.includes("اسعار خارج")
+  ) {
+    return true;
+  }
+  return (
+    (norm.includes("رينج") || norm.includes("نطاق")) &&
+    hasArabicTerm(norm, [
+      "خرجت",
+      "خرج",
+      "خارج",
+      "بره",
+      "تجاوز",
+      "تجاوزت",
+      "تخطت",
+      "كسرت",
+      "شاز",
+      "شازه",
+      "غريب",
+      "غريبه",
+    ])
+  );
+}
+
 function handleExportIntent(
   norm: string,
   context: AgentToolContext,
@@ -609,7 +670,8 @@ function handleExportIntent(
     norm.includes("تسوي") ||
     norm.includes("عجز") ||
     norm.includes("اسعار") ||
-    norm.includes("تنبيه");
+    norm.includes("تنبيه") ||
+    isRangeBreachQuery(norm);
   if (specificSubTopic && !norm.includes("شامل") && !norm.includes("كل")) {
     return null;
   }
@@ -971,8 +1033,10 @@ export function executeDeterministicQuery(
   const exportRes = handleExportIntent(norm, context);
   if (exportRes) return exportRes;
 
-  // 5. Anomalies & Alerts intent
+  // 5. Anomalies & Alerts intent (including price range breaches)
+  const rangeBreach = isRangeBreachQuery(norm);
   if (
+    rangeBreach ||
     hasArabicTerm(norm, [
       "تنبيه",
       "تنبيهات",
@@ -994,10 +1058,11 @@ export function executeDeterministicQuery(
     let filtered = allAnom;
     let label = "جميع التنبيهات النشطة";
 
-    if (norm.includes("وحد")) {
+    if (norm.includes("وحد") && !rangeBreach) {
       filtered = allAnom.filter((a) => a.category === "unit_error");
       label = "أخطاء الوحدات";
     } else if (
+      rangeBreach ||
       norm.includes("اسعار") ||
       norm.includes("سعر") ||
       norm.includes("انحراف")
@@ -1008,7 +1073,9 @@ export function executeDeterministicQuery(
           a.category === "unit_error" ||
           a.category === "market_shift",
       );
-      label = "تنبيهات الأسعار والوحدات";
+      label = rangeBreach
+        ? "الأصناف الخارجة عن النطاق السعري اليوم"
+        : "تنبيهات الأسعار والوحدات";
     } else if (norm.includes("ايقاف") || norm.includes("توريد")) {
       filtered = allAnom.filter((a) => a.category === "stop_supply");
       label = "تنبيهات إيقاف/مراجعة التوريد";
@@ -1034,40 +1101,105 @@ export function executeDeterministicQuery(
     const warningCount = filtered.filter(
       (a) => a.severity === "warning",
     ).length;
+    const infoCount = filtered.filter((a) => a.severity === "info").length;
+    const latestDate = String(reports[0]?.report?.report_date || "");
 
-    const table: ExportTableSpec = {
-      title: label,
-      sheetName: "التنبيهات",
-      columns: [
-        { key: "severity", header: "الأولوية", type: "string", width: 10 },
-        { key: "section", header: "القسم", type: "string", width: 12 },
-        { key: "title", header: "العنوان", type: "string", width: 32 },
-        { key: "message", header: "التفاصيل", type: "string", width: 48 },
-      ],
-      rows: filtered.slice(0, 50).map((a) => ({
-        severity:
-          a.severity === "danger"
-            ? "حرج"
-            : a.severity === "warning"
-              ? "تحذير"
-              : "معلومة",
-        section: String(a.section),
-        title: a.title,
-        message: a.message,
-      })),
-      rowTones: filtered.slice(0, 50).map((a) => a.severity),
-    };
+    const table: ExportTableSpec = rangeBreach
+      ? {
+          title: latestDate ? `${label} (${latestDate})` : label,
+          sheetName: "خارج النطاق السعري",
+          columns: [
+            { key: "severity", header: "الأولوية", type: "string", width: 10 },
+            { key: "kind", header: "التصنيف", type: "string", width: 13 },
+            { key: "product", header: "الصنف", type: "string", width: 22 },
+            {
+              key: "customer",
+              header: "العميل / النطاق",
+              type: "string",
+              width: 24,
+            },
+            {
+              key: "actualPrice",
+              header: "السعر المسجل",
+              type: "currency",
+              width: 14,
+            },
+            {
+              key: "baselinePrice",
+              header: "الأساس المرجعي",
+              type: "currency",
+              width: 14,
+            },
+            {
+              key: "deviation",
+              header: "الانحراف %",
+              type: "percent",
+              width: 12,
+            },
+            { key: "message", header: "التفاصيل", type: "string", width: 44 },
+          ],
+          rows: filtered.slice(0, 100).map((a) => ({
+            severity:
+              a.severity === "danger"
+                ? "حرج"
+                : a.severity === "warning"
+                  ? "تحذير"
+                  : "معلومة",
+            kind:
+              a.category === "unit_error"
+                ? "خطأ وحدة"
+                : a.category === "market_shift"
+                  ? "تحرك جماعي"
+                  : "خارج النطاق",
+            product: a.productName || a.entityName || "",
+            customer: a.customerName || "تحرك سوقي جماعي",
+            actualPrice: a.metricValue ?? null,
+            baselinePrice: a.baselineValue ?? null,
+            deviation:
+              typeof a.deviationPct === "number" ? a.deviationPct / 100 : null,
+            message: a.message,
+          })),
+          rowTones: filtered.slice(0, 100).map((a) => a.severity),
+        }
+      : {
+          title: label,
+          sheetName: "التنبيهات",
+          columns: [
+            { key: "severity", header: "الأولوية", type: "string", width: 10 },
+            { key: "section", header: "القسم", type: "string", width: 12 },
+            { key: "title", header: "العنوان", type: "string", width: 32 },
+            { key: "message", header: "التفاصيل", type: "string", width: 48 },
+          ],
+          rows: filtered.slice(0, 50).map((a) => ({
+            severity:
+              a.severity === "danger"
+                ? "حرج"
+                : a.severity === "warning"
+                  ? "تحذير"
+                  : "معلومة",
+            section: String(a.section),
+            title: a.title,
+            message: a.message,
+          })),
+          rowTones: filtered.slice(0, 50).map((a) => a.severity),
+        };
+
+    const answer = rangeBreach
+      ? filtered.length
+        ? `${label}${latestDate ? ` (${latestDate})` : ""}: ${filtered.length} حالة (${dangerCount} حرج، ${warningCount} تحذير${infoCount ? `، ${infoCount} تحرك جماعي` : ""}).`
+        : `${label}: جميع الأسعار اليوم ضمن النطاق المرجعي الطبيعي.`
+      : filtered.length
+        ? `${label}: ${filtered.length} تنبيه (${dangerCount} حرج، ${warningCount} تحذير).`
+        : `${label}: لا توجد تنبيهات نشطة حالياً.`;
 
     return attachStandardActions(
       {
-        answer: filtered.length
-          ? `${label}: ${filtered.length} تنبيه (${dangerCount} حرج، ${warningCount} تحذير).`
-          : `${label}: لا توجد تنبيهات نشطة حالياً.`,
+        answer,
         source: "deterministic",
-        section: filtered[0]?.section || "sales",
+        section: rangeBreach ? "pricing" : filtered[0]?.section || "sales",
         kpis: [
           {
-            label: "إجمالي التنبيهات",
+            label: rangeBreach ? "إجمالي الحالات" : "إجمالي التنبيهات",
             value: String(filtered.length),
             tone: filtered.length ? "warning" : "success",
           },
@@ -1084,6 +1216,16 @@ export function executeDeterministicQuery(
         ],
         anomalies: filtered.slice(0, 25),
         table: filtered.length ? table : undefined,
+        citations:
+          rangeBreach && latestDate
+            ? [
+                {
+                  label: `تسعير ${latestDate}`,
+                  section: "pricing",
+                  date: latestDate,
+                },
+              ]
+            : undefined,
       },
       label,
     );
