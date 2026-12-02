@@ -1,12 +1,12 @@
 {
   "reportDate": "2026-12-02",
-  "generatedAt": "2026-12-02T13:13:07.180887",
+  "generatedAt": "2026-12-02T13:42:42.105940",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
   "totalExpected": 10921899.517139,
   "totalCollected": 0.0,
-  "customerCount": 58,
+  "customerCount": 59,
   "remainingToTarget": 4000000.0,
   "collectionRate": 0.0,
   "masterCustomerNames": [
@@ -4975,6 +4975,13 @@
       "description": "نقدي",
       "type": "كاش",
       "date": "2026-12-02"
+    },
+    {
+      "receipt": "live_2026-12-02_6",
+      "amount": 19500.0,
+      "description": "محمد مصطفي",
+      "type": "ب مصر",
+      "date": "2026-12-02"
     }
   ],
   "customers": [
@@ -5789,6 +5796,20 @@
       "notes": "",
       "isPinned": false,
       "index": 58
+    },
+    {
+      "customerName": "محمد مصطفي محمد حسين قيصر",
+      "normalizedName": "محمد مصطفي محمد حسين قيصر",
+      "currentBalance": 562346.5,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-16",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "هيصفي 15/12/2026",
+      "isPinned": false,
+      "index": 59
     }
   ]
 }
