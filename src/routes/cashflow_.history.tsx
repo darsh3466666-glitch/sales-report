@@ -36,6 +36,7 @@ import {
   Download,
   Eye,
   FileSpreadsheet,
+  FileText,
   Search,
   Target,
   TrendingUp,
@@ -54,7 +55,9 @@ function CashFlowHistoryPage() {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedWeek, setSelectedWeek] = useState<ArchivedCashFlowWeek | null>(null);
+  const [printWeek, setPrintWeek] = useState<ArchivedCashFlowWeek | null>(null);
   const [modalSearch, setModalSearch] = useState("");
+  const activePrintWeek = printWeek || selectedWeek;
 
   const { data: archivedWeeks, isLoading, refetch } = useQuery({
     queryKey: ["archivedCashFlowWeeks"],
@@ -124,6 +127,49 @@ function CashFlowHistoryPage() {
     }
   };
 
+  // Export detailed week report as PDF via native browser print
+  const handleExportWeekPdf = (week: ArchivedCashFlowWeek) => {
+    setPrintWeek(week);
+    const prevTitle = document.title;
+    document.title = `CashFlow_${week.startDate}_to_${week.endDate}`;
+
+    let styleEl = document.getElementById("dynamic-print-page") as HTMLStyleElement | null;
+    if (!styleEl) {
+      styleEl = document.createElement("style");
+      styleEl.id = "dynamic-print-page";
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = "@media print { @page { size: A4 landscape !important; margin: 8mm 10mm !important; } }";
+
+    const wasDark = document.documentElement.classList.contains("dark");
+    if (wasDark) document.documentElement.classList.remove("dark");
+
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      document.title = prevTitle;
+      if (wasDark) document.documentElement.classList.add("dark");
+      setPrintWeek(null);
+      window.removeEventListener("afterprint", cleanup);
+    };
+
+    window.addEventListener("afterprint", cleanup);
+    setTimeout(cleanup, 2000);
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        try {
+          window.print();
+        } catch (err) {
+          console.error("PDF export error:", err);
+          toast.error("تعذر فتح نافذة حفظ PDF");
+          cleanup();
+        }
+      });
+    });
+  };
+
   // Filter modal customers
   const filteredModalCustomers = useMemo(() => {
     if (!selectedWeek || !selectedWeek.customers) return [];
@@ -139,6 +185,7 @@ function CashFlowHistoryPage() {
 
   return (
     <div className="min-h-screen bg-background" dir="rtl">
+      <div className={activePrintWeek ? "no-print" : undefined}>
       <AppHeader
         title="أرشيف وسجل الكاش فلو"
         titleIcon={<Archive className="h-4 w-4 sm:h-5 sm:w-5 text-primary shrink-0" />}
@@ -340,10 +387,19 @@ function CashFlowHistoryPage() {
                           setSelectedWeek(week);
                           setModalSearch("");
                         }}
-                        className="bg-primary hover:bg-primary-dark font-bold text-xs rounded-lg gap-1.5 shadow-sm"
+                        className="col-span-2 bg-primary hover:bg-primary-dark font-bold text-xs rounded-lg gap-1.5 shadow-sm"
                       >
                         <Eye className="h-3.5 w-3.5" />
                         <span>استعراض الجدول</span>
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleExportWeekPdf(week)}
+                        className="border-rose-500/30 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/30 font-bold text-xs rounded-lg gap-1.5"
+                      >
+                        <FileText className="h-3.5 w-3.5 text-rose-600" />
+                        <span>تصدير PDF</span>
                       </Button>
                       <Button
                         variant="outline"
@@ -381,15 +437,26 @@ function CashFlowHistoryPage() {
                 </DialogTitle>
               </div>
               {selectedWeek && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleExportWeek(selectedWeek)}
-                  className="font-bold text-xs rounded-lg gap-1.5 border-emerald-500/30 text-emerald-700 hover:bg-emerald-50"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>تصدير هذا الأسبوع</span>
-                </Button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleExportWeekPdf(selectedWeek)}
+                    className="font-bold text-xs rounded-lg gap-1.5 border-rose-500/30 text-rose-700 hover:bg-rose-50"
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                    <span>تصدير PDF</span>
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleExportWeek(selectedWeek)}
+                    className="font-bold text-xs rounded-lg gap-1.5 border-emerald-500/30 text-emerald-700 hover:bg-emerald-50"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>تصدير Excel</span>
+                  </Button>
+                </div>
               )}
             </div>
             <DialogDescription className="text-xs text-muted-foreground font-semibold">
@@ -486,6 +553,170 @@ function CashFlowHistoryPage() {
           </div>
         </DialogContent>
       </Dialog>
+      </div>
+
+      {/* Dedicated Printable Detailed PDF Layout for Selected/Exported Week */}
+      {activePrintWeek && (
+        <section className="hidden print:block bg-white text-slate-900 p-2 space-y-4" dir="rtl">
+          <div className="flex items-start justify-between border-b-2 border-teal-700 pb-3">
+            <div className="space-y-1">
+              <h1 className="text-lg font-black text-teal-900">
+                تقرير أرشيف الكاش فلو الأسبوعي — التفاصيل الكاملة
+              </h1>
+              <p className="text-xs font-bold text-slate-700">{activePrintWeek.weekLabel}</p>
+            </div>
+            <div className="text-left text-[11px] font-semibold text-slate-600 space-y-0.5">
+              <div>الفترة: {activePrintWeek.startDate} إلى {activePrintWeek.endDate}</div>
+              <div>
+                تاريخ الأرشفة:{" "}
+                {new Date(activePrintWeek.archivedAt).toLocaleDateString("ar-EG-u-nu-latn")}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-5 gap-2 text-right">
+            <div className="border border-slate-300 rounded-md p-2">
+              <div className="text-[10px] font-bold text-slate-500">المستهدف الأسبوعي</div>
+              <div className="text-sm font-black text-slate-900 tabular-nums">
+                {fmtMoney(activePrintWeek.weeklyGoal)}
+              </div>
+            </div>
+            <div className="border border-slate-300 rounded-md p-2">
+              <div className="text-[10px] font-bold text-slate-500">إجمالي المتوقع</div>
+              <div className="text-sm font-black text-slate-900 tabular-nums">
+                {fmtMoney(activePrintWeek.totalExpected)}
+              </div>
+            </div>
+            <div className="border border-emerald-400 bg-emerald-50/40 rounded-md p-2">
+              <div className="text-[10px] font-bold text-emerald-800">المحصل الفعلي</div>
+              <div className="text-sm font-black text-emerald-800 tabular-nums">
+                {fmtMoney(activePrintWeek.totalCollected)}
+              </div>
+              <div className="text-[9px] font-semibold text-slate-600 tabular-nums">
+                خزينة: {fmtMoney(activePrintWeek.collectedFromTreasury)} | شيت:{" "}
+                {fmtMoney(activePrintWeek.collectedFromSheet)}
+              </div>
+            </div>
+            <div className="border border-slate-300 rounded-md p-2">
+              <div className="text-[10px] font-bold text-slate-500">نسبة التحصيل / الهدف</div>
+              <div className="text-sm font-black text-slate-900 tabular-nums">
+                {fmtPct(activePrintWeek.collectionRate)} |{" "}
+                {activePrintWeek.weeklyGoal > 0
+                  ? `${((activePrintWeek.totalCollected / activePrintWeek.weeklyGoal) * 100).toFixed(1)}%`
+                  : "0.0%"}
+              </div>
+            </div>
+            <div className="border border-slate-300 rounded-md p-2">
+              <div className="text-[10px] font-bold text-slate-500">العملاء / المتأخرون</div>
+              <div className="text-sm font-black text-slate-900 tabular-nums">
+                {activePrintWeek.customerCount} عميل | {activePrintWeek.overdueCount} متأخر
+              </div>
+            </div>
+          </div>
+
+          <table className="w-full border-collapse text-[10px]">
+            <thead className="bg-slate-100">
+              <tr>
+                <th className="border border-slate-300 px-1.5 py-1.5 text-center font-bold">م</th>
+                <th className="border border-slate-300 px-2 py-1.5 text-right font-bold">اسم العميل</th>
+                <th className="border border-slate-300 px-1.5 py-1.5 text-right font-bold">الرصيد الحالي</th>
+                <th className="border border-slate-300 px-1.5 py-1.5 text-right font-bold">المتوقع</th>
+                <th className="border border-slate-300 px-1.5 py-1.5 text-right font-bold">المحصل</th>
+                <th className="border border-slate-300 px-1.5 py-1.5 text-right font-bold">خزينة / شيت</th>
+                <th className="border border-slate-300 px-1.5 py-1.5 text-right font-bold">المتبقي</th>
+                <th className="border border-slate-300 px-1.5 py-1.5 text-center font-bold">الاستحقاق</th>
+                <th className="border border-slate-300 px-1.5 py-1.5 text-center font-bold">النسبة</th>
+                <th className="border border-slate-300 px-1.5 py-1.5 text-center font-bold">الحالة</th>
+                <th className="border border-slate-300 px-2 py-1.5 text-right font-bold">ملاحظات</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(activePrintWeek.customers || []).length === 0 ? (
+                <tr>
+                  <td colSpan={11} className="border border-slate-300 py-4 text-center text-slate-500">
+                    لا توجد بيانات عملاء مسجلة لهذا الأسبوع
+                  </td>
+                </tr>
+              ) : (
+                (activePrintWeek.customers || []).map((c, idx) => (
+                  <tr key={c.customerName || idx}>
+                    <td className="border border-slate-300 px-1.5 py-1 text-center tabular-nums">
+                      {idx + 1}
+                    </td>
+                    <td className="border border-slate-300 px-2 py-1 font-bold">
+                      {c.customerName}
+                      {c.isPinned ? " (مثبت)" : ""}
+                    </td>
+                    <td className="border border-slate-300 px-1.5 py-1 text-right tabular-nums">
+                      {fmtMoney(c.currentBalance)}
+                    </td>
+                    <td className="border border-slate-300 px-1.5 py-1 text-right font-bold tabular-nums">
+                      {fmtMoney(c.expectedAmount)}
+                    </td>
+                    <td className="border border-slate-300 px-1.5 py-1 text-right font-bold text-emerald-800 tabular-nums">
+                      {fmtMoney(c.totalCollected)}
+                    </td>
+                    <td className="border border-slate-300 px-1.5 py-1 text-right text-[9px] tabular-nums">
+                      {fmtMoney(c.collectedFromTreasury)} / {fmtMoney(c.collectedFromSheet)}
+                    </td>
+                    <td className="border border-slate-300 px-1.5 py-1 text-right font-bold text-rose-700 tabular-nums">
+                      {fmtMoney(c.remaining)}
+                    </td>
+                    <td className="border border-slate-300 px-1.5 py-1 text-center tabular-nums">
+                      {c.dueDate || "-"}
+                    </td>
+                    <td className="border border-slate-300 px-1.5 py-1 text-center tabular-nums">
+                      {`${((c.rate || 0) * 100).toFixed(1)}%`}
+                    </td>
+                    <td className="border border-slate-300 px-1.5 py-1 text-center font-bold">
+                      {c.status}
+                    </td>
+                    <td className="border border-slate-300 px-2 py-1 text-right">
+                      {c.notes || "-"}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+            {(activePrintWeek.customers || []).length > 0 && (
+              <tfoot className="bg-slate-100 font-black">
+                <tr>
+                  <td colSpan={2} className="border border-slate-300 px-2 py-1.5 text-right">
+                    الإجمالي ({(activePrintWeek.customers || []).length} عميل)
+                  </td>
+                  <td className="border border-slate-300 px-1.5 py-1.5 text-right tabular-nums">
+                    {fmtMoney(
+                      (activePrintWeek.customers || []).reduce(
+                        (s, c) => s + (c.currentBalance || 0),
+                        0
+                      )
+                    )}
+                  </td>
+                  <td className="border border-slate-300 px-1.5 py-1.5 text-right tabular-nums">
+                    {fmtMoney(activePrintWeek.totalExpected)}
+                  </td>
+                  <td className="border border-slate-300 px-1.5 py-1.5 text-right text-emerald-800 tabular-nums">
+                    {fmtMoney(activePrintWeek.totalCollected)}
+                  </td>
+                  <td className="border border-slate-300 px-1.5 py-1.5 text-right text-[9px] tabular-nums">
+                    {fmtMoney(activePrintWeek.collectedFromTreasury)} /{" "}
+                    {fmtMoney(activePrintWeek.collectedFromSheet)}
+                  </td>
+                  <td className="border border-slate-300 px-1.5 py-1.5 text-right text-rose-700 tabular-nums">
+                    {fmtMoney(
+                      (activePrintWeek.customers || []).reduce(
+                        (s, c) => s + (c.remaining || 0),
+                        0
+                      )
+                    )}
+                  </td>
+                  <td colSpan={4} className="border border-slate-300 px-2 py-1.5" />
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </section>
+      )}
     </div>
   );
 }
