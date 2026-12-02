@@ -1,0 +1,438 @@
+import type {
+  AgentAnomaly,
+  AgentQueryResult,
+  AgentSectionId,
+  AgentToolContext,
+  AlertAcksMap,
+  CashflowGoalOverride,
+  CompactContextDigest,
+  PriceRangeConfig,
+} from "./types";
+import {
+  fetchAlertAcks,
+  fetchCashflowGoalOverride,
+  fetchPricingConfig,
+  getLocalAlertAcks,
+  getLocalCashflowGoalOverride,
+  getLocalPricingConfig,
+  subscribeAlertAcks,
+  subscribeCashflowGoalOverride,
+  subscribePricingConfig,
+} from "./settings-sync";
+import {
+  createAgentWorkerEngine,
+  type WorkerRequestType,
+  type WorkerResponseMessage,
+} from "./data-worker";
+import { wireDefaultAdapters } from "./adapters";
+
+type HubListener = () => void;
+
+const listeners = new Set<HubListener>();
+const pendingRpc = new Map<
+  string,
+  { resolve: (v: unknown) => void; reject: (err: Error) => void }
+>();
+
+let workerInstance: Worker | null = null;
+let inlineEngine: ReturnType<typeof createAgentWorkerEngine> | null = null;
+let initialized = false;
+let initPromise: Promise<void> | null = null;
+let currentBaseUrl = "./";
+let rpcSeq = 0;
+let listenersBound = false;
+
+let latestPricingConfig: PriceRangeConfig = getLocalPricingConfig();
+let latestAlertAcks: AlertAcksMap = getLocalAlertAcks();
+let latestCashflowGoalOverride: CashflowGoalOverride | null =
+  getLocalCashflowGoalOverride();
+
+function resolveDefaultBaseUrl(explicit?: string): string {
+  if (explicit && explicit.trim()) {
+    const s = explicit.trim();
+    return s.endsWith("/") ? s : `${s}/`;
+  }
+  if (
+    typeof window !== "undefined" &&
+    window.location?.pathname?.includes("/sales-report")
+  ) {
+    return "/sales-report/";
+  }
+  return "./";
+}
+
+function notifySubscribers(): void {
+  for (const listener of listeners) {
+    try {
+      listener();
+    } catch {
+      // ignore subscriber errors
+    }
+  }
+}
+
+async function nodeSafeFetchJson(
+  filename: string,
+  baseUrl: string,
+): Promise<unknown> {
+  if (typeof globalThis.fetch === "function" && /^https?:\/\//i.test(baseUrl)) {
+    const res = await globalThis.fetch(
+      `${baseUrl}${filename}?t=${Date.now()}`,
+      {
+        cache: "no-store",
+      },
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  // Try fetch first in case a test runner polyfilled/mocked relative fetch
+  if (typeof globalThis.fetch === "function" && typeof window !== "undefined") {
+    const res = await globalThis.fetch(
+      `${baseUrl}${filename}?t=${Date.now()}`,
+      {
+        cache: "no-store",
+      },
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  // Node test fallback: read from public/ or dist/ when running without Worker/DOM
+  if (typeof process !== "undefined" && process.versions?.node) {
+    try {
+      const fsModName = "node:fs/promises";
+      const pathModName = "node:path";
+      const fs = (await import(
+        /* @vite-ignore */ fsModName
+      )) as typeof import("node:fs/promises");
+      const path = (await import(
+        /* @vite-ignore */ pathModName
+      )) as typeof import("node:path");
+      const pubFile = path.resolve(process.cwd(), "public", filename);
+      try {
+        const text = await fs.readFile(pubFile, "utf8");
+        return JSON.parse(text);
+      } catch {
+        const distFile = path.resolve(process.cwd(), "dist", filename);
+        const text = await fs.readFile(distFile, "utf8");
+        return JSON.parse(text);
+      }
+    } catch {
+      // Fall through to fetch if mock fetch was installed globally in Node
+    }
+  }
+
+  const res = await globalThis.fetch(`${baseUrl}${filename}?t=${Date.now()}`, {
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+function ensureInlineEngine() {
+  if (!inlineEngine) {
+    inlineEngine = createAgentWorkerEngine({
+      fetchJson: nodeSafeFetchJson,
+    });
+  }
+  return inlineEngine;
+}
+
+function switchToInlineFallback(): void {
+  if (workerInstance) {
+    try {
+      workerInstance.terminate();
+    } catch {
+      // ignore
+    }
+    workerInstance = null;
+  }
+  for (const [, p] of pendingRpc.entries()) {
+    p.reject(new Error("Worker restarted in inline mode"));
+  }
+  pendingRpc.clear();
+  ensureInlineEngine();
+}
+
+function getOrStartWorker(): Worker | null {
+  if (workerInstance) return workerInstance;
+  if (inlineEngine) return null;
+  if (typeof Worker === "undefined") {
+    ensureInlineEngine();
+    return null;
+  }
+
+  try {
+    const w = new Worker(new URL("./data-worker.ts", import.meta.url), {
+      type: "module",
+    });
+    w.onmessage = (event: MessageEvent<WorkerResponseMessage>) => {
+      const msg = event.data;
+      if (!msg?.id) return;
+      const entry = pendingRpc.get(msg.id);
+      if (!entry) return;
+      pendingRpc.delete(msg.id);
+      if (msg.ok) {
+        entry.resolve(msg.data);
+      } else {
+        entry.reject(new Error(msg.error || "Agent worker error"));
+      }
+    };
+    w.onerror = () => {
+      switchToInlineFallback();
+    };
+    workerInstance = w;
+    return w;
+  } catch {
+    ensureInlineEngine();
+    return null;
+  }
+}
+
+async function callWorker<T>(
+  type: WorkerRequestType,
+  payload?: Record<string, unknown>,
+): Promise<T> {
+  const worker = getOrStartWorker();
+  if (!worker) {
+    const eng = ensureInlineEngine();
+    switch (type) {
+      case "init":
+        await eng.init(payload as any);
+        return { ok: true } as T;
+      case "refresh":
+        await eng.refresh(payload?.section as AgentSectionId | undefined);
+        return { ok: true } as T;
+      case "updateSettings":
+        await eng.updateSettings(payload as any);
+        return { ok: true } as T;
+      case "getAnomalies":
+        return (await eng.getAnomalies()) as T;
+      case "getDigest":
+        return (await eng.getDigest()) as T;
+      case "getDatasets":
+        return (await eng.getDatasets()) as T;
+      case "query":
+        return (await eng.query(
+          String(payload?.input ?? ""),
+          Boolean(payload?.readOnlyMode),
+        )) as T;
+    }
+  }
+
+  const id = `rpc_${++rpcSeq}`;
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (pendingRpc.has(id)) {
+        pendingRpc.delete(id);
+        reject(new Error(`Worker RPC timeout for ${type}`));
+      }
+    }, 30_000);
+
+    pendingRpc.set(id, {
+      resolve: (val) => {
+        clearTimeout(timer);
+        resolve(val as T);
+      },
+      reject: (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    });
+
+    worker.postMessage({ id, type, payload });
+  }).catch(async (err) => {
+    // Graceful inline fallback if Web Worker failed at runtime
+    if (workerInstance) {
+      console.warn(
+        "Agent worker RPC failed, falling back to inline mode:",
+        err,
+      );
+      switchToInlineFallback();
+      const eng = ensureInlineEngine();
+      await eng.init({
+        baseUrl: currentBaseUrl,
+        pricingConfig: latestPricingConfig,
+        alertAcks: latestAlertAcks,
+        cashflowGoalOverride: latestCashflowGoalOverride,
+      });
+      return callWorker<T>(type, payload);
+    }
+    throw err;
+  });
+}
+
+async function syncSettingsToWorker(): Promise<void> {
+  await callWorker("updateSettings", {
+    pricingConfig: latestPricingConfig,
+    alertAcks: latestAlertAcks,
+    cashflowGoalOverride: latestCashflowGoalOverride,
+  });
+  notifySubscribers();
+}
+
+function bindMainThreadListeners(): void {
+  if (listenersBound || typeof window === "undefined") return;
+  listenersBound = true;
+
+  window.addEventListener("agent:invalidate-section", (event: Event) => {
+    const custom = event as CustomEvent<{ section?: AgentSectionId }>;
+    void refreshAgentSection(custom.detail?.section);
+  });
+
+  subscribePricingConfig((next) => {
+    latestPricingConfig = next;
+    void syncSettingsToWorker();
+  });
+
+  subscribeAlertAcks((next) => {
+    latestAlertAcks = next;
+    void syncSettingsToWorker();
+  });
+
+  subscribeCashflowGoalOverride((next) => {
+    latestCashflowGoalOverride = next;
+    void syncSettingsToWorker();
+  });
+}
+
+async function ensureReady(): Promise<void> {
+  if (!initialized) {
+    initAgentDataHub();
+  }
+  if (initPromise) {
+    await initPromise;
+  }
+}
+
+/**
+ * Initializes the main-thread Agent Data Hub and Web Worker (or inline Node fallback).
+ */
+export function initAgentDataHub(options?: { baseUrl?: string }): void {
+  wireDefaultAdapters();
+  const nextBaseUrl = resolveDefaultBaseUrl(options?.baseUrl);
+
+  if (initialized && currentBaseUrl === nextBaseUrl) {
+    return;
+  }
+
+  currentBaseUrl = nextBaseUrl;
+  initialized = true;
+  latestPricingConfig = getLocalPricingConfig();
+  latestAlertAcks = getLocalAlertAcks();
+  latestCashflowGoalOverride = getLocalCashflowGoalOverride();
+  bindMainThreadListeners();
+
+  initPromise = (async () => {
+    await callWorker("init", {
+      baseUrl: currentBaseUrl,
+      pricingConfig: latestPricingConfig,
+      alertAcks: latestAlertAcks,
+      cashflowGoalOverride: latestCashflowGoalOverride,
+    });
+    notifySubscribers();
+
+    // Hydrate latest non-secret settings from Firestore in background (browser only)
+    if (typeof window !== "undefined") {
+      try {
+        const [remotePricing, remoteAcks, remoteGoal] = await Promise.all([
+          fetchPricingConfig(),
+          fetchAlertAcks(),
+          fetchCashflowGoalOverride(),
+        ]);
+        latestPricingConfig = remotePricing;
+        latestAlertAcks = remoteAcks;
+        latestCashflowGoalOverride = remoteGoal;
+        await syncSettingsToWorker();
+      } catch {
+        // Offline/local fallback already loaded
+      }
+    }
+  })();
+}
+
+/**
+ * Returns all scanned anomalies across Sales/Pricing, CashFlow, and Inventory.
+ */
+export async function getAgentAnomalies(): Promise<AgentAnomaly[]> {
+  await ensureReady();
+  return callWorker<AgentAnomaly[]>("getAnomalies");
+}
+
+/**
+ * Returns the compact cross-section executive context digest for LLM prompting & UI badges.
+ */
+export async function getAgentDigest(): Promise<CompactContextDigest> {
+  await ensureReady();
+  return callWorker<CompactContextDigest>("getDigest");
+}
+
+/**
+ * Returns loaded JSON datasets from the worker cache.
+ */
+export async function getAgentDatasets(): Promise<Record<string, unknown>> {
+  await ensureReady();
+  return callWorker<Record<string, unknown>>("getDatasets");
+}
+
+/**
+ * Refreshes one section (or all sections) in the background worker and notifies subscribers.
+ */
+export async function refreshAgentSection(
+  section?: AgentSectionId,
+): Promise<void> {
+  await ensureReady();
+  // Also refresh local non-secret settings so any manual save reflects immediately
+  latestPricingConfig = getLocalPricingConfig();
+  latestAlertAcks = getLocalAlertAcks();
+  latestCashflowGoalOverride = getLocalCashflowGoalOverride();
+  await callWorker("updateSettings", {
+    pricingConfig: latestPricingConfig,
+    alertAcks: latestAlertAcks,
+    cashflowGoalOverride: latestCashflowGoalOverride,
+  });
+  await callWorker("refresh", section ? { section } : undefined);
+  notifySubscribers();
+}
+
+/**
+ * Subscribes to data/anomaly/settings updates from the Agent Data Hub.
+ */
+export function subscribeAgentHub(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/**
+ * Executes a 0-token deterministic query inside the worker (used by hybrid-router).
+ */
+export async function executeWorkerDeterministicQuery(
+  input: string,
+  options?: { readOnlyMode?: boolean },
+): Promise<AgentQueryResult | null> {
+  await ensureReady();
+  return callWorker<AgentQueryResult | null>("query", {
+    input,
+    readOnlyMode: Boolean(options?.readOnlyMode),
+  });
+}
+
+/**
+ * Builds an AgentToolContext on the main thread from cached worker datasets and live settings
+ * (used by hybrid-router during AI tool calling).
+ */
+export async function buildMainThreadToolContext(options?: {
+  readOnlyMode?: boolean;
+}): Promise<AgentToolContext> {
+  const datasets = await getAgentDatasets();
+  return {
+    datasets,
+    pricingConfig: latestPricingConfig,
+    alertAcks: latestAlertAcks,
+    readOnlyMode: Boolean(options?.readOnlyMode),
+    baseUrl: currentBaseUrl,
+  };
+}
