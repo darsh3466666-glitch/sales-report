@@ -1,0 +1,358 @@
+export type AgentSectionId =
+  | "sales"
+  | "pricing"
+  | "cashflow"
+  | "inventory"
+  | (string & {});
+
+export type AlertSeverity = "danger" | "warning" | "info";
+
+export type AnomalyCategory =
+  | "unit_error"
+  | "price_deviation"
+  | "market_shift"
+  | "stop_supply"
+  | "vip_churn"
+  | "reconciliation"
+  | "cashflow"
+  | "inventory";
+
+export interface AgentAnomaly {
+  id: string;
+  section: AgentSectionId;
+  category: AnomalyCategory;
+  severity: AlertSeverity;
+  title: string;
+  message: string;
+  entityName?: string;
+  productName?: string;
+  customerName?: string;
+  date?: string;
+  metricValue?: number;
+  baselineValue?: number;
+  deviationPct?: number;
+  unit?: string;
+  route?: string;
+  routeQuery?: Record<string, string>;
+  meta?: Record<string, unknown>;
+  createdAt?: string;
+}
+
+export type ExportColumnType =
+  | "string"
+  | "number"
+  | "currency"
+  | "percent"
+  | "date";
+
+export type ExportCellTone =
+  | "default"
+  | "danger"
+  | "warning"
+  | "info"
+  | "success"
+  | "muted";
+
+export interface ExportColumnSpec {
+  key: string;
+  header: string;
+  type?: ExportColumnType;
+  width?: number;
+  align?: "right" | "center" | "left";
+}
+
+export type ExportRowValue = string | number | boolean | null | undefined;
+export type ExportRowRecord = Record<string, ExportRowValue>;
+
+export interface ExportKpiItem {
+  label: string;
+  value: string | number;
+  tone?: ExportCellTone;
+}
+
+export interface ExportTableSpec {
+  id?: string;
+  title: string;
+  subtitle?: string;
+  sheetName?: string;
+  columns: ExportColumnSpec[];
+  rows: ExportRowRecord[];
+  rowTones?: Array<ExportCellTone | undefined>;
+  totalsRow?: ExportRowRecord;
+  kpis?: ExportKpiItem[];
+  generatedAt?: string;
+  orientation?: "portrait" | "landscape";
+}
+
+export interface ExportWorkbookSpec {
+  filename: string;
+  title?: string;
+  createdAt?: string;
+  tables: ExportTableSpec[];
+}
+
+export interface ProductPriceOverride {
+  minPrice?: number;
+  maxPrice?: number;
+  wholesaleMinPrice?: number;
+  wholesaleMaxPrice?: number;
+  retailMinPrice?: number;
+  retailMaxPrice?: number;
+  deviationPct?: number;
+  note?: string;
+}
+
+export interface PriceRangeConfig {
+  deviationPct: number;
+  shortWindowDays: number;
+  longWindowDays: number;
+  wholesaleThresholdKg: number;
+  marketShiftThresholdPct: number;
+  minLineAmount: number;
+  overrides: Record<string, ProductPriceOverride>;
+  updatedAt?: string;
+}
+
+export const DEFAULT_PRICE_RANGE_CONFIG: PriceRangeConfig = {
+  deviationPct: 3,
+  shortWindowDays: 14,
+  longWindowDays: 60,
+  wholesaleThresholdKg: 1000,
+  marketShiftThresholdPct: 65,
+  minLineAmount: 500,
+  overrides: {},
+};
+
+export type AiProviderId = "gemini" | "openai-compatible";
+
+export interface LocalSecretsVault {
+  provider: AiProviderId;
+  apiKey: string;
+  model: string;
+  baseUrl: string;
+  telegramBotToken: string;
+  telegramChatId: string;
+  dailyTokenCap: number;
+  updatedAt?: string;
+}
+
+export type AlertAckStatus = "acknowledged" | "snoozed" | "resolved";
+
+export interface AlertAckEntry {
+  ackAt: string;
+  status: AlertAckStatus;
+  note?: string;
+  expiresAt?: string;
+}
+
+export type AlertAcksMap = Record<string, AlertAckEntry>;
+
+export interface CashflowGoalOverride {
+  weeklyGoal: number;
+  updatedAt: string;
+  reason?: string;
+}
+
+export type AgentAction =
+  | {
+      type: "navigate";
+      label: string;
+      to: string;
+      search?: Record<string, string>;
+    }
+  | {
+      type: "export_excel";
+      label: string;
+      workbook: ExportWorkbookSpec;
+    }
+  | {
+      type: "export_pdf";
+      label: string;
+      table: ExportTableSpec;
+    }
+  | {
+      type: "print";
+      label: string;
+      table?: ExportTableSpec;
+      layout?: "pc" | "mobile";
+    }
+  | {
+      type: "mutate_cashflow_goal";
+      label: string;
+      newGoal: number;
+      currentGoal: number;
+      reason?: string;
+      requiresConfirmation: true;
+    }
+  | {
+      type: "mutate_pricing_config";
+      label: string;
+      patch: Partial<PriceRangeConfig>;
+      requiresConfirmation: true;
+    }
+  | {
+      type: "send_telegram";
+      label: string;
+      text: string;
+      requiresConfirmation?: boolean;
+    }
+  | {
+      type: "copy_whatsapp";
+      label: string;
+      text: string;
+    };
+
+export interface AgentQueryKpi {
+  label: string;
+  value: string;
+  rawValue?: number;
+  tone?: AlertSeverity | "success" | "neutral";
+}
+
+export interface AgentCitation {
+  label: string;
+  section: AgentSectionId;
+  date?: string;
+}
+
+export interface AgentTokenUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+}
+
+export type AgentErrorCode =
+  | "NO_KEY"
+  | "RATE_LIMIT"
+  | "TIMEOUT"
+  | "BUDGET_EXCEEDED"
+  | "NETWORK";
+
+export interface AgentQueryResult {
+  answer: string;
+  source: "deterministic" | "llm" | "fallback";
+  section?: AgentSectionId;
+  kpis?: AgentQueryKpi[];
+  table?: ExportTableSpec;
+  workbook?: ExportWorkbookSpec;
+  anomalies?: AgentAnomaly[];
+  actions?: AgentAction[];
+  citations?: AgentCitation[];
+  tokenUsage?: AgentTokenUsage;
+  errorCode?: AgentErrorCode;
+}
+
+export interface CompactContextDigest {
+  generatedAt: string;
+  activeSection?: AgentSectionId;
+  sales?: {
+    reportDate: string;
+    totalSales: number;
+    totalCollected: number;
+    totalReceivables: number;
+    collectionRate: number;
+    customerCount: number;
+    totalQty: number;
+    rawQty: number;
+    feedQty: number;
+    reportCount112d: number;
+    topDebtors: Array<{
+      name: string;
+      outstanding: number;
+      sales: number;
+      collected: number;
+    }>;
+    topProducts: Array<{
+      name: string;
+      qty: number;
+      amount: number;
+    }>;
+  };
+  cashflow?: {
+    weekStart: string;
+    weekEnd: string;
+    weeklyGoal: number;
+    totalExpected: number;
+    totalCollected: number;
+    remainingToTarget: number;
+    collectionRate: number;
+    overdueCount: number;
+    customerCount: number;
+  };
+  inventory?: {
+    generatedAt: string;
+    itemCount: number;
+    criticalCount: number;
+    lowCount: number;
+    shortageAvgKgPerTon?: number;
+    alerts: Array<{
+      item: string;
+      status: string;
+      daysCover: number;
+      deficitKg?: number;
+    }>;
+  };
+  anomalySummary: {
+    danger: number;
+    warning: number;
+    info: number;
+    topAlerts: Array<{
+      id: string;
+      severity: AlertSeverity;
+      category: AnomalyCategory;
+      title: string;
+    }>;
+  };
+  sections?: Record<string, unknown>;
+}
+
+export interface AgentToolParamProperty {
+  type: "string" | "number" | "integer" | "boolean" | "array" | "object";
+  description: string;
+  enum?: string[];
+  items?: AgentToolParamProperty;
+}
+
+export interface AgentToolParamSchema {
+  type: "object";
+  properties: Record<string, AgentToolParamProperty>;
+  required?: string[];
+}
+
+export interface AgentToolContext {
+  datasets: Record<string, unknown>;
+  pricingConfig: PriceRangeConfig;
+  alertAcks: AlertAcksMap;
+  readOnlyMode?: boolean;
+  baseUrl?: string;
+}
+
+export interface AgentToolDefinition {
+  name: string;
+  section: AgentSectionId;
+  description: string;
+  parameters: AgentToolParamSchema;
+  readOnly?: boolean;
+  requiresConfirmation?: boolean;
+  execute: (
+    args: Record<string, unknown>,
+    context: AgentToolContext,
+  ) => Promise<AgentQueryResult> | AgentQueryResult;
+}
+
+export interface SectionAdapter {
+  id: AgentSectionId;
+  label: string;
+  description?: string;
+  route: string;
+  supportsDataRefresh?: boolean;
+  scanAnomalies: (
+    context: AgentToolContext,
+  ) => Promise<AgentAnomaly[]> | AgentAnomaly[];
+  buildDigest: (context: AgentToolContext) => Record<string, unknown> | null;
+  query?: (
+    intent: string,
+    context: AgentToolContext,
+  ) => Promise<AgentQueryResult | null> | AgentQueryResult | null;
+  getTools: () => AgentToolDefinition[];
+}

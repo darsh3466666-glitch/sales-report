@@ -12,11 +12,7 @@ export default defineConfig({
       "@": path.resolve(__dirname, "src"),
     },
   },
-  plugins: [
-    tsconfigPaths(),
-    tailwindcss(),
-    react(),
-  ],
+  plugins: [tsconfigPaths(), tailwindcss(), react()],
   build: {
     outDir: "dist",
     emptyOutDir: true,
@@ -25,17 +21,25 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes("node_modules")) {
-            if (id.includes("xlsx")) {
+            const normId = id.replace(/\\/g, "/");
+            if (normId.includes("/exceljs/") || normId.includes("/xlsx/")) {
               return "vendor-excel";
             }
             if (
-              id.includes("recharts") ||
-              id.includes("d3-") ||
-              id.includes("victory-vendor")
+              normId.includes("/html-to-image/") ||
+              normId.includes("/jspdf/") ||
+              normId.includes("/@fontsource/cairo/")
+            ) {
+              return "vendor-pdf";
+            }
+            if (
+              normId.includes("recharts") ||
+              normId.includes("d3-") ||
+              normId.includes("victory-vendor")
             ) {
               return "vendor-charts";
             }
-            if (id.includes("firebase")) {
+            if (normId.includes("firebase")) {
               return "vendor-firebase";
             }
           }

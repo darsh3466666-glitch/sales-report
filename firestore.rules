@@ -1,8 +1,94 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if true;
+    // Explicitly deny all unmatched paths (no blanket /{document=**} rule).
+    // Secrets (API keys, Telegram Bot Token, PINs) are strictly device-local and
+    // must NEVER be written to Firestore.
+
+    function hasNoSecretFields(data) {
+      return !data.keys().hasAny([
+        'key_vault',
+        'vault',
+        'apiKey',
+        'api_key',
+        'geminiApiKey',
+        'openaiApiKey',
+        'telegramToken',
+        'telegramBotToken',
+        'telegram_bot_token',
+        'botToken',
+        'secret',
+        'secrets',
+        'pin',
+        'password'
+      ]);
+    }
+
+    // 1. Daily sales & collection reports
+    match /reports/{reportId} {
+      allow read, delete: if true;
+      allow create, update: if request.resource.data is map
+        && hasNoSecretFields(request.resource.data)
+        && request.resource.data.report is map
+        && request.resource.data.report.report_date is string;
+    }
+
+    // 2. Per-report generated AI executive summaries
+    match /ai_summaries/{summaryId} {
+      allow read: if true;
+      allow create, update: if request.resource.data is map
+        && hasNoSecretFields(request.resource.data)
+        && request.resource.data.summary is map
+        && (!('updated_at' in request.resource.data) || request.resource.data.updated_at is string);
+    }
+
+    // 3. Weekly CashFlow operational settings & active state
+    match /cashflow_settings/{docId} {
+      allow read: if docId in ['active_cycle', 'user_overrides', 'previous_week'];
+      allow create, update: if docId in ['active_cycle', 'user_overrides', 'previous_week']
+        && request.resource.data is map
+        && hasNoSecretFields(request.resource.data)
+        && (docId != 'active_cycle' || (
+          request.resource.data.cycleId is string
+          && request.resource.data.customers is list
+        ));
+    }
+
+    // 4. Archived CashFlow weekly snapshots
+    match /cashflow_archives/{weekId} {
+      allow read: if true;
+      allow create, update: if request.resource.data is map
+        && hasNoSecretFields(request.resource.data)
+        && request.resource.data.id is string
+        && request.resource.data.startDate is string
+        && request.resource.data.endDate is string
+        && request.resource.data.customers is list;
+    }
+
+    // 5. Non-secret AI Agent configuration & operational acknowledgments only
+    match /ai_settings/{settingId} {
+      allow read: if settingId in ['pricing_config', 'alert_acks', 'cashflow_goal_override'];
+      allow delete: if settingId == 'cashflow_goal_override';
+      allow create, update: if settingId in ['pricing_config', 'alert_acks', 'cashflow_goal_override']
+        && request.resource.data is map
+        && hasNoSecretFields(request.resource.data)
+        && (settingId != 'pricing_config' || (
+          request.resource.data.deviationPct is number
+          && request.resource.data.deviationPct >= 0
+          && request.resource.data.deviationPct <= 100
+          && request.resource.data.shortWindowDays is number
+          && request.resource.data.shortWindowDays >= 1
+          && request.resource.data.longWindowDays is number
+          && request.resource.data.longWindowDays >= 1
+          && (!('overrides' in request.resource.data) || request.resource.data.overrides is map)
+        ))
+        && (settingId != 'alert_acks' || (
+          request.resource.data.acks is map
+        ))
+        && (settingId != 'cashflow_goal_override' || (
+          request.resource.data.weeklyGoal is number
+          && request.resource.data.weeklyGoal >= 0
+        ));
     }
   }
 }
