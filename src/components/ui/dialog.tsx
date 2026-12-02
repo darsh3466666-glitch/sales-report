@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -111,8 +110,8 @@ DialogTrigger.displayName = "DialogTrigger";
 
 function DialogPortal({ children }: { children?: React.ReactNode }) {
   const { open } = useDialogContext("DialogPortal");
-  if (!open || typeof document === "undefined") return null;
-  return createPortal(children, document.body);
+  if (!open) return null;
+  return <>{children}</>;
 }
 
 const DialogClose = React.forwardRef<HTMLButtonElement, TriggerProps>(
