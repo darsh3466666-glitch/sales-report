@@ -178,14 +178,14 @@ export function AppHeader({
           {/* Title Row (on mobile, also holds status & theme toggle so they stay pinned in one clean row) */}
           <div className="flex items-center justify-between gap-2 min-w-0">
             <div className="relative shrink-0 pr-1.5 sm:pr-0">
-              <div className="relative bg-cream border-2 border-primary-dark px-2.5 sm:px-3 py-1 z-10 shadow-md flex items-center justify-center gap-1.5">
+              <div className="relative bg-cream text-[#145b57] border-2 border-[#145b57] px-2.5 sm:px-3 py-1 z-10 shadow-md flex items-center justify-center gap-1.5">
                 {titleIcon}
-                <h1 className="text-sm sm:text-base md:text-lg font-black text-primary-dark tracking-wide sm:tracking-wider whitespace-nowrap">
+                <h1 className="text-sm sm:text-base md:text-lg font-black text-[#145b57] tracking-wide sm:tracking-wider whitespace-nowrap">
                   {title}
                 </h1>
               </div>
-              <div className="absolute top-1.5 -left-1.5 sm:-left-2 w-2.5 sm:w-3 h-full bg-[#E5DFCA] border-2 border-primary-dark -z-10 skew-y-[20deg]" />
-              <div className="absolute top-1.5 -right-0.5 sm:-right-2 w-2.5 sm:w-3 h-full bg-[#E5DFCA] border-2 border-primary-dark -z-10 -skew-y-[20deg]" />
+              <div className="absolute top-1.5 -left-1.5 sm:-left-2 w-2.5 sm:w-3 h-full bg-[#E5DFCA] border-2 border-[#145b57] -z-10 skew-y-[20deg]" />
+              <div className="absolute top-1.5 -right-0.5 sm:-right-2 w-2.5 sm:w-3 h-full bg-[#E5DFCA] border-2 border-[#145b57] -z-10 -skew-y-[20deg]" />
             </div>
 
             {/* Mobile-only right-end controls: Status + Theme Toggle */}

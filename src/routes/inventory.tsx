@@ -69,6 +69,12 @@ function InventoryPage() {
         }
       } else if (data.type === "INVENTORY_HEIGHT" && typeof data.height === "number") {
         setIframePrintHeight(Math.max(800, Math.ceil(data.height) + 40));
+      } else if (data.type === "INVENTORY_DATA_UPDATED") {
+        window.dispatchEvent(
+          new CustomEvent("agent:invalidate-section", {
+            detail: { section: "inventory", generated_at: data.generated_at },
+          }),
+        );
       }
     };
 

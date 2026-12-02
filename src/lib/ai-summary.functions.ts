@@ -1,5 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import {
+  getUnlockedVaultSync,
+  tryAutoUnlockVault,
+} from "@/lib/agent/vault-crypto";
+import { callSimpleLlmPrompt } from "@/lib/agent/llm-client";
 
 function getFreeLLMConfig() {
   const procEnv = typeof process !== "undefined" ? process.env : undefined;
@@ -109,12 +114,37 @@ ${customers
   "salesInsights": "تحليل المبيعات في جملتين"
 }`;
 
-    // FreeLLMAPI — الموجّه المحلي المجاني (Gemini + Groq + Cerebras + ...)
     let text = "";
-    const freeLLMText = await tryFreeLLM(prompt);
-    if (freeLLMText) {
-      text = freeLLMText;
-      console.log("Generated summary via FreeLLMAPI (local router)");
+
+    // 1. الخزنة المحلية المشفرة (Local Vault API Key)
+    try {
+      const vault = getUnlockedVaultSync() ?? (await tryAutoUnlockVault());
+      if (vault && vault.apiKey) {
+        const rawRes: unknown = await callSimpleLlmPrompt(prompt, vault);
+        const vaultText =
+          typeof rawRes === "string"
+            ? rawRes
+            : rawRes &&
+                typeof rawRes === "object" &&
+                "text" in rawRes &&
+                typeof (rawRes as { text?: unknown }).text === "string"
+              ? (rawRes as { text: string }).text
+              : "";
+        if (vaultText && vaultText.trim()) {
+          text = vaultText;
+        }
+      }
+    } catch (err) {
+      console.warn("Vault LLM summary fallback:", err);
+    }
+
+    // 2. FreeLLMAPI — الموجّه المحلي المجاني (Gemini + Groq + Cerebras + ...)
+    if (!text) {
+      const freeLLMText = await tryFreeLLM(prompt);
+      if (freeLLMText) {
+        text = freeLLMText;
+        console.log("Generated summary via FreeLLMAPI (local router)");
+      }
     }
 
     // Fallback نهائي — ملخص حسابي بدون AI لو FreeLLMAPI مش شغّال

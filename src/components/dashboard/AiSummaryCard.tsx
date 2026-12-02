@@ -1,7 +1,15 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Sparkles, Loader2 } from "lucide-react";
-import { AlertTriangle, TrendingUp, Zap } from "lucide-react";
+import {
+  AlertTriangle,
+  BarChart3,
+  Lightbulb,
+  Loader2,
+  Sparkles,
+  TrendingUp,
+  Wallet,
+  Zap,
+} from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { generateAiSummary } from "@/lib/ai-summary.functions";
@@ -84,10 +92,12 @@ export function AiSummaryCard({
   }
 
   return (
-    <Card className="shadow-accent-glow border-0 rounded-[32px] bg-gradient-to-br from-cream to-cream/80 overflow-hidden relative border-t-0 border-b-0 border-l-0">
-      <CardHeader className="flex-row items-center justify-between border-b-[3px] border-dashed border-primary-dark/20 pb-4 mb-4">
-        <div className="flex items-center gap-2">
-          <div className="text-2xl flex items-center justify-center">✨</div>
+    <Card className="shadow-card border border-border/50 rounded-[32px] bg-[var(--surface-elevated)] overflow-hidden relative">
+      <CardHeader className="flex-row items-center justify-between border-b-[3px] border-dashed border-primary/25 pb-4 mb-4">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 rounded-xl bg-primary/15 text-primary flex items-center justify-center">
+            <Sparkles className="h-5 w-5" />
+          </div>
           <CardTitle className="text-xl sm:text-2xl font-extrabold tracking-wide text-primary-dark">
             الملخص التنفيذي بالذكاء الاصطناعي
           </CardTitle>
@@ -108,44 +118,40 @@ export function AiSummaryCard({
       </CardHeader>
       <CardContent className="space-y-4 text-sm font-medium">
         {!summary && !loading && (
-          <p className="text-primary-dark/70 text-center py-6 text-base font-bold">
+          <p className="text-muted-foreground text-center py-6 text-base font-bold">
             اضغط "توليد" لإنشاء تحليل تنفيذي شامل بناءً على بيانات اليوم.
           </p>
         )}
         {summary?.executiveSummary && (
-          <div className="bg-white p-5 rounded-2xl shadow-sm border-[3px] border-primary-light">
+          <div className="bg-card p-5 rounded-2xl shadow-sm border-[3px] border-primary-light">
             <h4 className="font-extrabold text-lg mb-2 flex items-center gap-2 text-primary-dark">
-              <div className="text-xl flex items-center justify-center">📊</div>{" "}
-              الخلاصة التنفيذية
+              <BarChart3 className="h-5 w-5 text-primary shrink-0" />
+              <span>الخلاصة التنفيذية</span>
             </h4>
-            <p className="leading-relaxed text-base text-primary-dark/90 font-bold">
+            <p className="leading-relaxed text-base text-foreground font-bold">
               {summary.executiveSummary}
             </p>
           </div>
         )}
         <div className="grid md:grid-cols-2 gap-4">
           {summary?.salesInsights && (
-            <div className="rounded-2xl border-[3px] border-info bg-white p-4 shadow-sm">
+            <div className="rounded-2xl border-[3px] border-info bg-card p-4 shadow-sm">
               <h5 className="font-extrabold text-info mb-2 flex items-center gap-2">
-                <div className="text-xl flex items-center justify-center">
-                  🚀
-                </div>{" "}
-                تحليل المبيعات
+                <TrendingUp className="h-5 w-5 shrink-0" />
+                <span>تحليل المبيعات</span>
               </h5>
-              <p className="leading-relaxed text-base text-primary-dark/80 font-bold">
+              <p className="leading-relaxed text-base text-foreground/90 font-bold">
                 {summary.salesInsights}
               </p>
             </div>
           )}
           {summary?.collectionInsights && (
-            <div className="rounded-2xl border-[3px] border-success bg-white p-4 shadow-sm">
+            <div className="rounded-2xl border-[3px] border-success bg-card p-4 shadow-sm">
               <h5 className="font-extrabold text-success mb-2 flex items-center gap-2">
-                <div className="text-xl flex items-center justify-center">
-                  💰
-                </div>{" "}
-                تحليل التحصيل
+                <Wallet className="h-5 w-5 shrink-0" />
+                <span>تحليل التحصيل</span>
               </h5>
-              <p className="leading-relaxed text-base text-primary-dark/80 font-bold">
+              <p className="leading-relaxed text-base text-foreground/90 font-bold">
                 {summary.collectionInsights}
               </p>
             </div>
@@ -153,14 +159,12 @@ export function AiSummaryCard({
         </div>
         <div className="grid md:grid-cols-3 gap-3">
           {!!summary?.risks?.length && (
-            <div className="rounded-2xl border-[3px] border-coral bg-coral/5 p-4 shadow-sm">
-              <h5 className="font-extrabold text-coral mb-3 flex items-center gap-2">
-                <div className="text-xl flex items-center justify-center">
-                  ⚠️
-                </div>{" "}
-                المخاطر
+            <div className="rounded-2xl border-[3px] border-[var(--coral-ink)]/50 bg-destructive/8 p-4 shadow-sm">
+              <h5 className="font-extrabold text-[var(--coral-ink)] mb-3 flex items-center gap-2">
+                <AlertTriangle className="h-5 w-5 shrink-0" />
+                <span>المخاطر</span>
               </h5>
-              <ul className="space-y-2 list-disc pr-5 font-bold text-coral-dark">
+              <ul className="space-y-2 list-disc pr-5 font-bold text-foreground">
                 {summary.risks.map((r, i) => (
                   <li key={i}>{r}</li>
                 ))}
@@ -168,14 +172,12 @@ export function AiSummaryCard({
             </div>
           )}
           {!!summary?.opportunities?.length && (
-            <div className="rounded-2xl border-[3px] border-success bg-success/5 p-4 shadow-sm">
+            <div className="rounded-2xl border-[3px] border-success/60 bg-success/8 p-4 shadow-sm">
               <h5 className="font-extrabold text-success mb-3 flex items-center gap-2">
-                <div className="text-xl flex items-center justify-center">
-                  🌟
-                </div>{" "}
-                الفرص
+                <Zap className="h-5 w-5 shrink-0" />
+                <span>الفرص</span>
               </h5>
-              <ul className="space-y-2 list-disc pr-5 font-bold text-success">
+              <ul className="space-y-2 list-disc pr-5 font-bold text-foreground">
                 {summary.opportunities.map((r, i) => (
                   <li key={i}>{r}</li>
                 ))}
@@ -183,14 +185,12 @@ export function AiSummaryCard({
             </div>
           )}
           {!!summary?.recommendations?.length && (
-            <div className="rounded-2xl border-[3px] border-info bg-info/5 p-4 shadow-sm">
+            <div className="rounded-2xl border-[3px] border-info/60 bg-info/8 p-4 shadow-sm">
               <h5 className="font-extrabold text-info mb-3 flex items-center gap-2">
-                <div className="text-xl flex items-center justify-center">
-                  💡
-                </div>{" "}
-                التوصيات
+                <Lightbulb className="h-5 w-5 shrink-0" />
+                <span>التوصيات</span>
               </h5>
-              <ul className="space-y-2 list-disc pr-5 font-bold text-info">
+              <ul className="space-y-2 list-disc pr-5 font-bold text-foreground">
                 {summary.recommendations.map((r, i) => (
                   <li key={i}>{r}</li>
                 ))}

@@ -2,6 +2,12 @@ import { normalizeArabicName } from "./excel-parser.functions";
 import { get, set, keys } from "idb-keyval";
 import { collection, doc, getDocs, setDoc, getDoc, getDocFromServer } from "firebase/firestore";
 import { db } from "./firebase";
+import {
+  fetchCashflowGoalOverride,
+  getLocalCashflowGoalOverride,
+  saveCashflowGoalOverride,
+} from "./agent/settings-sync";
+import type { CashflowGoalOverride } from "./agent/types";
 
 export interface ArchivedCashFlowWeek {
   id: string;
@@ -869,7 +875,13 @@ export function getOverrideNote(
   }
   if (rawConfig?.notes) {
     for (const [key, val] of Object.entries(rawConfig.notes)) {
-      if (normalizeArabicName(key) === norm) return val;
+      if (normalizeArabicName(key) === norm) {
+        return typeof val === "string"
+          ? val
+          : val != null
+            ? String(val)
+            : undefined;
+      }
     }
   }
   return undefined;
@@ -1939,6 +1951,26 @@ export function recalculateCashFlowSummary(
   };
 }
 
+export async function updateWeeklyGoalOverride(
+  newGoal: number,
+  reason?: string
+): Promise<CashflowGoalOverride> {
+  const saved = await saveCashflowGoalOverride(newGoal, reason);
+  if (typeof window !== "undefined") {
+    try {
+      const cycle = getActiveCycleState();
+      if (cycle) {
+        cycle.weeklyGoal = saved.weeklyGoal;
+        cycle.updatedAt = new Date().toISOString();
+        saveActiveCycleState(cycle);
+      }
+    } catch {
+      // ignore active cycle cache update failure
+    }
+  }
+  return saved;
+}
+
 /**
  * Fetch base Cash Flow data from static file, then enhance with live Treasury & overrides.
  */
@@ -1958,6 +1990,7 @@ export async function getLiveCashFlowData(options?: {
   let remoteCycle: any = null;
   let remoteOverrides: any = null;
   let remotePrevWeek: any = null;
+  let goalOverride: CashflowGoalOverride | null = getLocalCashflowGoalOverride();
 
   if (typeof window === "undefined") {
     try {
@@ -2007,7 +2040,7 @@ export async function getLiveCashFlowData(options?: {
     };
 
     try {
-      const [fetchedData, fetchedConfig, liveTx, rCycle, rOverrides, rPrevWeek] =
+      const [fetchedData, fetchedConfig, liveTx, rCycle, rOverrides, rPrevWeek, fetchedGoalOverride] =
         await Promise.all([
           fetchCashflowData(),
           fetchCashflowConfig(),
@@ -2015,6 +2048,7 @@ export async function getLiveCashFlowData(options?: {
           fetchRemoteCycleState(),
           fetchRemoteUserOverrides(),
           fetchRemotePreviousWeek(),
+          fetchCashflowGoalOverride(),
         ]);
       if (fetchedData) rawData = fetchedData;
       if (fetchedConfig) rawConfig = fetchedConfig;
@@ -2022,6 +2056,7 @@ export async function getLiveCashFlowData(options?: {
       remoteCycle = rCycle;
       remoteOverrides = rOverrides;
       remotePrevWeek = rPrevWeek;
+      if (fetchedGoalOverride) goalOverride = fetchedGoalOverride;
     } catch (e) {
       console.warn("Error in parallel cashflow initial fetches:", e);
     }
@@ -3078,7 +3113,11 @@ export async function getLiveCashFlowData(options?: {
       collectedFromTreasury += cust.collectedFromTreasury;
     }
 
-    const weeklyGoal = rawConfig?.weeklyGoal || rawData?.weeklyGoal || 4000000;
+    const weeklyGoal =
+      (goalOverride?.weeklyGoal && goalOverride.weeklyGoal > 0
+        ? goalOverride.weeklyGoal
+        : null) ??
+      (rawConfig?.weeklyGoal || rawData?.weeklyGoal || 4000000);
     const remainingToTarget = Math.max(0, weeklyGoal - totalCollected);
     const collectionRate = totalExpected > 0 ? totalCollected / totalExpected : 0;
     const { collectedCash, collectedBank } = calculateCashAndBankBreakdown(baseCustomers);
@@ -3246,7 +3285,11 @@ export async function getLiveCashFlowData(options?: {
       weekStart: weekInfo.weekStart,
       weekEnd: weekInfo.weekEnd,
       weekLabel: weekInfo.weekLabel,
-      weeklyGoal: rawConfig?.weeklyGoal || rawData?.weeklyGoal || 4000000,
+      weeklyGoal:
+        goalOverride?.weeklyGoal ||
+        rawConfig?.weeklyGoal ||
+        rawData?.weeklyGoal ||
+        4000000,
       totalExpected: rawData?.totalExpected || 0,
       totalCollected: rawData?.totalCollected || 0,
       collectedFromSheet: rawData?.totalCollected || 0,

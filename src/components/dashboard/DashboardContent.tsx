@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { fmtNumber, fmtPct } from "@/lib/formatters";
@@ -13,6 +13,20 @@ import { TopProductsSection } from "@/components/dashboard/TopProductsSection";
 import { AlertsEngineSection, type AlertItem } from "@/components/dashboard/AlertsEngineSection";
 import { TemporalComparisonTable } from "@/components/dashboard/TemporalComparisonTable";
 import { AlertTriangle } from "lucide-react";
+import { getAgentAnomalies, subscribeAgentHub } from "@/lib/agent/data-hub";
+import { scanSalesPricingAndCreditAnomalies } from "@/lib/agent/anomaly-engine";
+import {
+  getLocalAlertAcks,
+  getLocalPricingConfig,
+  subscribeAlertAcks,
+  subscribePricingConfig,
+} from "@/lib/agent/settings-sync";
+import type {
+  AgentAnomaly,
+  AlertAcksMap,
+  AnomalyCategory,
+  PriceRangeConfig,
+} from "@/lib/agent/types";
 
 export interface DashData {
   report: {
@@ -122,6 +136,28 @@ function pctDiff(curr: number, prev: number | undefined): number | undefined {
   return ((curr - prev) / prev) * 100;
 }
 
+const LIVE_ALERT_CATEGORIES = new Set<AnomalyCategory>([
+  "unit_error",
+  "price_deviation",
+  "market_shift",
+  "stop_supply",
+  "vip_churn",
+  "reconciliation",
+]);
+
+const LIVE_CATEGORY_BADGES: Record<AnomalyCategory, string> = {
+  unit_error: "خطأ وحدة",
+  price_deviation: "انحراف سعر",
+  market_shift: "تحرك سوق",
+  stop_supply: "إيقاف توريد",
+  vip_churn: "تراجع VIP",
+  reconciliation: "فرق اتزان",
+  cashflow: "كاش فلو",
+  inventory: "مخزون",
+};
+
+const MAX_INLINE_AGENT_ALERTS = 8;
+
 export function DashboardContent({
   data,
   onCustomerSelect,
@@ -137,6 +173,44 @@ export function DashboardContent({
   const y = data.comparisons.yesterday;
   const w = data.comparisons.lastWeek;
   const m = data.comparisons.lastMonth;
+
+  const [hubAnomalies, setHubAnomalies] = useState<AgentAnomaly[]>([]);
+  const [alertAcks, setAlertAcks] = useState<AlertAcksMap>(() =>
+    getLocalAlertAcks(),
+  );
+  const [pricingConfig, setPricingConfig] = useState<PriceRangeConfig>(() =>
+    getLocalPricingConfig(),
+  );
+
+  useEffect(() => {
+    let active = true;
+    const syncHub = () => {
+      void getAgentAnomalies()
+        .then((list) => {
+          if (active && Array.isArray(list)) {
+            setHubAnomalies(list);
+          }
+        })
+        .catch(() => {});
+    };
+    syncHub();
+    const unsubHub = subscribeAgentHub(syncHub);
+    const unsubAcks = subscribeAlertAcks(setAlertAcks);
+    const unsubPricing = subscribePricingConfig(setPricingConfig);
+    const onLocalAcks = (e: Event) => {
+      const detail = (e as CustomEvent<AlertAcksMap>)?.detail;
+      setAlertAcks(detail ?? getLocalAlertAcks());
+    };
+    window.addEventListener("agent:acks-changed", onLocalAcks);
+
+    return () => {
+      active = false;
+      unsubHub();
+      unsubAcks();
+      unsubPricing();
+      window.removeEventListener("agent:acks-changed", onLocalAcks);
+    };
+  }, []);
 
   const { data: stockEval } = useQuery({
     queryKey: ["inventoryStockAlerts"],
@@ -286,9 +360,58 @@ export function DashboardContent({
       }));
   }, [data.history]);
 
-  // Alerts engine
-  const alerts = useMemo(() => {
+  // Alerts engine (combines Stock, Sales, and Live Price/Unit/Stop-Supply/VIP-Churn/Reconciliation alerts)
+  const { alerts, extraAlertsCount } = useMemo(() => {
     const list: AlertItem[] = [];
+
+    const sourceAnomalies =
+      hubAnomalies.length > 0
+        ? hubAnomalies
+        : scanSalesPricingAndCreditAnomalies([data], null, pricingConfig);
+
+    const activeLiveAnomalies = sourceAnomalies
+      .filter(
+        (a) => LIVE_ALERT_CATEGORIES.has(a.category) && !alertAcks[a.id],
+      )
+      .sort((a, b) => {
+        const rank = (sev: AgentAnomaly["severity"]) =>
+          sev === "danger" ? 0 : sev === "warning" ? 1 : 2;
+        return rank(a.severity) - rank(b.severity);
+      });
+
+    const visibleLive = activeLiveAnomalies.slice(0, MAX_INLINE_AGENT_ALERTS);
+    const extraCount = Math.max(
+      0,
+      activeLiveAnomalies.length - visibleLive.length,
+    );
+
+    for (const a of visibleLive) {
+      const metaParts: string[] = [];
+      if (a.customerName) metaParts.push(`العميل: ${a.customerName}`);
+      if (a.productName) metaParts.push(`الصنف: ${a.productName}`);
+      if (a.date) metaParts.push(`التاريخ: ${a.date}`);
+      if (typeof a.deviationPct === "number") {
+        metaParts.push(
+          `الانحراف: ${a.deviationPct > 0 ? "+" : ""}${a.deviationPct.toFixed(1)}%`,
+        );
+      }
+
+      list.push({
+        id: a.id,
+        type: a.severity,
+        title: a.title,
+        msg: a.message,
+        badge: LIVE_CATEGORY_BADGES[a.category] || a.category,
+        meta: metaParts.length > 0 ? metaParts.join(" | ") : undefined,
+        linkTo:
+          a.route === "/cashflow"
+            ? "/cashflow"
+            : a.route === "/inventory"
+              ? "/inventory"
+              : undefined,
+      });
+    }
+
     if (stockEval?.alerts?.length) {
       for (const a of stockEval.alerts) {
         const isCrit = a.stock_status === "critical";
@@ -366,8 +489,21 @@ export function DashboardContent({
         msg: `انخفاض ${Math.abs(pctDiff(r.total_sales, m.total_sales)!).toFixed(1)}% عن الشهر الماضي`,
       });
     }
-    return list;
-  }, [stockEval, concentrationPct, r.collection_rate, r.total_sales, r.total_collected, y, m, todayCustomers]);
+    return { alerts: list, extraAlertsCount: extraCount };
+  }, [
+    hubAnomalies,
+    data,
+    pricingConfig,
+    alertAcks,
+    stockEval,
+    concentrationPct,
+    r.collection_rate,
+    r.total_sales,
+    r.total_collected,
+    y,
+    m,
+    todayCustomers,
+  ]);
 
   return (
     <>
@@ -455,7 +591,7 @@ export function DashboardContent({
       />
 
       {/* Alerts Engine */}
-      <AlertsEngineSection alerts={alerts} />
+      <AlertsEngineSection alerts={alerts} extraAlertsCount={extraAlertsCount} />
 
       {/* Temporal Comparison Table */}
       <TemporalComparisonTable

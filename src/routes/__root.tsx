@@ -15,6 +15,8 @@ import {
 } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
 import { toast } from "sonner";
+import { initAgentDataHub } from "@/lib/agent/data-hub";
+import { AiAgentDock } from "@/components/agent/AiAgentDock";
 
 function NotFoundComponent() {
   return (
@@ -280,9 +282,15 @@ function useAppVersionAutoSync() {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   useAppVersionAutoSync();
+
+  useEffect(() => {
+    initAgentDataHub({ baseUrl: import.meta.env.BASE_URL });
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       <Outlet />
+      <AiAgentDock />
       <Toaster position="top-center" richColors />
     </QueryClientProvider>
   );
