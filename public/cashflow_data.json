@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-02",
-  "generatedAt": "2026-12-02T17:02:54.359090",
+  "generatedAt": "2026-12-02T17:35:20.050919",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
@@ -5011,6 +5011,13 @@
       "receipt": "live_2026-12-02_9",
       "amount": 2900.0,
       "description": "عمر مدحت",
+      "type": "كاش",
+      "date": "2026-12-02"
+    },
+    {
+      "receipt": "live_2026-12-02_10",
+      "amount": 600.0,
+      "description": "نقدي",
       "type": "كاش",
       "date": "2026-12-02"
     }
