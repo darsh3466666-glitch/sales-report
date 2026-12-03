@@ -58,9 +58,31 @@ function classifyError(err: unknown, status?: number): LlmClientError {
   if (err instanceof LlmClientError) return err;
   const rawMsg = err instanceof Error ? err.message : String(err);
   const msg = rawMsg.toLowerCase();
+  const errObjStatus =
+    err && typeof err === "object" && "status" in err
+      ? Number((err as { status?: unknown }).status)
+      : undefined;
+  let inferredStatus =
+    status ?? (Number.isFinite(errObjStatus) ? errObjStatus : undefined);
 
   if (
-    status === 429 ||
+    !inferredStatus &&
+    (msg.includes("api_key_invalid") ||
+      msg.includes("api key not valid") ||
+      msg.includes("incorrect api key") ||
+      msg.includes("http 401") ||
+      msg.includes("status: 401"))
+  ) {
+    inferredStatus = 401;
+  } else if (
+    !inferredStatus &&
+    (msg.includes("http 403") || msg.includes("permission_denied"))
+  ) {
+    inferredStatus = 403;
+  }
+
+  if (
+    inferredStatus === 429 ||
     msg.includes("429") ||
     msg.includes("rate limit") ||
     msg.includes("quota") ||
@@ -86,7 +108,7 @@ function classifyError(err: unknown, status?: number): LlmClientError {
   return new LlmClientError(
     "NETWORK",
     `تعذر الاتصال بمزود الذكاء الاصطناعي: ${redactApiKeys(rawMsg)}`,
-    status,
+    inferredStatus,
   );
 }
 
@@ -212,7 +234,7 @@ function mapParamPropertyToGeminiSchema(prop: AgentToolParamProperty): Schema {
   };
 }
 
-function toGeminiDeclarations(
+export function toGeminiDeclarations(
   tools: AgentToolDefinition[],
 ): FunctionDeclaration[] {
   return tools.map((t) => {
@@ -220,16 +242,21 @@ function toGeminiDeclarations(
     for (const [key, prop] of Object.entries(t.parameters.properties || {})) {
       properties[key] = mapParamPropertyToGeminiSchema(prop);
     }
+    const hasProperties = Object.keys(properties).length > 0;
     return {
       name: t.name,
       description: t.description,
-      parameters: {
-        type: Type.OBJECT,
-        properties,
-        ...(t.parameters.required?.length
-          ? { required: t.parameters.required }
-          : {}),
-      },
+      ...(hasProperties
+        ? {
+            parameters: {
+              type: Type.OBJECT,
+              properties,
+              ...(t.parameters.required?.length
+                ? { required: t.parameters.required }
+                : {}),
+            },
+          }
+        : {}),
     };
   });
 }
@@ -609,7 +636,29 @@ export async function callLlmWithTools(
           },
         });
       } catch (err) {
-        throw classifyError(err);
+        const classified = classifyError(err);
+        // Retry once without tool declarations if model rejects tool schema with 400
+        if (
+          round === 0 &&
+          declarations.length > 0 &&
+          classified.status === 400
+        ) {
+          try {
+            response = await ai.models.generateContent({
+              model: candidate.model,
+              contents,
+              config: {
+                systemInstruction: systemPrompt,
+                temperature: 0.2,
+                abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+              },
+            });
+          } catch (retryErr) {
+            throw classifyError(retryErr);
+          }
+        } else {
+          throw classified;
+        }
       }
 
       const pTok = Number(response.usageMetadata?.promptTokenCount) || 0;
