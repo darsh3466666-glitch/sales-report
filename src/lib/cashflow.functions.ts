@@ -509,6 +509,14 @@ export async function fetchLiveTreasuryIncoming(): Promise<TreasuryIncomingTx[]>
   }
 }
 
+export interface CashFlowEditMeta {
+  deviceId: string;
+  deviceLabel: string;
+  action: string;
+  detail?: string;
+  at: string;
+}
+
 export interface UserOverrides {
   fixedAmounts: Record<string, number>;
   fixedCycleIds?: Record<string, string>;
@@ -521,6 +529,7 @@ export interface UserOverrides {
   itemTimestamps?: Record<string, number>;
   deletedTimestamps?: Record<string, number>;
   addedTimestamps?: Record<string, number>;
+  lastEdit?: CashFlowEditMeta | null;
 }
 
 export interface ActiveCashFlowCycleState {
@@ -534,10 +543,13 @@ export interface ActiveCashFlowCycleState {
   weeklyTreasuryTransactions?: TreasuryIncomingTx[];
   updatedAt: string;
   source?: string;
+  lastEdit?: CashFlowEditMeta | null;
 }
 
 export const ACTIVE_CYCLE_STORAGE_KEY = "cashflow_active_cycle_state_v12";
 export const DIRTY_OVERRIDES_STORAGE_KEY = "cashflow_dirty_overrides_v1";
+const DEVICE_ID_STORAGE_KEY = "cashflow_device_id_v1";
+const DISMISSED_EDIT_AT_STORAGE_KEY = "cashflow_dismissed_remote_edit_at_v1";
 export const FIRESTORE_CF_COLLECTION = "cashflow_settings";
 export const FIRESTORE_CF_CYCLE_DOC = "active_cycle";
 export const FIRESTORE_CF_OVERRIDES_DOC = "user_overrides";
@@ -565,6 +577,69 @@ function setDirtyLocalOverrides(dirty: boolean) {
   try {
     if (dirty) localStorage.setItem(DIRTY_OVERRIDES_STORAGE_KEY, "1");
     else localStorage.removeItem(DIRTY_OVERRIDES_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getClientDeviceInfo(): { deviceId: string; deviceLabel: string } {
+  if (typeof window === "undefined") {
+    return { deviceId: "local_watcher", deviceLabel: "المزامنة التلقائية" };
+  }
+  let deviceId = "";
+  try {
+    deviceId = localStorage.getItem(DEVICE_ID_STORAGE_KEY) || "";
+    if (!deviceId) {
+      deviceId =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+      localStorage.setItem(DEVICE_ID_STORAGE_KEY, deviceId);
+    }
+  } catch {
+    deviceId = "browser_session";
+  }
+
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+  let deviceLabel = "جهاز آخر (كمبيوتر)";
+  if (/iPhone|iPad|iPod/i.test(ua)) deviceLabel = "موبايل (آيفون)";
+  else if (/Android/i.test(ua)) deviceLabel = "موبايل (أندرويد)";
+  else if (/Mobile/i.test(ua)) deviceLabel = "موبايل";
+
+  return { deviceId, deviceLabel };
+}
+
+export function buildClientEditMeta(action: string, detail?: string): CashFlowEditMeta {
+  const { deviceId, deviceLabel } = getClientDeviceInfo();
+  return {
+    deviceId,
+    deviceLabel,
+    action,
+    ...(detail ? { detail } : {}),
+    at: new Date().toISOString(),
+  };
+}
+
+export function isForeignEditMeta(meta?: CashFlowEditMeta | null): meta is CashFlowEditMeta {
+  if (!meta || !meta.deviceId || !meta.at) return false;
+  if (meta.deviceId === "local_watcher") return false;
+  const { deviceId } = getClientDeviceInfo();
+  return meta.deviceId !== deviceId;
+}
+
+export function getDismissedRemoteEditAt(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return localStorage.getItem(DISMISSED_EDIT_AT_STORAGE_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function dismissRemoteEditAlert(at: string): void {
+  if (typeof window === "undefined" || !at) return;
+  try {
+    localStorage.setItem(DISMISSED_EDIT_AT_STORAGE_KEY, at);
   } catch {
     // ignore storage errors
   }
@@ -1032,6 +1107,7 @@ function normalizeUserOverrides(parsed?: Partial<UserOverrides> | null): UserOve
       parsed && typeof parsed.addedTimestamps === "object" && parsed.addedTimestamps !== null
         ? parsed.addedTimestamps
         : {},
+    lastEdit: parsed?.lastEdit ?? null,
   };
 }
 
@@ -1229,16 +1305,19 @@ export function syncRemoteOverridesToLocal(
  * the latest Firestore server document so concurrent devices never overwrite unrelated edits.
  */
 function applyUserOverrideMutation(
-  mutator: (target: UserOverrides, nowMs: number, activeCycleId: string) => void
+  mutator: (target: UserOverrides, nowMs: number, activeCycleId: string) => void,
+  editInfo?: { action: string; detail?: string }
 ): void {
   if (typeof window === "undefined") return;
   const nowMs = Date.now();
   const cycle = getActiveCycleState();
   const wInfo = getCurrentCashFlowWeekWindow();
   const activeCycleId = cycle?.cycleId || `week_${wInfo.weekStart}_to_${wInfo.weekEnd}`;
+  const editMeta = editInfo ? buildClientEditMeta(editInfo.action, editInfo.detail) : null;
 
   const localCurrent = getUserOverrides();
   mutator(localCurrent, nowMs, activeCycleId);
+  if (editMeta) localCurrent.lastEdit = editMeta;
   localCurrent.updatedAt = new Date(nowMs).toISOString();
   localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(localCurrent));
 
@@ -1252,6 +1331,7 @@ function applyUserOverrideMutation(
         snap && snap.exists() ? normalizeUserOverrides(snap.data() as UserOverrides) : getUserOverrides();
       mutator(remoteBase, nowMs, activeCycleId);
       const { cleaned } = pruneExpiredNonPinnedOverrides(remoteBase, activeCycleId);
+      if (editMeta) cleaned.lastEdit = editMeta;
       cleaned.updatedAt = new Date(nowMs).toISOString();
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(cleaned));
       await Promise.race([
@@ -1289,6 +1369,10 @@ export function markCustomerAsDeleted(customerName: string) {
 export function markMultipleCustomersAsDeleted(customerNames: string[]) {
   if (typeof window === "undefined" || !customerNames || customerNames.length === 0) return;
   try {
+    const editInfo = {
+      action: customerNames.length === 1 ? "حذف عميل" : "حذف عدة عملاء",
+      detail: customerNames.length === 1 ? customerNames[0] : `${customerNames.length} عملاء`,
+    };
     applyUserOverrideMutation((current, nowMs, activeCycleId) => {
       const deleted = new Set(current.deletedCustomers || []);
       const deletedTimestamps = { ...(current.deletedTimestamps || {}) };
@@ -1319,7 +1403,7 @@ export function markMultipleCustomersAsDeleted(customerNames: string[]) {
           (c) => !namesSet.has(c.customerName) && !normsSet.has(normalizeArabicName(c.customerName))
         );
       }
-    });
+    }, editInfo);
   } catch (err) {
     console.error("Failed to mark multiple customers as deleted:", err);
   }
@@ -1332,25 +1416,28 @@ export function saveManuallyAddedCustomer(customer: CashFlowCustomer) {
   if (typeof window === "undefined" || !customer.customerName) return;
   try {
     const norm = normalizeArabicName(customer.customerName);
-    applyUserOverrideMutation((current, nowMs, activeCycleId) => {
-      if (current.deletedCustomers) {
-        current.deletedCustomers = current.deletedCustomers.filter(
-          (n) => n !== customer.customerName && normalizeArabicName(n) !== norm
-        );
-      }
-      if (current.deletedTimestamps) delete current.deletedTimestamps[norm];
-      if (current.deletedCycleIds) delete current.deletedCycleIds[norm];
-      current.addedTimestamps = { ...(current.addedTimestamps || {}), [norm]: nowMs };
-      current.itemTimestamps = { ...(current.itemTimestamps || {}), [norm]: nowMs };
+    applyUserOverrideMutation(
+      (current, nowMs, activeCycleId) => {
+        if (current.deletedCustomers) {
+          current.deletedCustomers = current.deletedCustomers.filter(
+            (n) => n !== customer.customerName && normalizeArabicName(n) !== norm
+          );
+        }
+        if (current.deletedTimestamps) delete current.deletedTimestamps[norm];
+        if (current.deletedCycleIds) delete current.deletedCycleIds[norm];
+        current.addedTimestamps = { ...(current.addedTimestamps || {}), [norm]: nowMs };
+        current.itemTimestamps = { ...(current.itemTimestamps || {}), [norm]: nowMs };
 
-      const filtered = (current.addedCustomers || []).filter(
-        (c) =>
-          c.customerName !== customer.customerName &&
-          normalizeArabicName(c.customerName) !== norm
-      );
-      filtered.push({ ...customer, addedCycleId: activeCycleId } as any);
-      current.addedCustomers = filtered;
-    });
+        const filtered = (current.addedCustomers || []).filter(
+          (c) =>
+            c.customerName !== customer.customerName &&
+            normalizeArabicName(c.customerName) !== norm
+        );
+        filtered.push({ ...customer, addedCycleId: activeCycleId } as any);
+        current.addedCustomers = filtered;
+      },
+      { action: "إضافة عميل", detail: customer.customerName }
+    );
   } catch (err) {
     console.error("Failed to save manually added customer:", err);
   }
@@ -1369,49 +1456,52 @@ export function saveCustomerOverride(
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
 
-    applyUserOverrideMutation((current, ts, activeCycleId) => {
-      current.itemTimestamps = current.itemTimestamps || {};
-      current.fixedCycleIds = current.fixedCycleIds || {};
-      current.itemTimestamps[normTarget] = ts;
+    applyUserOverrideMutation(
+      (current, ts, activeCycleId) => {
+        current.itemTimestamps = current.itemTimestamps || {};
+        current.fixedCycleIds = current.fixedCycleIds || {};
+        current.itemTimestamps[normTarget] = ts;
 
-      if (updates.expectedAmount !== undefined) {
-        for (const key of Object.keys(current.fixedAmounts)) {
-          if (normalizeArabicName(key) === normTarget) {
-            delete current.fixedAmounts[key];
+        if (updates.expectedAmount !== undefined) {
+          for (const key of Object.keys(current.fixedAmounts)) {
+            if (normalizeArabicName(key) === normTarget) {
+              delete current.fixedAmounts[key];
+            }
           }
+          current.fixedAmounts[customerName] = updates.expectedAmount;
         }
-        current.fixedAmounts[customerName] = updates.expectedAmount;
-      }
 
-      if (updates.notes !== undefined) {
-        for (const key of Object.keys(current.notes)) {
-          if (normalizeArabicName(key) === normTarget) {
-            delete current.notes[key];
+        if (updates.notes !== undefined) {
+          for (const key of Object.keys(current.notes)) {
+            if (normalizeArabicName(key) === normTarget) {
+              delete current.notes[key];
+            }
           }
+          current.notes[customerName] = updates.notes;
         }
-        current.notes[customerName] = updates.notes;
-      }
 
-      if (updates.isPinned !== undefined) {
-        for (const key of Object.keys(current.pinnedStatus)) {
-          if (normalizeArabicName(key) === normTarget) {
-            delete current.pinnedStatus[key];
+        if (updates.isPinned !== undefined) {
+          for (const key of Object.keys(current.pinnedStatus)) {
+            if (normalizeArabicName(key) === normTarget) {
+              delete current.pinnedStatus[key];
+            }
           }
+          current.pinnedStatus[customerName] = updates.isPinned;
         }
-        current.pinnedStatus[customerName] = updates.isPinned;
-      }
 
-      const effectivePinned =
-        updates.isPinned !== undefined
-          ? updates.isPinned
-          : Boolean(getOverridePinned(current, customerName));
+        const effectivePinned =
+          updates.isPinned !== undefined
+            ? updates.isPinned
+            : Boolean(getOverridePinned(current, customerName));
 
-      if (effectivePinned) {
-        delete current.fixedCycleIds[normTarget];
-      } else if (updates.expectedAmount !== undefined || updates.isPinned === false) {
-        current.fixedCycleIds[normTarget] = activeCycleId;
-      }
-    });
+        if (effectivePinned) {
+          delete current.fixedCycleIds[normTarget];
+        } else if (updates.expectedAmount !== undefined || updates.isPinned === false) {
+          current.fixedCycleIds[normTarget] = activeCycleId;
+        }
+      },
+      { action: "تعديل عميل", detail: customerName }
+    );
 
     // Also update customer in active cycle state if present
     const cycle = getActiveCycleState();
@@ -1443,6 +1533,7 @@ export function saveCustomerOverride(
           target.status = "لم يسدد";
         }
         cycle.updatedAt = nowIso;
+        cycle.lastEdit = buildClientEditMeta("تعديل عميل", customerName);
         saveActiveCycleState(cycle);
       }
     }
@@ -1590,92 +1681,7 @@ export function deleteCustomerFromSummary(
   summary: CashFlowSummary,
   customerName: string
 ): CashFlowSummary {
-  markCustomerAsDeleted(customerName);
-  const remainingCusts = summary.customers
-    .filter((c) => c.customerName !== customerName)
-    .map((c, idx) => ({ ...c, index: idx + 1 }));
-
-  let totalExpected = 0;
-  let totalCollected = 0;
-  let collectedFromSheet = 0;
-  let collectedFromTreasury = 0;
-  let overdueCount = 0;
-  const todayStr = new Date().toISOString().split("T")[0];
-
-  for (const c of remainingCusts) {
-    totalExpected += c.expectedAmount;
-    totalCollected += c.totalCollected;
-    collectedFromSheet += c.collectedFromSheet;
-    collectedFromTreasury += c.collectedFromTreasury;
-    if (c.dueDate && c.dueDate < todayStr && c.remaining > 0 && (c.rate || 0) < 0.9) {
-      overdueCount++;
-    }
-  }
-
-  const { collectedCash, collectedBank } = calculateCashAndBankBreakdown(remainingCusts);
-
-  const weeklyGoal = summary.weeklyGoal || 4000000;
-  const remainingToTarget = Math.max(0, weeklyGoal - totalCollected);
-  const collectionRate = totalExpected > 0 ? totalCollected / totalExpected : 0;
-
-  let comparison = summary.comparison;
-  if (comparison) {
-    const currentWeekRate = weeklyGoal > 0 ? (totalCollected / weeklyGoal) * 100 : 0;
-    const growthRate =
-      comparison.lastWeek.collected > 0
-        ? ((totalCollected - comparison.lastWeek.collected) / comparison.lastWeek.collected) * 100
-        : 0;
-    comparison = {
-      ...comparison,
-      currentWeek: {
-        ...comparison.currentWeek,
-        target: weeklyGoal,
-        collected: totalCollected,
-        remainingToTarget,
-        achievementRate: currentWeekRate,
-        overdueCount,
-        expected: totalExpected,
-        remainingExpected: Math.max(0, totalExpected - totalCollected),
-        collectionRate: totalExpected > 0 ? (totalCollected / totalExpected) * 100 : 0,
-      },
-      growthRate,
-    };
-  }
-
-  try {
-    let cycle = getActiveCycleState();
-    if (!cycle) {
-      cycle = {
-        cycleId: `week_${summary.weekStart}_to_${summary.weekEnd}`,
-        weekStart: summary.weekStart,
-        weekEnd: summary.weekEnd,
-        weekLabel: summary.weekLabel,
-        weeklyGoal: summary.weeklyGoal || 4000000,
-        customers: remainingCusts,
-        updatedAt: new Date().toISOString(),
-      };
-    } else {
-      cycle.customers = remainingCusts;
-      cycle.updatedAt = new Date().toISOString();
-    }
-    saveActiveCycleState(cycle);
-  } catch (e) {}
-
-  return {
-    ...summary,
-    totalExpected,
-    totalCollected,
-    collectedFromSheet,
-    collectedFromTreasury,
-    collectedCash,
-    collectedBank,
-    collectionRate,
-    remainingToTarget,
-    customerCount: remainingCusts.length,
-    overdueCount,
-    customers: remainingCusts,
-    comparison,
-  };
+  return deleteMultipleCustomersFromSummary(summary, customerName ? [customerName] : []);
 }
 
 /**
@@ -1741,6 +1747,10 @@ export function deleteMultipleCustomersFromSummary(
   }
 
   try {
+    const delEdit = buildClientEditMeta(
+      customerNames.length === 1 ? "حذف عميل" : "حذف عدة عملاء",
+      customerNames.length === 1 ? customerNames[0] : `${customerNames.length} عملاء`
+    );
     let cycle = getActiveCycleState();
     if (!cycle) {
       cycle = {
@@ -1751,10 +1761,12 @@ export function deleteMultipleCustomersFromSummary(
         weeklyGoal: summary.weeklyGoal || 4000000,
         customers: remainingCusts,
         updatedAt: new Date().toISOString(),
+        lastEdit: delEdit,
       };
     } else {
       cycle.customers = remainingCusts;
       cycle.updatedAt = new Date().toISOString();
+      cycle.lastEdit = delEdit;
     }
     saveActiveCycleState(cycle);
   } catch (e) {}
@@ -1882,6 +1894,7 @@ export function addCustomerToSummary(
     if (cycle) {
       cycle.customers = updatedCusts;
       cycle.updatedAt = new Date().toISOString();
+      cycle.lastEdit = buildClientEditMeta("إضافة عميل", name);
       saveActiveCycleState(cycle);
     }
   } catch (e) {}
@@ -2014,6 +2027,7 @@ export function recalculateCashFlowSummary(
       if (cycle) {
         cycle.customers = updatedCustomers;
         cycle.updatedAt = new Date().toISOString();
+        cycle.lastEdit = buildClientEditMeta("تعديل عميل", customerName);
         saveActiveCycleState(cycle);
       }
     } catch (e) {}
@@ -2046,6 +2060,10 @@ export async function updateWeeklyGoalOverride(
       if (cycle) {
         cycle.weeklyGoal = saved.weeklyGoal;
         cycle.updatedAt = new Date().toISOString();
+        cycle.lastEdit = buildClientEditMeta(
+          "تعديل المستهدف الأسبوعي",
+          `${Math.round(saved.weeklyGoal).toLocaleString("en-US")} ج.م`
+        );
         saveActiveCycleState(cycle);
       }
     } catch {
@@ -3218,6 +3236,7 @@ export async function getLiveCashFlowData(options?: {
         weeklyTreasuryTransactions: cycleTreasuryTx,
         updatedAt: new Date().toISOString(),
         source: "browser_sync",
+        lastEdit: remoteCycle?.lastEdit ?? null,
       },
       { skipRemote: isRemoteValid }
     );
@@ -3736,6 +3755,7 @@ export async function archiveCurrentWeekAndStartNew(
       }
     }
     freshOverrides.itemTimestamps = nextItemTs;
+    freshOverrides.lastEdit = buildClientEditMeta("إنهاء الأسبوع وبداية أسبوع جديد", nextWeekInfo.weekLabel);
     freshOverrides.updatedAt = new Date().toISOString();
     localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(freshOverrides));
     saveRemoteUserOverrides(freshOverrides).catch(() => {});
@@ -3819,6 +3839,7 @@ export async function archiveCurrentWeekAndStartNew(
     customers: newCustomers,
     archivedTxSignatures: currentTreasurySigs,
     updatedAt: new Date().toISOString(),
+    lastEdit: buildClientEditMeta("إنهاء الأسبوع وبداية أسبوع جديد", nextWeekInfo.weekLabel),
   });
 
   return { newSummary, archivedWeek };

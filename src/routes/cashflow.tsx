@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import {
@@ -12,17 +12,22 @@ import {
   deleteMultipleCustomersFromSummary,
   addCustomerToSummary,
   subscribeCloudSyncStatus,
+  isForeignEditMeta,
+  getDismissedRemoteEditAt,
+  dismissRemoteEditAlert,
   FIRESTORE_CF_COLLECTION,
   FIRESTORE_CF_CYCLE_DOC,
   FIRESTORE_CF_OVERRIDES_DOC,
   FIRESTORE_CF_PREV_WEEK_DOC,
   type CloudSyncStatus,
   type CashFlowSummary,
+  type CashFlowEditMeta,
 } from "@/lib/cashflow.functions";
 import { CashFlowHeader } from "@/components/cashflow/CashFlowHeader";
 import { CashFlowTable } from "@/components/cashflow/CashFlowTable";
 import { EndCycleModal } from "@/components/cashflow/EndCycleModal";
 import { AppHeader } from "@/components/layout/AppHeader";
+import { BellRing, Monitor, Smartphone, X } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/cashflow")({
@@ -33,6 +38,8 @@ export const Route = createFileRoute("/cashflow")({
 function CashFlowPage() {
   const queryClient = useQueryClient();
   const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>("idle");
+  const [remoteEditAlert, setRemoteEditAlert] = useState<CashFlowEditMeta | null>(null);
+  const lastToastedEditAtRef = useRef<string>("");
 
   const {
     data: fetchedSummary,
@@ -66,16 +73,36 @@ function CashFlowPage() {
       }, 150);
     };
 
+    const handleRemoteEditMeta = (meta: CashFlowEditMeta | undefined, isLiveUpdate: boolean) => {
+      if (!isForeignEditMeta(meta)) return;
+      if (meta.at <= getDismissedRemoteEditAt()) return;
+
+      setRemoteEditAlert((prev) => (!prev || meta.at > prev.at ? meta : prev));
+
+      if (isLiveUpdate && lastToastedEditAtRef.current !== meta.at) {
+        lastToastedEditAtRef.current = meta.at;
+        const detailText = meta.detail ? ` (${meta.detail})` : "";
+        toast.warning(`تم ${meta.action}${detailText} من ${meta.deviceLabel}`, {
+          duration: 6000,
+        });
+      }
+    };
+
     const watchDoc = (docId: string) => {
       let isInitial = true;
       return onSnapshot(
         doc(db, FIRESTORE_CF_COLLECTION, docId),
         (snap) => {
+          const meta = snap.exists() ? (snap.data()?.lastEdit as CashFlowEditMeta | undefined) : undefined;
           if (isInitial) {
             isInitial = false;
+            if (!snap.metadata.hasPendingWrites) {
+              handleRemoteEditMeta(meta, false);
+            }
             return;
           }
           if (snap.metadata.hasPendingWrites) return;
+          handleRemoteEditMeta(meta, true);
           triggerRealtimeRefresh();
         },
         (err) => {
@@ -243,6 +270,56 @@ function CashFlowPage() {
           </div>
         ) : activeSummary ? (
           <>
+            {remoteEditAlert && (
+              <div
+                role="alert"
+                className="print:hidden flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-foreground shadow-sm"
+              >
+                <div className="flex items-start sm:items-center gap-3 min-w-0">
+                  <div className="shrink-0 rounded-xl bg-amber-500/20 p-2 text-amber-700 dark:text-amber-300">
+                    {remoteEditAlert.deviceLabel.includes("موبايل") ? (
+                      <Smartphone className="h-5 w-5" />
+                    ) : (
+                      <Monitor className="h-5 w-5" />
+                    )}
+                  </div>
+                  <div className="min-w-0 space-y-0.5 text-sm">
+                    <div className="flex items-center gap-1.5 font-bold text-amber-900 dark:text-amber-200">
+                      <BellRing className="h-4 w-4 shrink-0" />
+                      <span>تنبيه: تم تعديل الكاش فلو من جهاز آخر ({remoteEditAlert.deviceLabel})</span>
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      الإجراء: <span className="font-semibold text-foreground">{remoteEditAlert.action}</span>
+                      {remoteEditAlert.detail ? (
+                        <>
+                          {" — "}
+                          <span className="font-semibold text-foreground">{remoteEditAlert.detail}</span>
+                        </>
+                      ) : null}
+                      {" • "}
+                      <span>
+                        الساعة{" "}
+                        {new Date(remoteEditAlert.at).toLocaleTimeString("ar-EG-u-nu-latn", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    dismissRemoteEditAlert(remoteEditAlert.at);
+                    setRemoteEditAlert(null);
+                  }}
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 self-end sm:self-center shrink-0 rounded-xl border border-amber-500/30 bg-background/80 px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-amber-500/15 transition-colors cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                  <span>تم الاطلاع</span>
+                </button>
+              </div>
+            )}
             <CashFlowHeader
               summary={activeSummary}
               lastUpdatedTime={lastUpdatedTime || "الآن"}

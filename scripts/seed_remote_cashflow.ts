@@ -66,6 +66,7 @@ async function main() {
     itemTimestamps: remoteOv.itemTimestamps || {},
     deletedTimestamps: remoteOv.deletedTimestamps || {},
     addedTimestamps: remoteOv.addedTimestamps || {},
+    lastEdit: remoteOv.lastEdit || null,
   };
 
   const { cleaned: cleanedOverrides, changed } = pruneExpiredNonPinnedOverrides(rawMergedOverrides, currentCycleId);
@@ -77,9 +78,12 @@ async function main() {
 
   const cycleRef = doc(db, FIRESTORE_CF_COLLECTION, FIRESTORE_CF_CYCLE_DOC);
   let remoteCycleSource = "";
+  let remoteCycleLastEdit: any = null;
   const cSnap = await getDoc(cycleRef);
   if (cSnap.exists()) {
-    remoteCycleSource = String(cSnap.data()?.source || "");
+    const cData = cSnap.data();
+    remoteCycleSource = String(cData?.source || "");
+    remoteCycleLastEdit = cData?.lastEdit || null;
   }
 
   // 2. Get current authentic cashflow summary using cleaned Firestore overrides & live Master_Data
@@ -103,6 +107,7 @@ async function main() {
     weeklyTreasuryTransactions: summary.weeklyTreasuryTransactions || [],
     updatedAt: new Date().toISOString(),
     source: "seed_sync_v12",
+    lastEdit: remoteCycleLastEdit || remoteOv.lastEdit || null,
   };
 
   console.log("Saving active cycle state to Firestore...");
