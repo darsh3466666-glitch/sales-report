@@ -121,7 +121,7 @@ export function inferProviderFromKey(apiKey: string): InferredProviderSpec | nul
       isLocalOnly: false,
     };
   }
-  if (/^AIza[0-9A-Za-z_-]{16,}$/.test(clean)) {
+  if (/^(?:AIza[0-9A-Za-z_-]{16,}|AQ\.[0-9A-Za-z._-]{16,})$/.test(clean)) {
     return {
       provider: "gemini",
       label: "Google Gemini (سحابي مجاني — auto)",
@@ -830,7 +830,7 @@ export function clearVault(): void {
 }
 
 const FREELLM_KEY_REGEX = /\b(freellmapi-[0-9A-Za-z_-]{16,128})\b/g;
-const GEMINI_KEY_REGEX = /\b(AIza[0-9A-Za-z_-]{20,64})\b/g;
+const GEMINI_KEY_REGEX = /\b(AIza[0-9A-Za-z_-]{20,64}|AQ\.[0-9A-Za-z._-]{20,120})\b/g;
 const OPENAI_LIKE_KEY_REGEX =
   /\b(sk-(?:proj-|or-v1-|svcacct-|ant-)?[0-9A-Za-z_-]{16,180}|gsk_[0-9A-Za-z_-]{20,100})\b/g;
 const TELEGRAM_TOKEN_REGEX = /\b(\d{8,12}:[A-Za-z0-9_-]{30,55})\b/g;
