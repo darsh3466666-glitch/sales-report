@@ -2,6 +2,7 @@ import {
   compareAlertsByPriority,
   DEFAULT_PRICE_RANGE_CONFIG,
   type AgentAnomaly,
+  type AgentChatHistoryItem,
   type AgentQueryResult,
   type AgentSectionId,
   type AgentToolContext,
@@ -113,7 +114,10 @@ export function createAgentWorkerEngine(options?: {
   };
   let hasLoadedOnce = false;
 
-  function buildToolContext(readOnlyMode = false): AgentToolContext {
+  function buildToolContext(
+    readOnlyMode = false,
+    history?: AgentChatHistoryItem[],
+  ): AgentToolContext {
     return {
       datasets: {
         ...datasets,
@@ -125,6 +129,7 @@ export function createAgentWorkerEngine(options?: {
       baseUrl,
       ...(activeSection ? { activeSection } : {}),
       ...(selectedReportDate ? { selectedReportDate } : {}),
+      ...(history?.length ? { history } : {}),
     };
   }
 
@@ -335,9 +340,13 @@ export function createAgentWorkerEngine(options?: {
     async query(
       input: string,
       readOnlyMode = false,
+      history?: AgentChatHistoryItem[],
     ): Promise<AgentQueryResult | null> {
       await ensureLoaded();
-      return executeDeterministicQuery(input, buildToolContext(readOnlyMode));
+      return executeDeterministicQuery(
+        input,
+        buildToolContext(readOnlyMode, history),
+      );
     },
   };
 }
@@ -392,6 +401,9 @@ if (isDedicatedWorker) {
           data = await engine.query(
             String(msg.payload?.input ?? ""),
             Boolean(msg.payload?.readOnlyMode),
+            Array.isArray(msg.payload?.history)
+              ? (msg.payload.history as AgentChatHistoryItem[])
+              : undefined,
           );
           break;
         default:

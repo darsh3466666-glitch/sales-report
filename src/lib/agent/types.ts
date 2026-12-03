@@ -339,6 +339,11 @@ export interface AgentToolParamSchema {
   required?: string[];
 }
 
+export interface AgentChatHistoryItem {
+  role: "user" | "assistant";
+  content: string;
+}
+
 export interface AgentToolContext {
   datasets: Record<string, unknown>;
   pricingConfig: PriceRangeConfig;
@@ -347,6 +352,7 @@ export interface AgentToolContext {
   baseUrl?: string;
   activeSection?: AgentSectionId;
   selectedReportDate?: string;
+  history?: AgentChatHistoryItem[];
 }
 
 export interface AgentToolDefinition {

@@ -1095,6 +1095,161 @@ function handleGreetingOrHelp(
   };
 }
 
+function buildCustomerStatementResult(
+  matchedCustomer: string,
+  norm: string,
+  cf: any,
+  context: AgentToolContext,
+): AgentQueryResult {
+  const custTool = salesAdapter
+    .getTools()
+    .find((t) => t.name === "get_customer_statement");
+  const days =
+    norm.includes("112") ||
+    norm.includes("كل") ||
+    norm.includes("كامل") ||
+    norm.includes("كمل") ||
+    norm.includes("اكتر") ||
+    norm.includes("المزيد")
+      ? 112
+      : norm.includes("60")
+        ? 60
+        : 30;
+  const baseRes = (
+    custTool
+      ? custTool.execute({ customerName: matchedCustomer, days }, context)
+      : {
+          answer: `بيانات العميل ${matchedCustomer}`,
+          source: "deterministic" as const,
+          section: "sales" as const,
+        }
+  ) as AgentQueryResult;
+
+  const cfCust = (cf?.customers || []).find((c: any) =>
+    getExtendedCustomerKeys(c?.customerName || "").some((k) =>
+      getExtendedCustomerKeys(matchedCustomer).includes(k),
+    ),
+  );
+  if (cfCust) {
+    baseRes.answer += ` | في الكاش فلو: استحقاق ${cfCust.dueDate}، متوقع ${Math.round(Number(cfCust.expectedAmount) || 0).toLocaleString("en-US")} ج.م، المتبقي ${Math.round(Number(cfCust.remaining) || 0).toLocaleString("en-US")} ج.م (${cfCust.status}).`;
+  }
+  return attachStandardActions(baseRes, `كشف حساب ${matchedCustomer}`);
+}
+
+function buildProductPriceResult(
+  matchedProduct: string,
+  context: AgentToolContext,
+): AgentQueryResult | null {
+  const priceTool = salesAdapter
+    .getTools()
+    .find((t) => t.name === "get_product_price_range");
+  if (!priceTool) return null;
+  const res = priceTool.execute(
+    { productName: matchedProduct },
+    context,
+  ) as AgentQueryResult;
+  return attachStandardActions(
+    res,
+    matchedProduct ? `أسعار ${matchedProduct}` : "دليل الأسعار المرجعية",
+  );
+}
+
+function resolveHistoryFollowUp(
+  norm: string,
+  reports: any[],
+  cf: any,
+  context: AgentToolContext,
+): AgentQueryResult | null {
+  const history = context.history;
+  if (!history || history.length === 0) return null;
+
+  const isContinuation = hasArabicTerm(norm, [
+    "كمل",
+    "كامل",
+    "بالكامل",
+    "اكتر",
+    "اكثر",
+    "المزيد",
+    "الباقي",
+    "باقي",
+    "كله",
+    "تاني",
+  ]);
+  const asksCustomerFollowUp = hasArabicTerm(norm, [
+    "حسابه",
+    "حسابها",
+    "رصيده",
+    "رصيدها",
+    "مديونيته",
+    "مشترياته",
+    "مشترياتها",
+    "عليه",
+    "عليها",
+    "تفاصيله",
+    "تفاصيلها",
+    "كشف حساب",
+    "كشف",
+  ]);
+  const asksProductFollowUp = hasArabicTerm(norm, [
+    "سعره",
+    "سعرها",
+    "اسعاره",
+    "اسعارها",
+    "سعر",
+    "رينج",
+    "نطاق",
+    "بكام",
+  ]);
+
+  if (!isContinuation && !asksCustomerFollowUp && !asksProductFollowUp) {
+    return null;
+  }
+
+  const recent = history.slice(-6).reverse();
+
+  // Top-N continuation ("كمل" / "اكتر" after "أكبر N عملاء / أصناف")
+  if (isContinuation) {
+    const lastAssistant = recent.find((h) => h.role === "assistant");
+    const lastUser = recent.find((h) => h.role === "user");
+    if (
+      lastAssistant &&
+      /^أكبر\s+\d+\s+/.test(lastAssistant.content.trim()) &&
+      lastUser
+    ) {
+      const expanded = executeDeterministicQuery(`${lastUser.content} 20`, {
+        ...context,
+        history: undefined,
+      });
+      if (expanded) return expanded;
+    }
+  }
+
+  // Scan recent turns for a referenced customer or product
+  for (const turn of recent) {
+    const turnNorm = normalizeQueryText(turn.content);
+    if (!turnNorm) continue;
+
+    if (asksProductFollowUp) {
+      const prod = findMatchingProductName(turn.content, turnNorm, reports);
+      if (prod) return buildProductPriceResult(prod, context);
+    }
+
+    if (asksCustomerFollowUp || isContinuation) {
+      const cust = findMatchingCustomerName(turnNorm, reports, cf);
+      if (cust) {
+        return buildCustomerStatementResult(cust, norm, cf, context);
+      }
+    }
+
+    if (isContinuation) {
+      const prod = findMatchingProductName(turn.content, turnNorm, reports);
+      if (prod) return buildProductPriceResult(prod, context);
+    }
+  }
+
+  return null;
+}
+
 /**
  * 0-token deterministic Arabic & Egyptian-Arabic query engine.
  * Returns null for open-ended/advisory queries so hybrid-router can escalate to AI.
@@ -1398,53 +1553,14 @@ export function executeDeterministicQuery(
       "تسعير",
     ])
   ) {
-    const priceTool = salesAdapter
-      .getTools()
-      .find((t) => t.name === "get_product_price_range");
-    if (priceTool) {
-      const res = priceTool.execute(
-        { productName: matchedProduct || "" },
-        context,
-      ) as AgentQueryResult;
-      return attachStandardActions(
-        res,
-        matchedProduct ? `أسعار ${matchedProduct}` : "دليل الأسعار المرجعية",
-      );
-    }
+    const prodRes = buildProductPriceResult(matchedProduct || "", context);
+    if (prodRes) return prodRes;
   }
 
   // 7. Customer statement / balance / history intent
   const matchedCustomer = findMatchingCustomerName(norm, reports, cf);
   if (matchedCustomer) {
-    const custTool = salesAdapter
-      .getTools()
-      .find((t) => t.name === "get_customer_statement");
-    const days =
-      norm.includes("112") || norm.includes("كل")
-        ? 112
-        : norm.includes("60")
-          ? 60
-          : 30;
-    const baseRes = (
-      custTool
-        ? custTool.execute({ customerName: matchedCustomer, days }, context)
-        : {
-            answer: `بيانات العميل ${matchedCustomer}`,
-            source: "deterministic" as const,
-            section: "sales" as const,
-          }
-    ) as AgentQueryResult;
-
-    // Enrich with CashFlow status if present
-    const cfCust = (cf?.customers || []).find((c: any) =>
-      getExtendedCustomerKeys(c?.customerName || "").some((k) =>
-        getExtendedCustomerKeys(matchedCustomer).includes(k),
-      ),
-    );
-    if (cfCust) {
-      baseRes.answer += ` | في الكاش فلو: استحقاق ${cfCust.dueDate}، متوقع ${Math.round(Number(cfCust.expectedAmount) || 0).toLocaleString("en-US")} ج.م، المتبقي ${Math.round(Number(cfCust.remaining) || 0).toLocaleString("en-US")} ج.م (${cfCust.status}).`;
-    }
-    return attachStandardActions(baseRes, `كشف حساب ${matchedCustomer}`);
+    return buildCustomerStatementResult(matchedCustomer, norm, cf, context);
   }
 
   // 8. Inventory coverage, shortages, stock status
@@ -1750,6 +1866,10 @@ export function executeDeterministicQuery(
       );
     }
   }
+
+  // 13. Contextual follow-ups ("كمل", "عايز كشف حسابه كامل", "سعره", "تفاصيله", etc.)
+  const followUpRes = resolveHistoryFollowUp(norm, reports, cf, context);
+  if (followUpRes) return followUpRes;
 
   return null;
 }

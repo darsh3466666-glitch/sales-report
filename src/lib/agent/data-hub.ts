@@ -1,5 +1,6 @@
 import type {
   AgentAnomaly,
+  AgentChatHistoryItem,
   AgentQueryResult,
   AgentSectionId,
   AgentToolContext,
@@ -243,6 +244,9 @@ async function callWorker<T>(
         return (await eng.query(
           String(payload?.input ?? ""),
           Boolean(payload?.readOnlyMode),
+          Array.isArray(payload?.history)
+            ? (payload.history as AgentChatHistoryItem[])
+            : undefined,
         )) as T;
     }
   }
@@ -477,12 +481,13 @@ export function subscribeAgentHub(listener: () => void): () => void {
  */
 export async function executeWorkerDeterministicQuery(
   input: string,
-  options?: { readOnlyMode?: boolean },
+  options?: { readOnlyMode?: boolean; history?: AgentChatHistoryItem[] },
 ): Promise<AgentQueryResult | null> {
   await ensureReady();
   return callWorker<AgentQueryResult | null>("query", {
     input,
     readOnlyMode: Boolean(options?.readOnlyMode),
+    ...(options?.history?.length ? { history: options.history } : {}),
   });
 }
 

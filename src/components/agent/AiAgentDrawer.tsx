@@ -23,6 +23,7 @@ import { toast } from "sonner";
 import type {
   AgentAction,
   AgentAnomaly,
+  AgentChatHistoryItem,
   AgentQueryResult,
   ExportTableSpec,
 } from "@/lib/agent/types";
@@ -125,6 +126,23 @@ function makeMessageId(): string {
   return `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function buildAgentHistory(
+  items: ChatMessage[],
+  maxItems = 10,
+): AgentChatHistoryItem[] {
+  const out: AgentChatHistoryItem[] = [];
+  for (const m of items.slice(-maxItems)) {
+    let content = (m.text || "").trim();
+    if (!content) continue;
+    const tableTitle = m.result?.table?.title?.trim();
+    if (m.role === "assistant" && tableTitle && !content.includes(tableTitle)) {
+      content = `${content}\n[جدول: ${tableTitle}]`;
+    }
+    out.push({ role: m.role, content });
+  }
+  return out;
+}
+
 export function AiAgentDrawer({
   open,
   activeTab,
@@ -149,6 +167,8 @@ export function AiAgentDrawer({
   const [messages, setMessages] = useState<ChatMessage[]>(() =>
     loadChatHistory(),
   );
+  const messagesRef = useRef<ChatMessage[]>(messages);
+  messagesRef.current = messages;
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [aiOpinionLoadingId, setAiOpinionLoadingId] = useState<string | null>(
@@ -336,6 +356,7 @@ export function AiAgentDrawer({
       }
 
       const cleanQuestion = safeUserText;
+      const history = buildAgentHistory(messagesRef.current);
       setMessages((prev) => [...prev, userMsg].slice(-MAX_CHAT_MESSAGES));
       setInput("");
       setSending(true);
@@ -346,6 +367,7 @@ export function AiAgentDrawer({
           readOnlyMode: isReadOnlyView,
           forceAi: options?.forceAi,
           section: viewCtx.activeSection,
+          history,
         });
         const assistantMsg: ChatMessage = {
           id: makeMessageId(),
@@ -424,12 +446,16 @@ export function AiAgentDrawer({
     setAiOpinionLoadingId(msg.id);
     try {
       const viewCtx = getActiveViewContext();
+      const msgIdx = messagesRef.current.findIndex((m) => m.id === msg.id);
+      const historySource =
+        msgIdx >= 0 ? messagesRef.current.slice(0, msgIdx + 1) : messagesRef.current;
       const opinion = await askAiAboutResult(
         msg.question || msg.text,
         msg.result,
         {
           readOnlyMode: isReadOnlyView,
           section: viewCtx.activeSection,
+          history: buildAgentHistory(historySource),
         },
       );
       const reply: ChatMessage = {

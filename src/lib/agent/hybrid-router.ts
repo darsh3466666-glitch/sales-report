@@ -1,5 +1,6 @@
 import type {
   AgentAction,
+  AgentChatHistoryItem,
   AgentQueryResult,
   AgentSectionId,
   CompactContextDigest,
@@ -37,7 +38,7 @@ export interface AskAgentOptions {
   forceAi?: boolean;
   readOnlyMode?: boolean;
   section?: AgentSectionId;
-  history?: Array<{ role: "user" | "assistant"; content: string }>;
+  history?: AgentChatHistoryItem[];
   vault?: LocalSecretsVault | null;
 }
 
@@ -211,6 +212,7 @@ export async function askAgent(
   if (!effectiveOptions.forceAi) {
     const deterministic = await executeWorkerDeterministicQuery(input, {
       readOnlyMode,
+      history: effectiveOptions.history,
     });
     if (deterministic) {
       return {

@@ -8,6 +8,7 @@ import {
 import type {
   AgentAction,
   AgentAnomaly,
+  AgentChatHistoryItem,
   AgentCitation,
   AgentErrorCode,
   AgentQueryResult,
@@ -61,7 +62,9 @@ export const ANTI_HALLUCINATION_SYSTEM_PROMPT = `أنت المساعد الما�
    - الإعدادات والتعديلات الفعلية داخل التطبيق فقط:
      * تبويب «الإعدادات» (أو اقتراح تعديل التسعير): تعديل نسبة الانحراف المسموح %، نوافذ المقارنة بالأيام (افتراضياً 14 و60 يوماً)، حد الجملة بالكجم (افتراضياً 1000 كجم)، نسبة تحرك السوق الجماعي %، أدنى مبلغ للبند، أو نطاق سعر مخصص لصنف محدد (عام/جملة/قطاعي).
      * تعديل المستهدف الأسبوعي للكاش فلو، تمييز التنبيه في تبويب «التنبيهات» (مراجعة / تأجيل / تجاهل)، أو التصدير (Excel / PDF / طباعة / واتساب).
-   - يُمنع منعاً باتاً اقتراح إجراءات غير موجودة في النظام مثل "تحديث المتوسط التاريخي في النظام" (المتوسط والوسيط يُحسبان تلقائياً من فواتير الـ 14 و60 يوماً).`;
+   - يُمنع منعاً باتاً اقتراح إجراءات غير موجودة في النظام مثل "تحديث المتوسط التاريخي في النظام" (المتوسط والوسيط يُحسبان تلقائياً من فواتير الـ 14 و60 يوماً).
+7. متابعة السياق والضمائر:
+   - إذا أرسل المستخدم متابعة قصيرة أو ضميراً أو طلباً مقتضباً مثل ("كمل"، "كامل"، "تفاصيله"، "حسابه"، "سعره"، "رصيده"، "اكتر"، "الباقي"، "هاته كله")، فاستنتج الموضوع أو العميل أو الصنف أو التاريخ من الرسائل السابقة في المحادثة ونفّذ الأداة المناسبة عليه مباشرةً دون إعادة سؤال المستخدم عن الاسم ما دام مذكوراً في السياق.`;
 
 export class LlmClientError extends Error {
   readonly code: AgentErrorCode;
@@ -506,7 +509,37 @@ export interface CallLlmWithToolsParams {
   toolContext: AgentToolContext;
   vault: LocalSecretsVault;
   readOnlyMode?: boolean;
-  history?: Array<{ role: "user" | "assistant"; content: string }>;
+  history?: AgentChatHistoryItem[];
+}
+
+/**
+ * Sanitizes conversation history for multi-turn LLM APIs:
+ * - trims empty entries and caps to recent turns
+ * - merges consecutive same-role messages
+ * - drops leading assistant turns (required by Gemini generateContent)
+ */
+function normalizeLlmHistory(
+  history?: AgentChatHistoryItem[],
+  maxTurns = 8,
+): AgentChatHistoryItem[] {
+  if (!history || history.length === 0) return [];
+  const merged: AgentChatHistoryItem[] = [];
+  for (const item of history.slice(-maxTurns)) {
+    const content = String(item?.content || "").trim();
+    if (!content) continue;
+    const role: "user" | "assistant" =
+      item.role === "assistant" ? "assistant" : "user";
+    const prev = merged[merged.length - 1];
+    if (prev && prev.role === role) {
+      prev.content = `${prev.content}\n\n${content}`;
+    } else {
+      merged.push({ role, content });
+    }
+  }
+  while (merged.length > 0 && merged[0].role === "assistant") {
+    merged.shift();
+  }
+  return merged;
 }
 
 export interface CallLlmWithToolsOutput {
@@ -535,6 +568,7 @@ export async function callLlmWithTools(
     : tools;
   const toolByName = new Map(allowedTools.map((t) => [t.name, t]));
   const systemPrompt = `${ANTI_HALLUCINATION_SYSTEM_PROMPT}\n\nملخص البيانات الحية المرجعي (JSON):\n${JSON.stringify(digest)}`;
+  const normalizedHistory = normalizeLlmHistory(history);
 
   const { result } = await runWithCloudAutoFailover(vault, async (candidate) => {
     const collectedActions: AgentAction[] = [];
@@ -589,7 +623,7 @@ export async function callLlmWithTools(
     if (candidate.entry.provider !== "gemini") {
       const openAiMessages: Array<Record<string, unknown>> = [
         { role: "system", content: systemPrompt },
-        ...(history ?? []).slice(-6).map((h) => ({
+        ...normalizedHistory.map((h) => ({
           role: h.role,
           content: h.content,
         })),
@@ -656,7 +690,7 @@ export async function callLlmWithTools(
     const declarations = toGeminiDeclarations(allowedTools);
 
     const contents: Content[] = [
-      ...(history ?? []).slice(-6).map((h) => ({
+      ...normalizedHistory.map((h) => ({
         role: h.role === "assistant" ? "model" : "user",
         parts: [{ text: h.content }],
       })),
