@@ -951,6 +951,78 @@ function handleDateComparison(
   );
 }
 
+function handleGreetingOrHelp(
+  norm: string,
+  context: AgentToolContext,
+): AgentQueryResult | null {
+  const cleaned = norm
+    .replace(/[؟?!.,،؛:]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const greetingPhrases = new Set([
+    "السلام عليكم",
+    "سلام عليكم",
+    "وعليكم السلام",
+    "اهلا",
+    "اهلا بك",
+    "اهلا وسهلا",
+    "مرحبا",
+    "صباح الخير",
+    "مساء الخير",
+    "ازيك",
+    "عامل ايه",
+    "اخبارك",
+    "هاي",
+    "هلو",
+    "hello",
+    "hi",
+    "شكرا",
+    "جزاك الله خيرا",
+    "تسلم",
+    "مساعده",
+    "مساعدة",
+    "تقدر تعمل ايه",
+    "بتعمل ايه",
+  ]);
+  if (!greetingPhrases.has(cleaned)) return null;
+
+  const isThanks =
+    cleaned === "شكرا" ||
+    cleaned === "جزاك الله خيرا" ||
+    cleaned === "تسلم";
+  const reports = getSortedReports(context);
+  const latest = reports[0]?.report;
+  const cf = context.datasets?.cashflow as any;
+
+  const kpis = [];
+  if (latest) {
+    kpis.push({
+      label: `مبيعات ${latest.report_date}`,
+      value: `${Math.round(Number(latest.total_sales) || 0).toLocaleString("en-US")} ج.م`,
+      tone: "info" as const,
+    });
+  }
+  if (cf) {
+    kpis.push({
+      label: "محصل الكاش فلو",
+      value: `${Math.round(Number(cf.totalCollected) || 0).toLocaleString("en-US")} ج.م`,
+      tone: "success" as const,
+    });
+  }
+
+  const header = isThanks
+    ? "العفو! تحت أمرك دائماً."
+    : cleaned.includes("سلام")
+      ? "وعليكم السلام ورحمة الله وبركاته! أهلاً بك في المساعد المالي الذكي."
+      : "أهلاً بك في المساعد المالي الذكي!";
+
+  return {
+    answer: `${header}\n\nالاستعلامات والأرقام والتنبيهات وتصدير Excel وPDF تعمل فوراً بـ 0 توكنز. اسألني عن أي عميل، صنف، أسعار آخر 60 يوم، كشف حساب، كاش فلو، أو المخزون.`,
+    source: "deterministic",
+    kpis: kpis.length > 0 ? kpis : undefined,
+  };
+}
+
 /**
  * 0-token deterministic Arabic & Egyptian-Arabic query engine.
  * Returns null for open-ended/advisory queries so hybrid-router can escalate to AI.
@@ -964,6 +1036,10 @@ export function executeDeterministicQuery(
   if (!raw) return null;
 
   const norm = normalizeQueryText(raw);
+
+  // 0. Pure greetings / thanks / capability help resolve locally at 0 tokens
+  const greetingRes = handleGreetingOrHelp(norm, context);
+  if (greetingRes) return greetingRes;
 
   // 1. Navigation intents always resolve deterministically
   const navRes = handleNavigationIntent(norm);
