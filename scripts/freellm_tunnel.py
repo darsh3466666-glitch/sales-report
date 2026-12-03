@@ -143,7 +143,10 @@ class CorsProxyHandler(http.server.BaseHTTPRequestHandler):
         return
 
     def _send_cors_headers(self) -> None:
-        self.send_header("Access-Control-Allow-Origin", "*")
+        origin = self.headers.get("Origin")
+        self.send_header("Access-Control-Allow-Origin", origin if origin else "*")
+        if origin:
+            self.send_header("Vary", "Origin")
         self.send_header(
             "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS"
         )
@@ -333,6 +336,26 @@ def start_cors_proxy() -> ThreadingCorsServer:
     return server
 
 
+def cleanup_orphan_cloudflared() -> None:
+    """Terminates any stale cloudflared quick-tunnel bound to our local proxy port."""
+    if os.name != "nt":
+        return
+    try:
+        cmd = (
+            "Get-CimInstance Win32_Process | "
+            f"Where-Object {{ $_.Name -like '*cloudflared*' -and $_.CommandLine -like '*:{PROXY_PORT}*' }} | "
+            "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+        )
+        subprocess.run(
+            ["powershell.exe", "-NoProfile", "-Command", cmd],
+            capture_output=True,
+            timeout=10,
+            creationflags=CREATE_NO_WINDOW,
+        )
+    except Exception:
+        pass
+
+
 def main() -> None:
     script_mtime = os.path.getmtime(__file__)
     write_heartbeat(script_mtime)
@@ -372,7 +395,8 @@ def main() -> None:
             time.sleep(15)
             continue
 
-        log(f"Starting cloudflared Quick Tunnel via {cf_bin} ...")
+        cleanup_orphan_cloudflared()
+        log(f"Starting cloudflared Quick Tunnel (http2) via {cf_bin} ...")
         flags = CREATE_NO_WINDOW if os.name == "nt" else 0
         proc = subprocess.Popen(
             [
@@ -380,6 +404,8 @@ def main() -> None:
                 "tunnel",
                 "--url",
                 f"http://{PROXY_HOST}:{PROXY_PORT}",
+                "--protocol",
+                "http2",
                 "--no-autoupdate",
             ],
             stdout=subprocess.PIPE,
