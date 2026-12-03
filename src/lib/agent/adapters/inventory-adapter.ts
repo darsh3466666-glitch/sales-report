@@ -234,7 +234,7 @@ export function scanInventoryAnomalies(
       continue;
     }
     const level = String(rec.shortage_level || "");
-    if (level !== "high" && level !== "moderate") continue;
+    if (level !== "moderate") continue;
 
     const isBags = isBagOrPieceUnit(rec);
     const diff = Number(rec.diff) || 0;
@@ -247,8 +247,8 @@ export function scanInventoryAnomalies(
       id: `inv_recon_${dateTag}_${slug(rec.name)}`,
       section: "inventory",
       category: "inventory",
-      severity: level === "high" ? "danger" : "warning",
-      title: `عجز تسوية (${level === "high" ? "مرتفع" : "متوسط"}): ${rec.name}`,
+      severity: "warning",
+      title: `عجز تسوية (متوسط): ${rec.name}`,
       message: isBags
         ? `عجز ${diff.toLocaleString("en-US")} ${unitLabel} (شكائر/مستلزمات — لا يُجمع مع عجز الخامات بالكيلو). آخر تسوية: ${String(rec.last_tasweya_date || "").slice(0, 10)}.`
         : `عجز ${diff.toLocaleString("en-US")} ${unitLabel} بمعدل ${kgPerTon.toFixed(2)} كجم/طن (الحد الآمن ${rec.threshold_safe ?? 0} / المرتفع ${rec.threshold_high ?? 0}).`,
