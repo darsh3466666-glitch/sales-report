@@ -1,11 +1,11 @@
 import {
+  compareAlertsByPriority,
   DEFAULT_PRICE_RANGE_CONFIG,
   type AgentAnomaly,
   type AgentQueryResult,
   type AgentSectionId,
   type AgentToolContext,
   type AlertAcksMap,
-  type AlertSeverity,
   type CashflowGoalOverride,
   type CompactContextDigest,
   type PriceRangeConfig,
@@ -153,14 +153,7 @@ export function createAgentWorkerEngine(options?: {
       }
     }
 
-    const severityRank: Record<AlertSeverity, number> = {
-      danger: 0,
-      warning: 1,
-      info: 2,
-    };
-    anomalies = Array.from(deduped.values()).sort(
-      (a, b) => severityRank[a.severity] - severityRank[b.severity],
-    );
+    anomalies = Array.from(deduped.values()).sort(compareAlertsByPriority);
 
     const activeAnomalies = anomalies.filter((a) =>
       isAlertActive(a.id, alertAcks),

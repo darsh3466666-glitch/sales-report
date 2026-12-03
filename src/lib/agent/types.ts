@@ -378,3 +378,47 @@ export interface SectionAdapter {
   ) => Promise<AgentQueryResult | null> | AgentQueryResult | null;
   getTools: () => AgentToolDefinition[];
 }
+
+const ALERT_SEVERITY_RANK: Record<AlertSeverity, number> = {
+  danger: 0,
+  warning: 1,
+  info: 2,
+};
+
+/**
+ * Priority rank for alerts:
+ * 0 = Pricing (`unit_error`, `price_deviation`, `market_shift`, or `section === "pricing"`)
+ * 1 = VIP Churn (`vip_churn`)
+ * 2 = All other operational/cashflow/inventory alerts
+ */
+export function getAlertPriorityRank(anomaly: AgentAnomaly): number {
+  if (
+    anomaly.section === "pricing" ||
+    anomaly.category === "unit_error" ||
+    anomaly.category === "price_deviation" ||
+    anomaly.category === "market_shift"
+  ) {
+    return 0;
+  }
+  if (anomaly.category === "vip_churn") {
+    return 1;
+  }
+  return 2;
+}
+
+/**
+ * Shared alert comparator: Pricing first -> VIP Churn second -> all others,
+ * then severity (`danger` -> `warning` -> `info`) and magnitude descending.
+ */
+export function compareAlertsByPriority(
+  a: AgentAnomaly,
+  b: AgentAnomaly,
+): number {
+  const priDiff = getAlertPriorityRank(a) - getAlertPriorityRank(b);
+  if (priDiff !== 0) return priDiff;
+  const sevDiff =
+    (ALERT_SEVERITY_RANK[a.severity] ?? 9) -
+    (ALERT_SEVERITY_RANK[b.severity] ?? 9);
+  if (sevDiff !== 0) return sevDiff;
+  return Math.abs(b.deviationPct ?? 0) - Math.abs(a.deviationPct ?? 0);
+}

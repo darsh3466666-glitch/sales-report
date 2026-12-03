@@ -18,13 +18,14 @@ import {
   Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
-import type {
-  AgentAnomaly,
-  AlertAcksMap,
-  AlertSeverity,
-  AnomalyCategory,
-  ExportTableSpec,
-  LocalSecretsVault,
+import {
+  compareAlertsByPriority,
+  type AgentAnomaly,
+  type AlertAcksMap,
+  type AlertSeverity,
+  type AnomalyCategory,
+  type ExportTableSpec,
+  type LocalSecretsVault,
 } from "@/lib/agent/types";
 import {
   getAgentAnomalies,
@@ -91,12 +92,6 @@ const CATEGORY_LABELS: Record<AnomalyCategory, string> = {
   reconciliation: "فرق اتزان",
   cashflow: "كاش فلو",
   inventory: "مخزون",
-};
-
-const SEVERITY_ORDER: Record<AlertSeverity, number> = {
-  danger: 0,
-  warning: 1,
-  info: 2,
 };
 
 function matchesSectionFilter(
@@ -225,11 +220,7 @@ export function AlertsTab({
   }, [loadAnomalies]);
 
   const sortedAnomalies = useMemo(() => {
-    return [...anomalies].sort((a, b) => {
-      const sevDiff = SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity];
-      if (sevDiff !== 0) return sevDiff;
-      return Math.abs(b.deviationPct ?? 0) - Math.abs(a.deviationPct ?? 0);
-    });
+    return [...anomalies].sort(compareAlertsByPriority);
   }, [anomalies]);
 
   const { activeCount, dangerCount, ackCount } = useMemo(() => {
