@@ -11,6 +11,7 @@ import {
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { getCustomOpeningBalances } from './reports.functions';
+import { pickPreferredReport } from "./report-merge";
 
 const DB_PREFIX = "report_";
 const FIRESTORE_COLLECTION = "reports";
@@ -138,9 +139,12 @@ export async function getLocalReports() {
         // Preserve locally generated AI summary if static sales_data.json does not include one
         preserveAiSummary(item.report, existingLocal?.report);
 
-        // Overwrite with authoritative server data
-        reportsByDate.set(date, item);
-        set(DB_PREFIX + id, item).catch(() => {});
+        // Pick whichever report is newer by updated_at (fallback to static server when neither has timestamps)
+        const preferred = pickPreferredReport(existingLocal, item, true);
+        reportsByDate.set(date, preferred);
+        if (preferred === item) {
+          set(DB_PREFIX + id, item).catch(() => {});
+        }
       }
     }
   }
@@ -162,17 +166,8 @@ export async function getLocalReports() {
             const id = data.report.id || docSnap.id;
             data.report.id = id;
             const existing = reportsByDate.get(date);
-            const remoteUpdated = new Date(
-              data.report.updated_at || data.report.created_at || 0
-            ).getTime();
-            const existingUpdated = new Date(
-              existing?.report?.updated_at || existing?.report?.created_at || 0
-            ).getTime();
-            const shouldUseRemote =
-              !existing ||
-              (remoteUpdated > 0 && remoteUpdated >= existingUpdated) ||
-              (existing?.report?.id && existing.report.id !== id);
-            if (shouldUseRemote) {
+            const preferred = pickPreferredReport(existing, data, true);
+            if (preferred === data) {
               preserveAiSummary(data.report, existing?.report);
               reportsByDate.set(date, data);
               if (typeof window !== "undefined") {
@@ -334,6 +329,9 @@ export async function getLocalReport(id: string) {
 export async function saveLocalReport(reportData: any) {
   const id = reportData.report.id || crypto.randomUUID();
   reportData.report.id = id;
+  if (!reportData.report.updated_at) {
+    reportData.report.updated_at = new Date().toISOString();
+  }
 
   // 1. Save to local IndexedDB immediately (instant)
   if (typeof window !== "undefined") {

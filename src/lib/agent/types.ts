@@ -264,6 +264,7 @@ export interface AgentQueryResult {
 export interface CompactContextDigest {
   generatedAt: string;
   activeSection?: AgentSectionId;
+  selectedReportDate?: string;
   sales?: {
     reportDate: string;
     totalSales: number;
@@ -344,6 +345,8 @@ export interface AgentToolContext {
   alertAcks: AlertAcksMap;
   readOnlyMode?: boolean;
   baseUrl?: string;
+  activeSection?: AgentSectionId;
+  selectedReportDate?: string;
 }
 
 export interface AgentToolDefinition {

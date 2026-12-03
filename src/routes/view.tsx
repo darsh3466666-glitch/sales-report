@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { getLatestReportFull } from "@/lib/reports.functions";
 import { normalizeArabicName } from "@/lib/excel-parser.functions";
+import { setActiveViewContext } from "@/lib/agent/data-hub";
 import { CustomerProductsDrawer } from "@/components/dashboard/CustomerProductsDrawer";
 import { PrintDialog } from "@/components/dashboard/PrintDialog";
 import { Card, CardContent } from "@/components/ui/card";
@@ -64,6 +65,13 @@ function ManagementView() {
 
   const [printLayout, setPrintLayout] = useState<"pc" | "mobile">("mobile");
   const [selectedCustomer, setSelectedCustomer] = useState<string | null>(null);
+
+  useEffect(() => {
+    setActiveViewContext({
+      activeSection: "sales",
+      selectedReportDate: data?.report?.report_date || undefined,
+    });
+  }, [data?.report?.report_date]);
 
   function toggleTheme() {
     const next = !dark;

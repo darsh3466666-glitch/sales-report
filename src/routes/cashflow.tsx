@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { setActiveViewContext } from "@/lib/agent/data-hub";
 import {
   getLiveCashFlowData,
   recalculateCashFlowSummary,
@@ -132,6 +133,12 @@ function CashFlowPage() {
   useEffect(() => {
     if (fetchedSummary) {
       setActiveSummary(fetchedSummary);
+      setActiveViewContext({
+        activeSection: "cashflow",
+        selectedReportDate: fetchedSummary.weekStart || undefined,
+      });
+    } else {
+      setActiveViewContext({ activeSection: "cashflow" });
     }
   }, [fetchedSummary]);
 

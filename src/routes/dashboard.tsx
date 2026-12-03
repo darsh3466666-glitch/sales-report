@@ -7,6 +7,7 @@ import { getLatestReportFull } from "@/lib/reports.functions";
 import { normalizeArabicName } from "@/lib/excel-parser.functions";
 import { CustomerProductsDrawer } from "@/components/dashboard/CustomerProductsDrawer";
 import { AppHeader } from "@/components/layout/AppHeader";
+import { setActiveViewContext } from "@/lib/agent/data-hub";
 import { Card, CardContent } from "@/components/ui/card";
 import { toast } from "sonner";
 import {
@@ -62,6 +63,11 @@ function Dashboard() {
         if (debounceTimer) clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => {
           queryClient.invalidateQueries({ queryKey: ["latestReport"] });
+          window.dispatchEvent(
+            new CustomEvent("agent:invalidate-section", {
+              detail: { section: "sales" },
+            }),
+          );
         }, 250);
       },
       (err) => {
@@ -76,6 +82,13 @@ function Dashboard() {
 
   const [printLayout, setPrintLayout] = useState<"pc" | "mobile">("mobile");
   const [selectedCustomer, setSelectedCustomer] = useState<string | null>(null);
+
+  useEffect(() => {
+    setActiveViewContext({
+      activeSection: "sales",
+      selectedReportDate: data?.report?.report_date || undefined,
+    });
+  }, [data?.report?.report_date]);
 
   const customerProductsForSelected = useMemo(() => {
     if (!selectedCustomer || !data) return [];

@@ -25,6 +25,27 @@ import {
   type WorkerResponseMessage,
 } from "./data-worker";
 import { wireDefaultAdapters } from "./adapters";
+import { getLocalReports } from "../local-db";
+
+export interface AgentViewContext {
+  activeSection?: AgentSectionId;
+  selectedReportDate?: string;
+}
+
+let latestViewContext: AgentViewContext = {};
+
+async function fetchBrowserLocalReportsSafe(): Promise<unknown[] | undefined> {
+  if (typeof window === "undefined") return undefined;
+  try {
+    const res = await Promise.race([
+      getLocalReports(),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 4500)),
+    ]);
+    return Array.isArray(res) ? res : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 type HubListener = () => void;
 
@@ -202,7 +223,12 @@ async function callWorker<T>(
         await eng.init(payload as any);
         return { ok: true } as T;
       case "refresh":
-        await eng.refresh(payload?.section as AgentSectionId | undefined);
+        await eng.refresh(
+          payload?.section as AgentSectionId | undefined,
+          Array.isArray(payload?.localSalesReports)
+            ? payload.localSalesReports
+            : undefined,
+        );
         return { ok: true } as T;
       case "updateSettings":
         await eng.updateSettings(payload as any);
@@ -268,8 +294,27 @@ async function syncSettingsToWorker(): Promise<void> {
     pricingConfig: latestPricingConfig,
     alertAcks: latestAlertAcks,
     cashflowGoalOverride: latestCashflowGoalOverride,
+    activeSection: latestViewContext.activeSection,
+    selectedReportDate: latestViewContext.selectedReportDate,
   });
   notifySubscribers();
+}
+
+export function setActiveViewContext(ctx: AgentViewContext): void {
+  const changed =
+    ctx.activeSection !== latestViewContext.activeSection ||
+    ctx.selectedReportDate !== latestViewContext.selectedReportDate;
+  latestViewContext = { ...ctx };
+  if (changed && initialized) {
+    void callWorker("updateSettings", {
+      activeSection: latestViewContext.activeSection,
+      selectedReportDate: latestViewContext.selectedReportDate,
+    }).catch(() => {});
+  }
+}
+
+export function getActiveViewContext(): AgentViewContext {
+  return { ...latestViewContext };
 }
 
 function bindMainThreadListeners(): void {
@@ -325,12 +370,23 @@ export function initAgentDataHub(options?: { baseUrl?: string }): void {
   bindMainThreadListeners();
 
   initPromise = (async () => {
+    const localSalesReports = await fetchBrowserLocalReportsSafe();
     await callWorker("init", {
       baseUrl: currentBaseUrl,
       pricingConfig: latestPricingConfig,
       alertAcks: latestAlertAcks,
       cashflowGoalOverride: latestCashflowGoalOverride,
+      localSalesReports,
     });
+    if (
+      latestViewContext.activeSection ||
+      latestViewContext.selectedReportDate
+    ) {
+      await callWorker("updateSettings", {
+        activeSection: latestViewContext.activeSection,
+        selectedReportDate: latestViewContext.selectedReportDate,
+      });
+    }
     notifySubscribers();
 
     // Hydrate latest non-secret settings from Firestore in background (browser only)
@@ -391,8 +447,18 @@ export async function refreshAgentSection(
     pricingConfig: latestPricingConfig,
     alertAcks: latestAlertAcks,
     cashflowGoalOverride: latestCashflowGoalOverride,
+    activeSection: latestViewContext.activeSection,
+    selectedReportDate: latestViewContext.selectedReportDate,
   });
-  await callWorker("refresh", section ? { section } : undefined);
+  const shouldSyncSales =
+    !section || section === "sales" || section === "pricing";
+  const localSalesReports = shouldSyncSales
+    ? await fetchBrowserLocalReportsSafe()
+    : undefined;
+  await callWorker("refresh", {
+    ...(section ? { section } : {}),
+    ...(localSalesReports ? { localSalesReports } : {}),
+  });
   notifySubscribers();
 }
 
@@ -434,5 +500,11 @@ export async function buildMainThreadToolContext(options?: {
     alertAcks: latestAlertAcks,
     readOnlyMode: Boolean(options?.readOnlyMode),
     baseUrl: currentBaseUrl,
+    ...(latestViewContext.activeSection
+      ? { activeSection: latestViewContext.activeSection }
+      : {}),
+    ...(latestViewContext.selectedReportDate
+      ? { selectedReportDate: latestViewContext.selectedReportDate }
+      : {}),
   };
 }

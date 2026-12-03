@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppHeader, type LiveStatusState } from "@/components/layout/AppHeader";
+import { setActiveViewContext } from "@/lib/agent/data-hub";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/inventory")({
@@ -39,7 +40,11 @@ function InventoryPage() {
 
   useEffect(() => {
     document.title = "إدارة المخزون - شركة النور";
-  }, []);
+    setActiveViewContext({
+      activeSection: "inventory",
+      selectedReportDate: printDate || undefined,
+    });
+  }, [printDate]);
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {

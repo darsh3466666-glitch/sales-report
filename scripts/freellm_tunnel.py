@@ -17,8 +17,18 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from source_db_indexer import (  # noqa: E402
+    DB_PATH as SOURCE_DB_PATH,
+    execute_readonly_sql,
+    get_source_db_schema,
+    search_source_db,
+    sync_source_index,
+)
 
 if sys.stdout is not None:
     try:
@@ -150,15 +160,95 @@ class CorsProxyHandler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def _send_json(self, status: int, payload: object) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self._send_cors_headers()
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _read_json_body(self) -> dict:
+        content_len = int(self.headers.get("Content-Length") or "0")
+        if content_len <= 0:
+            return {}
+        raw = self.rfile.read(content_len)
+        if not raw:
+            return {}
+        parsed = json.loads(raw.decode("utf-8"))
+        return parsed if isinstance(parsed, dict) else {}
+
+    def _handle_source_db(self, method: str, parsed: urllib.parse.SplitResult) -> bool:
+        route = parsed.path
+        if route == "/source-db/schema" and method == "GET":
+            try:
+                self._send_json(200, get_source_db_schema())
+            except Exception as exc:
+                self._send_json(500, {"ok": False, "error": str(exc)})
+            return True
+
+        if route == "/source-db/search" and method in ("GET", "POST"):
+            try:
+                if method == "GET":
+                    qs = urllib.parse.parse_qs(parsed.query)
+                    args = {
+                        "q": (qs.get("q") or [""])[0],
+                        "customer": (qs.get("customer") or [""])[0],
+                        "product": (qs.get("product") or [""])[0],
+                        "date": (qs.get("date") or [""])[0],
+                        "table": (qs.get("table") or [""])[0],
+                        "limit": int((qs.get("limit") or ["50"])[0] or 50),
+                    }
+                else:
+                    body = self._read_json_body()
+                    args = {
+                        "q": str(body.get("q") or ""),
+                        "customer": str(body.get("customer") or ""),
+                        "product": str(body.get("product") or ""),
+                        "date": str(body.get("date") or ""),
+                        "table": str(body.get("table") or ""),
+                        "limit": int(body.get("limit") or 50),
+                    }
+                res = search_source_db(**args)
+                self._send_json(200, res)
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+            return True
+
+        if route == "/source-db/query" and method == "POST":
+            try:
+                body = self._read_json_body()
+                sql = str(body.get("sql") or "")
+                res = execute_readonly_sql(sql)
+                self._send_json(200, res)
+            except ValueError as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)})
+            except Exception as exc:
+                msg = str(exc)
+                status = 408 if "interrupted" in msg.lower() else 400
+                self._send_json(status, {"ok": False, "error": msg})
+            return True
+
+        return False
+
     def _proxy(self, method: str) -> None:
-        if self.path == "/health":
-            body = json.dumps({"ok": True, "targets": UPSTREAM_TARGETS}).encode("utf-8")
-            self.send_response(200)
-            self._send_cors_headers()
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+        parsed = urllib.parse.urlsplit(self.path)
+        if parsed.path == "/health":
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "targets": UPSTREAM_TARGETS,
+                    "sourceDbReady": os.path.exists(SOURCE_DB_PATH),
+                },
+            )
+            return
+
+        if parsed.path.startswith("/source-db/"):
+            if self._handle_source_db(method, parsed):
+                return
+            self._send_json(404, {"ok": False, "error": "Unknown source-db route"})
             return
 
         content_len = int(self.headers.get("Content-Length") or "0")
@@ -260,7 +350,20 @@ def main() -> None:
             write_heartbeat(script_mtime)
             stop_flag.wait(10)
 
+    def source_index_loop() -> None:
+        while not stop_flag.is_set():
+            try:
+                res = sync_source_index(force=False)
+                if res.get("updated"):
+                    log(f"Source SQLite index updated: {res['updated']}")
+                if res.get("errors"):
+                    log(f"Source SQLite index warnings: {res['errors']}")
+            except Exception as exc:
+                log(f"Source SQLite index loop warning: {exc}")
+            stop_flag.wait(20)
+
     threading.Thread(target=heartbeat_loop, daemon=True).start()
+    threading.Thread(target=source_index_loop, daemon=True).start()
 
     while not stop_flag.is_set():
         cf_bin = find_cloudflared()

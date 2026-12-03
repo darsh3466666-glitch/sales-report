@@ -454,6 +454,15 @@ def run_once(force=False):
             return False
 
         try:
+            sys.path.insert(0, os.path.join(REPO_DIR, 'scripts'))
+            from source_db_indexer import sync_source_index
+            idx_res = sync_source_index(force=False)
+            if idx_res.get('updated'):
+                log(f"Source SQLite index updated: {idx_res['updated']}")
+        except Exception as sde:
+            log(f"Source SQLite index warning: {sde}")
+
+        try:
             push_data_to_github()
         except Exception as ge:
             log(f"Git push warning: {ge}")

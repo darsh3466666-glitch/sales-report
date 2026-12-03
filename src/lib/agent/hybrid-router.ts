@@ -5,13 +5,25 @@ import type {
   CompactContextDigest,
   LocalSecretsVault,
 } from "./types";
-import { getAllAgentTools } from "./registry";
+import { getAllAgentTools, registerSectionAdapter } from "./registry";
 import { wireDefaultAdapters } from "./adapters";
+import { sourceAdapter } from "./adapters/source-adapter";
 import {
   buildMainThreadToolContext,
   executeWorkerDeterministicQuery,
+  getActiveViewContext,
   getAgentDigest,
 } from "./data-hub";
+import {
+  isAdvisoryQuery,
+  isExplicitSourceDbIntent,
+  normalizeQueryText,
+} from "./query-engine";
+import {
+  extractSourceSearchParams,
+  formatSourceSearchResult,
+  searchSourceDb,
+} from "./source-db";
 import {
   getVaultStatus,
   getUnlockedVaultSync,
@@ -71,11 +83,21 @@ async function resolveUsableVault(
   return tryAutoUnlockVault();
 }
 
+let mainThreadSourceWired = false;
+
+function ensureMainThreadAdapters(): void {
+  wireDefaultAdapters();
+  if (!mainThreadSourceWired) {
+    registerSectionAdapter(sourceAdapter);
+    mainThreadSourceWired = true;
+  }
+}
+
 async function runAiPath(
   prompt: string,
   options: AskAgentOptions = {},
 ): Promise<AgentQueryResult> {
-  wireDefaultAdapters();
+  ensureMainThreadAdapters();
   const readOnlyMode = Boolean(options.readOnlyMode);
   const digest = await getAgentDigest();
   const vault = await resolveUsableVault(options.vault);
@@ -107,10 +129,14 @@ async function runAiPath(
   }
 
   const toolContext = await buildMainThreadToolContext({ readOnlyMode });
-  const tools = getAllAgentTools({
+  const isAnalysisOrOpinion =
+    Boolean(options.forceAi) || isAdvisoryQuery(normalizeQueryText(prompt));
+  const allTools = getAllAgentTools({
     readOnlyOnly: readOnlyMode,
-    section: options.section,
   });
+  const tools = isAnalysisOrOpinion
+    ? allTools
+    : allTools.filter((t) => t.name !== "query_source_db_sql");
 
   try {
     const out = await callLlmWithTools({
@@ -167,16 +193,22 @@ async function runAiPath(
 /**
  * Primary hybrid router entry point:
  * 1) Attempts 0-token deterministic execution inside the Web Worker unless forceAi is set.
- * 2) Escalates advisory/why/opinion/ambiguous queries (or forceAi) to LLM with compact digest & tools.
+ * 2) Attempts 0-token direct SQLite source search (/source-db/search) for factual/historical lookups.
+ * 3) Escalates advisory/why/opinion/ambiguous queries (or forceAi) to LLM with compact digest & tools.
  */
 export async function askAgent(
   input: string,
   options: AskAgentOptions = {},
 ): Promise<AgentQueryResult> {
-  wireDefaultAdapters();
+  ensureMainThreadAdapters();
   const readOnlyMode = Boolean(options.readOnlyMode);
+  const viewCtx = getActiveViewContext();
+  const effectiveOptions: AskAgentOptions = {
+    ...options,
+    section: options.section ?? viewCtx.activeSection,
+  };
 
-  if (!options.forceAi) {
+  if (!effectiveOptions.forceAi) {
     const deterministic = await executeWorkerDeterministicQuery(input, {
       readOnlyMode,
     });
@@ -188,9 +220,51 @@ export async function askAgent(
           : undefined,
       };
     }
+
+    // 0-token SQLite source-file search before escalating non-advisory lookups to AI
+    const norm = normalizeQueryText(input);
+    if (!isAdvisoryQuery(norm)) {
+      const toolContext = await buildMainThreadToolContext({ readOnlyMode });
+      const reports = Array.isArray(toolContext.datasets?.sales)
+        ? (toolContext.datasets.sales as any[])
+        : [];
+      const explicitSource = isExplicitSourceDbIntent(norm, reports);
+      const { q, date } = extractSourceSearchParams(input, toolContext);
+
+      if (q || date) {
+        try {
+          const searchRes = await searchSourceDb({ q, date, limit: 50 });
+          if (searchRes.ok && (searchRes.rows.length > 0 || explicitSource)) {
+            const formatted = formatSourceSearchResult(
+              searchRes,
+              q || date || "بحث المصدر",
+            );
+            return {
+              ...formatted,
+              actions: formatted.actions
+                ? sanitizeReadOnlyActions(formatted.actions, readOnlyMode)
+                : undefined,
+            };
+          }
+        } catch (err) {
+          if (explicitSource) {
+            const msg =
+              err instanceof Error
+                ? err.message
+                : "تعذر الاتصال بقاعدة الملفات المصدرية على الكمبيوتر.";
+            return {
+              answer: msg,
+              source: "fallback",
+              section: "source",
+              errorCode: "NETWORK",
+            };
+          }
+        }
+      }
+    }
   }
 
-  return runAiPath(input, options);
+  return runAiPath(input, effectiveOptions);
 }
 
 /**
@@ -225,6 +299,7 @@ ${JSON.stringify(compactPrior)}
 
   const res = await runAiPath(prompt, {
     ...options,
+    forceAi: true,
     section: options.section ?? priorResult.section,
   });
 

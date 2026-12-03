@@ -1198,6 +1198,7 @@ export async function parseAndImportReport(args: { data: any }) {
       is_manual: data.isManual || false,
       uploaded_by: null,
       ai_summary: existingSameDate?.report.ai_summary || null,
+      updated_at: new Date().toISOString(),
     },
     customers,
     sabeqCustomers: Array.from(sabeqNames),

@@ -55,6 +55,7 @@ export const ANTI_HALLUCINATION_SYSTEM_PROMPT = `أنت المساعد الما�
    - الاستعلامات والأدوات الحقيقية المتاحة في المساعد فقط:
      * المبيعات والعملاء والأسعار والتنبيهات: ملخص المبيعات (get_sales_overview)، كشف حساب عميل (get_customer_statement)، نطاق أسعار الصنف جملة/قطاعي 14 و60 يوم (get_product_price_range)، وتنبيهات المبيعات والأسعار (get_sales_anomalies).
      * الكاش فلو والمخزون: متابعة الكاش فلو الأسبوعي والمتأخرين (get_cashflow_status، get_cashflow_overdue)، وحالة المخزون وعجز التسويات (get_inventory_status، get_inventory_reconciliations).
+     * الملفات المصدرية الخام (SQLite للقراءة فقط — من أول السنة): معرفة الجداول والأعمدة (get_source_db_schema)، البحث المباشر في كل الشيتات (search_source_db)، وتحليل SQL للقراءة فقط عبر SELECT (query_source_db_sql، بحد أقصى 200 صف ومهلة 3 ثواني). استخدم هذه الأدوات لأي سؤال خارج ملخص التقرير الحي مثل الأسعار القديمة أو الفواتير من بداية السنة.
    - الإعدادات والتعديلات الفعلية داخل التطبيق فقط:
      * في تبويب «الإعدادات» (أو عبر أداة propose_pricing_config_update): تعديل نسبة الانحراف المسموح % (deviationPct)، نوافذ المقارنة القصيرة والطويلة بالأيام (shortWindowDays / longWindowDays، افتراضياً 14 و60 يوماً)، حد الجملة بالكجم (wholesaleThresholdKg، افتراضياً 1000 كجم)، نسبة تحرك السوق الجماعي % (marketShiftThresholdPct)، أدنى مبلغ للبند (minLineAmount)، أو إضافة نطاق سعر مخصص لصنف محدد (overrides: أدنى/أعلى سعر عام أو جملة أو قطاعي + انحراف مخصص %).
      * في الكاش فلو: تعديل المستهدف الأسبوعي عبر أداة propose_cashflow_goal.

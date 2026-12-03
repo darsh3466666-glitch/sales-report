@@ -37,7 +37,10 @@ import {
   VaultError,
 } from "@/lib/agent/vault-crypto";
 import { savePricingConfig } from "@/lib/agent/settings-sync";
-import { refreshAgentSection } from "@/lib/agent/data-hub";
+import {
+  getActiveViewContext,
+  refreshAgentSection,
+} from "@/lib/agent/data-hub";
 import { askAgent, askAiAboutResult } from "@/lib/agent/hybrid-router";
 import { sendTelegramAlert } from "@/lib/agent/llm-client";
 import { exportDynamicWorkbook, exportTableToExcel } from "@/lib/export-workbook";
@@ -339,9 +342,11 @@ export function AiAgentDrawer({
       setSending(true);
 
       try {
+        const viewCtx = getActiveViewContext();
         const result = await askAgent(cleanQuestion, {
           readOnlyMode: isReadOnlyView,
           forceAi: options?.forceAi,
+          section: viewCtx.activeSection,
         });
         const assistantMsg: ChatMessage = {
           id: makeMessageId(),
@@ -419,10 +424,14 @@ export function AiAgentDrawer({
     }
     setAiOpinionLoadingId(msg.id);
     try {
+      const viewCtx = getActiveViewContext();
       const opinion = await askAiAboutResult(
         msg.question || msg.text,
         msg.result,
-        { readOnlyMode: isReadOnlyView },
+        {
+          readOnlyMode: isReadOnlyView,
+          section: viewCtx.activeSection,
+        },
       );
       const reply: ChatMessage = {
         id: makeMessageId(),

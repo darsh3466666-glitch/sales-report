@@ -14,3 +14,4 @@ reconciliations_cache.json
 __pycache__/
 *.pyc
 graphify-out/
+.source_index/

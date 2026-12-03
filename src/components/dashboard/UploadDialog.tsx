@@ -66,6 +66,11 @@ export function UploadDialog({ onUploaded }: Props) {
       });
       toast.success(`تم استيراد تقرير ${res.reportDate}`);
       localStorage.setItem("last_manual_upload_date", res.reportDate);
+      window.dispatchEvent(
+        new CustomEvent("agent:invalidate-section", {
+          detail: { section: "sales", reportDate: res.reportDate },
+        }),
+      );
       if (isMounted.current) {
         setCollections(null);
         setInvoices(null);

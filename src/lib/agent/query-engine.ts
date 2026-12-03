@@ -30,7 +30,7 @@ import {
   normalizeRawProductName,
 } from "@/components/dashboard/daily-pricing/pricing-types";
 
-function normalizeQueryText(input: string): string {
+export function normalizeQueryText(input: string): string {
   return normalizeArabicName(input)
     .replace(/[؟?!.,،؛:]/g, " ")
     .replace(/ذ/g, "ز")
@@ -155,7 +155,7 @@ function buildWhatsAppSummary(
   return lines.join("\n");
 }
 
-function attachStandardActions(
+export function attachStandardActions(
   result: AgentQueryResult,
   whatsappTitle: string,
 ): AgentQueryResult {
@@ -206,7 +206,78 @@ function attachStandardActions(
   return { ...result, actions };
 }
 
-function isAdvisoryQuery(norm: string): boolean {
+const ARABIC_MONTH_TO_NUM: Record<string, string> = {
+  يناير: "01",
+  فبراير: "02",
+  مارس: "03",
+  ابريل: "04",
+  أبريل: "04",
+  مايو: "05",
+  يونيو: "06",
+  يونية: "06",
+  يوليو: "07",
+  يولية: "07",
+  اغسطس: "08",
+  أغسطس: "08",
+  سبتمبر: "09",
+  اكتوبر: "10",
+  أكتوبر: "10",
+  نوفمبر: "11",
+  ديسمبر: "12",
+};
+
+export function isExplicitSourceDbIntent(
+  norm: string,
+  reports: any[],
+): boolean {
+  const sourceKeywords = [
+    "اول السنه",
+    "بدايه السنه",
+    "من اول السنه",
+    "سعر قديم",
+    "اسعار قديمه",
+    "اسعار السنه",
+    "فاتوره قديمه",
+    "فواتير قديمه",
+    "الملفات المصدر",
+    "ملفات المصدر",
+    "ملف المصدر",
+    "في الاكسيل",
+    "من الاكسيل",
+    "شيت تحصيل",
+    "اخر فاتوره لعميل",
+    "تقرير حركه الاصناف",
+    "ابحث في المصدر",
+    "دور في المصدر",
+  ];
+  if (sourceKeywords.some((k) => norm.includes(k))) return true;
+
+  const isoMatch = norm.match(/\b(\d{4}-\d{2}(?:-\d{2})?)\b/);
+  if (isoMatch && Array.isArray(reports) && reports.length > 0) {
+    const token = isoMatch[1];
+    const existsInReports = reports.some((r) =>
+      String(r?.report?.report_date || "").startsWith(token),
+    );
+    if (!existsInReports) return true;
+  }
+
+  const currentYear = String(
+    reports?.[0]?.report?.report_date || new Date().toISOString(),
+  ).slice(0, 4);
+  for (const [mName, mNum] of Object.entries(ARABIC_MONTH_TO_NUM)) {
+    if (norm.includes(normalizeQueryText(mName))) {
+      const ym = `${currentYear}-${mNum}`;
+      const exists = (reports || []).some((r) =>
+        String(r?.report?.report_date || "").startsWith(ym),
+      );
+      if (!exists) return true;
+    }
+  }
+
+  return false;
+}
+
+export function isAdvisoryQuery(norm: string): boolean {
   const advisoryTokens = [
     "ليه",
     "لماذا",
@@ -225,6 +296,7 @@ function isAdvisoryQuery(norm: string): boolean {
     "اشرح",
     "فسر",
     "حلل",
+    "تحليل",
     "كيف نحسن",
     "ازاي نزود",
     "نعمل ايه",
@@ -1062,6 +1134,11 @@ export function executeDeterministicQuery(
   const reports = getSortedReports(context);
   const cf = context.datasets?.cashflow as any;
 
+  // 2.5 Historical / source-file-only queries escalate out of local report JSON to 0-token SQLite / AI
+  if (isExplicitSourceDbIntent(norm, reports)) {
+    return null;
+  }
+
   // 3. Explicit goal update or pricing config update command (confirmation-gated!)
   if (
     (norm.includes("مستهدف") ||
@@ -1634,8 +1711,14 @@ export function executeDeterministicQuery(
   const cmpRes = handleDateComparison(raw, norm, reports);
   if (cmpRes) return cmpRes;
 
-  // 12. General today's sales summary
+  // 12. General today's / currently-viewed sales summary
+  const asksCurrentScreenReport =
+    norm.includes("المعروض") ||
+    norm.includes("التقرير ده") ||
+    norm.includes("هذا التقرير") ||
+    norm.includes("ملخص التقرير");
   if (
+    asksCurrentScreenReport ||
     hasArabicTerm(norm, [
       "ملخص اليوم",
       "مبيعات اليوم",
@@ -1653,11 +1736,18 @@ export function executeDeterministicQuery(
       .getTools()
       .find((t) => t.name === "get_sales_overview");
     if (overviewTool) {
+      const targetDate = context.selectedReportDate || undefined;
       const res = overviewTool.execute(
-        { limit: 10 },
+        {
+          limit: 10,
+          ...(targetDate ? { date: targetDate } : {}),
+        },
         context,
       ) as AgentQueryResult;
-      return attachStandardActions(res, "ملخص مبيعات اليوم");
+      return attachStandardActions(
+        res,
+        targetDate ? `ملخص مبيعات ${targetDate}` : "ملخص مبيعات اليوم",
+      );
     }
   }
 

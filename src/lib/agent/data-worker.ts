@@ -13,18 +13,22 @@ import {
 import { getRegisteredAdapters } from "./registry";
 import { wireDefaultAdapters } from "./adapters";
 import { executeDeterministicQuery } from "./query-engine";
+import { mergeSalesReportsByDate } from "../report-merge";
 
 export interface WorkerInitPayload {
   baseUrl?: string;
   pricingConfig?: PriceRangeConfig;
   alertAcks?: AlertAcksMap;
   cashflowGoalOverride?: CashflowGoalOverride | null;
+  localSalesReports?: unknown[];
 }
 
 export interface WorkerSettingsPayload {
   pricingConfig?: PriceRangeConfig;
   alertAcks?: AlertAcksMap;
   cashflowGoalOverride?: CashflowGoalOverride | null;
+  activeSection?: AgentSectionId;
+  selectedReportDate?: string;
 }
 
 export type WorkerRequestType =
@@ -98,6 +102,9 @@ export function createAgentWorkerEngine(options?: {
   };
   let alertAcks: AlertAcksMap = {};
   let cashflowGoalOverride: CashflowGoalOverride | null = null;
+  let localSalesReports: unknown[] = [];
+  let activeSection: AgentSectionId | undefined;
+  let selectedReportDate: string | undefined;
   let datasets: Record<string, unknown> = {};
   let anomalies: AgentAnomaly[] = [];
   let digest: CompactContextDigest = {
@@ -116,6 +123,8 @@ export function createAgentWorkerEngine(options?: {
       alertAcks,
       readOnlyMode,
       baseUrl,
+      ...(activeSection ? { activeSection } : {}),
+      ...(selectedReportDate ? { selectedReportDate } : {}),
     };
   }
 
@@ -189,6 +198,8 @@ export function createAgentWorkerEngine(options?: {
 
     digest = {
       generatedAt: new Date().toISOString(),
+      ...(activeSection ? { activeSection } : {}),
+      ...(selectedReportDate ? { selectedReportDate } : {}),
       sales: salesDigest,
       cashflow: cashflowDigest,
       inventory: inventoryDigest,
@@ -207,7 +218,14 @@ export function createAgentWorkerEngine(options?: {
     };
   }
 
-  async function refresh(section?: AgentSectionId): Promise<void> {
+  async function refresh(
+    section?: AgentSectionId,
+    incomingLocalSalesReports?: unknown[],
+  ): Promise<void> {
+    if (Array.isArray(incomingLocalSalesReports)) {
+      localSalesReports = incomingLocalSalesReports;
+    }
+
     const targets: Array<{ key: string; file: string }> = [];
     if (!section || section === "sales" || section === "pricing") {
       targets.push({ key: "sales", file: "sales_data.json" });
@@ -237,6 +255,18 @@ export function createAgentWorkerEngine(options?: {
         nextDatasets[res.value.key] = res.value.data;
       }
     }
+
+    if (
+      (!section || section === "sales" || section === "pricing") &&
+      localSalesReports.length > 0
+    ) {
+      nextDatasets.sales = mergeSalesReportsByDate(
+        nextDatasets.sales,
+        localSalesReports,
+        false,
+      );
+    }
+
     datasets = nextDatasets;
     hasLoadedOnce = true;
     await recompute();
@@ -255,6 +285,9 @@ export function createAgentWorkerEngine(options?: {
     if (payload?.cashflowGoalOverride !== undefined) {
       cashflowGoalOverride = payload.cashflowGoalOverride;
     }
+    if (Array.isArray(payload?.localSalesReports)) {
+      localSalesReports = payload.localSalesReports;
+    }
     await refresh();
   }
 
@@ -269,6 +302,12 @@ export function createAgentWorkerEngine(options?: {
     }
     if (payload?.cashflowGoalOverride !== undefined) {
       cashflowGoalOverride = payload.cashflowGoalOverride;
+    }
+    if (payload && "activeSection" in payload) {
+      activeSection = payload.activeSection;
+    }
+    if (payload && "selectedReportDate" in payload) {
+      selectedReportDate = payload.selectedReportDate;
     }
     if (hasLoadedOnce) {
       await recompute();
@@ -337,6 +376,9 @@ if (isDedicatedWorker) {
         case "refresh":
           await engine.refresh(
             msg.payload?.section as AgentSectionId | undefined,
+            Array.isArray(msg.payload?.localSalesReports)
+              ? msg.payload.localSalesReports
+              : undefined,
           );
           data = { ok: true };
           break;
