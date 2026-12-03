@@ -52,7 +52,7 @@ import {
   savePricingConfig,
   subscribePricingConfig,
 } from "@/lib/agent/settings-sync";
-import { sendTelegramAlert } from "@/lib/agent/llm-client";
+import { fetchTelegramChatId, sendTelegramAlert } from "@/lib/agent/llm-client";
 import { refreshAgentSection } from "@/lib/agent/data-hub";
 import { TARGET_PRICING_PRODUCTS } from "@/components/dashboard/daily-pricing/pricing-types";
 import { fmtNumber } from "@/lib/formatters";
@@ -99,6 +99,7 @@ export function AgentSettingsTab() {
   const [unlockPinInput, setUnlockPinInput] = useState("");
   const [savingVault, setSavingVault] = useState(false);
   const [testingTelegram, setTestingTelegram] = useState(false);
+  const [fetchingChatId, setFetchingChatId] = useState(false);
   const [tokenUsage, setTokenUsage] = useState(() => getDailyTokenUsage());
 
   // 2. Synced Non-Secret Pricing Config state
@@ -324,6 +325,31 @@ export function AgentSettingsTab() {
     setDailyTokenCap(DEFAULT_DAILY_TOKEN_CAP);
     notifyVaultChanged();
     toast.success("تم مسح الخزنة المحلية بالكامل");
+  };
+
+  const handleAutoDetectTelegramChatId = async () => {
+    const botToken =
+      tgTokenInput.trim() || unlockedVault?.telegramBotToken || "";
+    if (!botToken) {
+      toast.error("أدخل Telegram Bot Token أولاً");
+      return;
+    }
+    setFetchingChatId(true);
+    try {
+      const res = await fetchTelegramChatId(botToken);
+      if (res.ok && res.chatId) {
+        setTgChatId(res.chatId);
+        toast.success(
+          `تم جلب Chat ID (${res.chatId}${res.chatName ? ` — ${res.chatName}` : ""}) — اضغط حفظ الخزنة`,
+        );
+      } else {
+        toast.error(res.error || "تعذر جلب Chat ID تلقائياً");
+      }
+    } catch {
+      toast.error("تعذر الاتصال بواجهة تيليجرام");
+    } finally {
+      setFetchingChatId(false);
+    }
   };
 
   const handleTestTelegram = async () => {
@@ -798,20 +824,32 @@ export function AgentSettingsTab() {
 
             {/* Telegram Settings (local-only) */}
             <div className="rounded-xl bg-[var(--surface-elevated)] p-3 border border-border/40 space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-xs font-black text-foreground flex items-center gap-1.5">
                   <Send className="w-3.5 h-3.5 text-sky-500" />
                   إشعارات تليجرام (محلي فقط)
                 </span>
-                <button
-                  type="button"
-                  disabled={testingTelegram}
-                  onClick={handleTestTelegram}
-                  className="min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-card border border-border/50 hover:border-sky-500 text-foreground inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                >
-                  <Send className="w-3 h-3 text-sky-500" />
-                  <span>{testingTelegram ? "جاري الاختبار..." : "اختبار تليجرام"}</span>
-                </button>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    disabled={fetchingChatId}
+                    onClick={handleAutoDetectTelegramChatId}
+                    className="min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-card border border-border/50 hover:border-primary text-foreground inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    <span>
+                      {fetchingChatId ? "جاري الجلب..." : "جلب Chat ID تلقائياً"}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={testingTelegram}
+                    onClick={handleTestTelegram}
+                    className="min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-card border border-border/50 hover:border-sky-500 text-foreground inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    <Send className="w-3 h-3 text-sky-500" />
+                    <span>{testingTelegram ? "جاري الاختبار..." : "اختبار تليجرام"}</span>
+                  </button>
+                </div>
               </div>
 
               <div className="grid sm:grid-cols-2 gap-2.5">

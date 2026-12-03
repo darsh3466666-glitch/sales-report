@@ -723,6 +723,80 @@ export async function callLlmWithTools(
 }
 
 /**
+ * Queries Telegram getUpdates to auto-detect the user's (or group's) Chat ID
+ * after they send /start to their bot.
+ */
+export async function fetchTelegramChatId(botToken: string): Promise<{
+  ok: boolean;
+  chatId?: string;
+  chatName?: string;
+  error?: string;
+}> {
+  const token = String(botToken || "").trim();
+  if (!token || !token.includes(":")) {
+    return {
+      ok: false,
+      error: "أدخل Telegram Bot Token الصحيح أولاً (يحتوي على نقطتين :).",
+    };
+  }
+  const botId = token.split(":")[0]?.trim();
+
+  try {
+    const res = await fetch(
+      `https://api.telegram.org/bot${encodeURIComponent(token)}/getUpdates?limit=25`,
+      {
+        method: "GET",
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      },
+    );
+    if (!res.ok) {
+      const errData = await res.text().catch(() => "");
+      return {
+        ok: false,
+        error: redactApiKeys(
+          `فشل قراءة التحديثات (${res.status}): ${errData.slice(0, 140)}`,
+        ),
+      };
+    }
+    type TelegramChatInfo = {
+      id?: number | string;
+      title?: string;
+      username?: string;
+      first_name?: string;
+    };
+    const json = (await res.json()) as {
+      ok?: boolean;
+      result?: Array<{
+        message?: { chat?: TelegramChatInfo; from?: { is_bot?: boolean } };
+        my_chat_member?: { chat?: TelegramChatInfo };
+        channel_post?: { chat?: TelegramChatInfo };
+      }>;
+    };
+
+    const updates = [...(json.result ?? [])].reverse();
+    for (const u of updates) {
+      const chat =
+        u.message?.chat ?? u.my_chat_member?.chat ?? u.channel_post?.chat;
+      if (!chat || chat.id === undefined || chat.id === null) continue;
+      const candidateId = String(chat.id);
+      if (botId && candidateId === botId) continue;
+      const chatName =
+        chat.title || chat.first_name || chat.username || candidateId;
+      return { ok: true, chatId: candidateId, chatName };
+    }
+
+    return {
+      ok: false,
+      error:
+        "لم يصل للبوت أي رسالة بعد — افتح البوت في تيليجرام وأرسل له /start ثم اضغط الزر مرة أخرى.",
+    };
+  } catch (err) {
+    const classified = classifyError(err);
+    return { ok: false, error: classified.message };
+  }
+}
+
+/**
  * Sends a Telegram alert using application/x-www-form-urlencoded (URLSearchParams)
  * to avoid static-SPA CORS preflight errors on GitHub Pages.
  */
@@ -737,6 +811,15 @@ export async function sendTelegramAlert(
       ok: false,
       error:
         "يرجى إدخال رمز بوت تيليجرام (Bot Token) ومعرف المحادثة (Chat ID) أولاً.",
+    };
+  }
+
+  const botId = token.split(":")[0]?.trim();
+  if (botId && chatId === botId) {
+    return {
+      ok: false,
+      error:
+        "الرقم المدخل في Chat ID هو معرف البوت نفسه وليس حسابك! أرسل /start للبوت في تيليجرام ثم اضغط زر «جلب Chat ID تلقائياً».",
     };
   }
 
@@ -766,6 +849,21 @@ export async function sendTelegramAlert(
     );
     if (!res.ok) {
       const errData = await res.text().catch(() => "");
+      const lower = errData.toLowerCase();
+      if (lower.includes("bots can't send messages to bots")) {
+        return {
+          ok: false,
+          error:
+            "خطأ 403: Chat ID يخص بوتاً وليس حسابك الشخصي. أرسل /start للبوت في تيليجرام ثم اضغط «جلب Chat ID تلقائياً».",
+        };
+      }
+      if (lower.includes("chat not found") || lower.includes("bot was blocked")) {
+        return {
+          ok: false,
+          error:
+            "تعذر الوصول للمحادثة: افتح البوت في تيليجرام واضغط Start (/start) أولاً وتأكد من صحة Chat ID.",
+        };
+      }
       return {
         ok: false,
         error: redactApiKeys(
