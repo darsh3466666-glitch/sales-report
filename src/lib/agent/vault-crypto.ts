@@ -11,7 +11,7 @@ export const DEFAULT_FREELLM_BASE_URL =
   (typeof import.meta !== "undefined" &&
     (import.meta as { env?: Record<string, string | undefined> }).env
       ?.VITE_FREELLM_BASE_URL) ||
-  "http://localhost:3001/v1";
+  "http://127.0.0.1:31416/v1";
 
 const VAULT_STORAGE_KEY = "gt_agent_vault_v1";
 const DEVICE_SEED_STORAGE_KEY = "gt_agent_device_seed_v1";
@@ -115,10 +115,10 @@ export function inferProviderFromKey(apiKey: string): InferredProviderSpec | nul
   if (/^freellmapi-/i.test(clean)) {
     return {
       provider: "freellmapi",
-      label: "FreeLLMAPI (محلي على localhost:3001)",
+      label: "FreeLLMAPI Router (967M+ توكن — auto)",
       baseUrl: DEFAULT_FREELLM_BASE_URL,
       model: "auto",
-      isLocalOnly: true,
+      isLocalOnly: false,
     };
   }
   if (/^AIza[0-9A-Za-z_-]{16,}$/.test(clean)) {
@@ -396,30 +396,18 @@ function normalizeVaultPayload(
 }
 
 /**
- * Returns enabled keys in priority order: remote cloud providers first (Gemini/Groq/OpenRouter/OpenAI),
- * and local-only `freellmapi` last (or earlier only if configured with a non-localhost remote URL).
+ * Returns enabled keys in priority order:
+ * - FreeLLMAPI (uses live Cloudflare HTTPS tunnel + local CORS proxy) and remote cloud providers
+ *   in the order configured by the user (newly added key first).
  */
 export function buildOrderedCloudPool(
   vault: LocalSecretsVault | null | undefined,
 ): CloudKeyEntry[] {
   if (!vault) return [];
   const normalized = normalizeVaultPayload(vault);
-  const enabled = (normalized.cloudKeys ?? []).filter(
+  return (normalized.cloudKeys ?? []).filter(
     (k) => k.enabled !== false && Boolean(k.apiKey.trim()),
   );
-  const remoteCloud = enabled.filter(
-    (k) => k.provider !== "freellmapi" && !isLocalhostUrl(k.baseUrl),
-  );
-  const remoteTunnelFreeLlm = enabled.filter(
-    (k) => k.provider === "freellmapi" && k.baseUrl && !isLocalhostUrl(k.baseUrl),
-  );
-  const localOnly = enabled.filter(
-    (k) => k.provider === "freellmapi" && (!k.baseUrl || isLocalhostUrl(k.baseUrl)),
-  );
-  const otherLocal = enabled.filter(
-    (k) => k.provider !== "freellmapi" && isLocalhostUrl(k.baseUrl),
-  );
-  return [...remoteCloud, ...remoteTunnelFreeLlm, ...otherLocal, ...localOnly];
 }
 
 export function hasAnyConfiguredAiKey(
@@ -788,11 +776,8 @@ export async function addOrUpdateCloudKey(
     enabled: entry.enabled !== false,
   };
 
-  // Put newly added remote cloud key first so it becomes immediately active
-  const nextKeys =
-    resolvedProvider === "freellmapi"
-      ? [...filtered, newEntry]
-      : [newEntry, ...filtered];
+  // Put newly added key first so it becomes immediately active in the pool
+  const nextKeys = [newEntry, ...filtered];
 
   return saveVault(
     {

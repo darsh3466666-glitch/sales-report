@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+freellm_tunnel.py — بوابة CORS محلية + نفق Cloudflare Quick Tunnel مجاني
+يربط تطبيق FreeLLMAPI المحلي (127.0.0.1:31415 أو 3001) بالمتصفح والموبايل 24/7
+طول ما جهاز الكمبيوتر شغال، ويرفع رابط النفق فقط (بدون أي مفاتيح سرية) إلى Firestore.
+"""
+
+import http.server
+import json
+import os
+import re
+import shutil
+import socketserver
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+
+if sys.stdout is not None:
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+
+if sys.stderr is not None:
+    try:
+        sys.stderr.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+
+CREATE_NO_WINDOW = 0x08000000
+REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LOG_FILE = os.path.join(REPO_DIR, "watcher.log")
+HEARTBEAT_FILE = os.path.join(REPO_DIR, ".tunnel_heartbeat")
+FIREBASE_CFG_FILE = os.path.join(REPO_DIR, "firebase-applet-config.json")
+
+PROXY_HOST = "127.0.0.1"
+PROXY_PORT = 31416
+UPSTREAM_TARGETS = ["http://127.0.0.1:31415", "http://127.0.0.1:3001"]
+TRYCLOUDFLARE_RE = re.compile(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com")
+
+
+def log(msg: str) -> None:
+    ts = time.strftime("%Y-%m-%d %H:%M:%S")
+    line = f"[{ts}] [FreeLLMTunnel] {msg}"
+    if sys.stdout is not None:
+        try:
+            print(line, flush=True)
+        except Exception:
+            pass
+    try:
+        with open(LOG_FILE, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
+
+
+def write_heartbeat(script_mtime: float) -> None:
+    try:
+        with open(HEARTBEAT_FILE, "w", encoding="utf-8") as f:
+            f.write(f"{time.time()}|{os.getpid()}|{script_mtime}")
+    except Exception:
+        pass
+
+
+def find_cloudflared() -> str | None:
+    which = shutil.which("cloudflared")
+    if which and os.path.exists(which):
+        return which
+    candidates = [
+        r"C:\Program Files (x86)\cloudflared\cloudflared.exe",
+        r"C:\Program Files\cloudflared\cloudflared.exe",
+        os.path.join(
+            os.environ.get("LOCALAPPDATA", ""),
+            "Microsoft",
+            "WinGet",
+            "Links",
+            "cloudflared.exe",
+        ),
+    ]
+    for c in candidates:
+        if c and os.path.exists(c):
+            return c
+    return None
+
+
+def push_tunnel_url_to_firestore(tunnel_base_url: str) -> bool:
+    if not os.path.exists(FIREBASE_CFG_FILE):
+        log("firebase-applet-config.json not found; cannot publish tunnel URL.")
+        return False
+    try:
+        with open(FIREBASE_CFG_FILE, "r", encoding="utf-8") as f:
+            cfg = json.load(f)
+        project_id = cfg["projectId"]
+        db_id = cfg["firestoreDatabaseId"]
+        api_key = cfg["apiKey"]
+        endpoint = (
+            f"https://firestore.googleapis.com/v1/projects/{project_id}"
+            f"/databases/{db_id}/documents/ai_settings/freellm_tunnel?key={api_key}"
+        )
+        now_iso = datetime.now(timezone.utc).isoformat()
+        payload = {
+            "fields": {
+                "url": {"stringValue": f"{tunnel_base_url.rstrip('/')}/v1"},
+                "updatedAt": {"stringValue": now_iso},
+                "source": {"stringValue": "cloudflared_quick_tunnel"},
+            }
+        }
+        data = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(
+            endpoint,
+            data=data,
+            method="PATCH",
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=10) as res:
+            if 200 <= res.status < 300:
+                log(f"Published live tunnel URL to Firestore: {tunnel_base_url}/v1")
+                return True
+    except Exception as e:
+        log(f"Warning pushing tunnel URL to Firestore: {e}")
+    return False
+
+
+class CorsProxyHandler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, format: str, *args) -> None:  # noqa: A002
+        return
+
+    def _send_cors_headers(self) -> None:
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header(
+            "Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS"
+        )
+        self.send_header(
+            "Access-Control-Allow-Headers",
+            "Authorization, Content-Type, X-Title, Accept, Origin",
+        )
+        self.send_header("Access-Control-Allow-Private-Network", "true")
+        self.send_header("Access-Control-Max-Age", "86400")
+
+    def do_OPTIONS(self) -> None:  # noqa: N802
+        self.send_response(204)
+        self._send_cors_headers()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _proxy(self, method: str) -> None:
+        if self.path == "/health":
+            body = json.dumps({"ok": True, "targets": UPSTREAM_TARGETS}).encode("utf-8")
+            self.send_response(200)
+            self._send_cors_headers()
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
+        content_len = int(self.headers.get("Content-Length") or "0")
+        req_body = self.rfile.read(content_len) if content_len > 0 else None
+
+        forward_headers = {}
+        for h in ("Authorization", "Content-Type", "Accept", "X-Title"):
+            val = self.headers.get(h)
+            if val:
+                forward_headers[h] = val
+
+        last_err = None
+        for upstream in UPSTREAM_TARGETS:
+            target_url = f"{upstream}{self.path}"
+            req = urllib.request.Request(
+                target_url,
+                data=req_body,
+                headers=forward_headers,
+                method=method,
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    resp_body = resp.read()
+                    self.send_response(resp.status)
+                    self._send_cors_headers()
+                    ct = resp.headers.get("Content-Type") or "application/json; charset=utf-8"
+                    self.send_header("Content-Type", ct)
+                    self.send_header("Content-Length", str(len(resp_body)))
+                    self.end_headers()
+                    self.wfile.write(resp_body)
+                    return
+            except urllib.error.HTTPError as http_err:
+                err_body = http_err.read()
+                self.send_response(http_err.code)
+                self._send_cors_headers()
+                ct = (
+                    http_err.headers.get("Content-Type")
+                    if http_err.headers
+                    else "application/json; charset=utf-8"
+                )
+                self.send_header("Content-Type", ct or "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(err_body)))
+                self.end_headers()
+                self.wfile.write(err_body)
+                return
+            except Exception as exc:
+                last_err = exc
+                continue
+
+        err_payload = json.dumps(
+            {
+                "error": {
+                    "message": f"FreeLLMAPI local upstream unreachable ({last_err})",
+                    "type": "upstream_unavailable",
+                }
+            }
+        ).encode("utf-8")
+        self.send_response(502)
+        self._send_cors_headers()
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(err_payload)))
+        self.end_headers()
+        self.wfile.write(err_payload)
+
+    def do_GET(self) -> None:  # noqa: N802
+        self._proxy("GET")
+
+    def do_POST(self) -> None:  # noqa: N802
+        self._proxy("POST")
+
+
+class ThreadingCorsServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def start_cors_proxy() -> ThreadingCorsServer:
+    server = ThreadingCorsServer((PROXY_HOST, PROXY_PORT), CorsProxyHandler)
+    t = threading.Thread(target=server.serve_forever, daemon=True)
+    t.start()
+    log(f"CORS proxy listening on http://{PROXY_HOST}:{PROXY_PORT} -> {UPSTREAM_TARGETS}")
+    return server
+
+
+def main() -> None:
+    script_mtime = os.path.getmtime(__file__)
+    write_heartbeat(script_mtime)
+
+    try:
+        start_cors_proxy()
+    except OSError as e:
+        log(f"Port {PROXY_PORT} already in use ({e}); exiting duplicate instance.")
+        return
+
+    stop_flag = threading.Event()
+
+    def heartbeat_loop() -> None:
+        while not stop_flag.is_set():
+            write_heartbeat(script_mtime)
+            stop_flag.wait(10)
+
+    threading.Thread(target=heartbeat_loop, daemon=True).start()
+
+    while not stop_flag.is_set():
+        cf_bin = find_cloudflared()
+        if not cf_bin:
+            log("cloudflared.exe not found yet; waiting 15s...")
+            time.sleep(15)
+            continue
+
+        log(f"Starting cloudflared Quick Tunnel via {cf_bin} ...")
+        flags = CREATE_NO_WINDOW if os.name == "nt" else 0
+        proc = subprocess.Popen(
+            [
+                cf_bin,
+                "tunnel",
+                "--url",
+                f"http://{PROXY_HOST}:{PROXY_PORT}",
+                "--no-autoupdate",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=flags,
+        )
+
+        published_url = None
+        try:
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                m = TRYCLOUDFLARE_RE.search(line)
+                if m and not published_url:
+                    published_url = m.group(0)
+                    push_tunnel_url_to_firestore(published_url)
+        except Exception as e:
+            log(f"Error reading cloudflared output: {e}")
+
+        code = proc.wait()
+        log(f"cloudflared exited with code {code}; restarting in 5s...")
+        time.sleep(5)
+
+
+if __name__ == "__main__":
+    main()

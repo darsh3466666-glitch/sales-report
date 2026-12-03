@@ -47,10 +47,14 @@ import {
   type VaultStatus,
 } from "@/lib/agent/vault-crypto";
 import {
+  fetchFreellmTunnelUrl,
   fetchPricingConfig,
+  getLocalFreellmTunnelUrl,
   getLocalPricingConfig,
   savePricingConfig,
+  subscribeFreellmTunnelUrl,
   subscribePricingConfig,
+  type FreellmTunnelInfo,
 } from "@/lib/agent/settings-sync";
 import { fetchTelegramChatId, sendTelegramAlert } from "@/lib/agent/llm-client";
 import { refreshAgentSection } from "@/lib/agent/data-hub";
@@ -102,9 +106,12 @@ export function AgentSettingsTab() {
   const [fetchingChatId, setFetchingChatId] = useState(false);
   const [tokenUsage, setTokenUsage] = useState(() => getDailyTokenUsage());
 
-  // 2. Synced Non-Secret Pricing Config state
+  // 2. Synced Non-Secret Pricing Config & FreeLLM Tunnel state
   const [pricingConfig, setPricingConfig] = useState<PriceRangeConfig>(() =>
     getLocalPricingConfig(),
+  );
+  const [tunnelInfo, setTunnelInfo] = useState<FreellmTunnelInfo | null>(() =>
+    getLocalFreellmTunnelUrl(),
   );
   const [savingPricing, setSavingPricing] = useState(false);
 
@@ -148,8 +155,13 @@ export function AgentSettingsTab() {
       .then(setPricingConfig)
       .catch(() => {});
     const unsubPricing = subscribePricingConfig(setPricingConfig);
+    void fetchFreellmTunnelUrl()
+      .then(setTunnelInfo)
+      .catch(() => {});
+    const unsubTunnel = subscribeFreellmTunnelUrl(setTunnelInfo);
     return () => {
       unsubPricing();
+      unsubTunnel();
     };
   }, []);
 
@@ -565,14 +577,20 @@ export function AgentSettingsTab() {
                 </div>
                 <div className="space-y-1.5">
                   {unlockedVault?.cloudKeys?.map((entry) => {
-                    const localOnly =
+                    const hasRemoteBase = Boolean(
+                      entry.baseUrl && !isLocalhostUrl(entry.baseUrl),
+                    );
+                    const hasLiveTunnel =
+                      entry.provider === "freellmapi" && Boolean(tunnelInfo?.url);
+                    const waitingForTunnel =
                       entry.provider === "freellmapi" &&
-                      (!entry.baseUrl || isLocalhostUrl(entry.baseUrl));
+                      !hasRemoteBase &&
+                      !hasLiveTunnel;
                     return (
                       <div
                         key={entry.id}
                         className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[11px] border ${
-                          localOnly
+                          waitingForTunnel
                             ? "border-[var(--coral-ink)]/40 bg-destructive/10"
                             : "border-emerald-500/30 bg-card"
                         }`}
@@ -586,9 +604,14 @@ export function AgentSettingsTab() {
                             <span className="px-1.5 py-0.5 rounded bg-primary/15 text-primary-dark text-[10px] font-mono">
                               {entry.model || "auto"}
                             </span>
-                            {localOnly && (
+                            {hasLiveTunnel && (
+                              <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+                                (متصل عبر النفق السحابي للموبايل)
+                              </span>
+                            )}
+                            {waitingForTunnel && (
                               <span className="text-[10px] font-bold text-[var(--coral-ink)]">
-                                (محلي فقط — لا يعمل من الموبايل)
+                                (بانتظار نفق الكمبيوتر — يعمل محلياً على الجهاز)
                               </span>
                             )}
                           </div>
@@ -816,7 +839,18 @@ export function AgentSettingsTab() {
                 {provider === "freellmapi" && (
                   <p className="text-[10px] font-semibold text-muted-foreground leading-relaxed">
                     يعمل تلقائياً مع FreeLLMAPI على {DEFAULT_FREELLM_BASE_URL} بنموذج{" "}
-                    <span className="font-mono font-bold">auto</span> (يتطلب تشغيل FreeLLMAPI على الجهاز؛ وللموبايل استخدم رابط Tunnel أو مفتاح Gemini).
+                    <span className="font-mono font-bold">auto</span>
+                    {tunnelInfo?.url ? (
+                      <>
+                        {" "}
+                        — النفق السحابي للموبايل متصل الآن:{" "}
+                        <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                          {tunnelInfo.url}
+                        </span>
+                      </>
+                    ) : (
+                      " (يتم مزامنة رابط النفق السحابي تلقائياً عند تشغيل الكمبيوتر)."
+                    )}
                   </p>
                 )}
               </div>

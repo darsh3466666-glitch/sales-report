@@ -32,6 +32,8 @@ REPO_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_FILE = os.path.join(REPO_DIR, 'watcher.log')
 HEARTBEAT_FILE = os.path.join(REPO_DIR, '.watcher_heartbeat')
 WATCHER_SCRIPT = os.path.join(REPO_DIR, 'sales_watcher.py')
+TUNNEL_HEARTBEAT_FILE = os.path.join(REPO_DIR, '.tunnel_heartbeat')
+TUNNEL_SCRIPT = os.path.join(REPO_DIR, 'scripts', 'freellm_tunnel.py')
 
 
 def log(msg):
@@ -89,11 +91,15 @@ def stop_stale_pid(pid):
         log(f"Warning terminating stale PID {pid}: {e}")
 
 
-def is_daemon_healthy(max_age_seconds=60):
-    if not os.path.exists(HEARTBEAT_FILE):
+def is_daemon_healthy(
+    heartbeat_path=HEARTBEAT_FILE,
+    script_path=WATCHER_SCRIPT,
+    max_age_seconds=60,
+):
+    if not os.path.exists(heartbeat_path):
         return False
     try:
-        with open(HEARTBEAT_FILE, 'r', encoding='utf-8') as f:
+        with open(heartbeat_path, 'r', encoding='utf-8') as f:
             content = f.read().strip()
         if not content:
             return False
@@ -107,15 +113,15 @@ def is_daemon_healthy(max_age_seconds=60):
             log(f"Heartbeat PID {pid} is no longer running.")
             return False
 
-        disk_mtime = os.path.getmtime(WATCHER_SCRIPT) if os.path.exists(WATCHER_SCRIPT) else 0.0
+        disk_mtime = os.path.getmtime(script_path) if os.path.exists(script_path) else 0.0
         if len(parts) >= 3:
             running_mtime = float(parts[2])
             if abs(running_mtime - disk_mtime) > 0.01:
-                log(f"Watcher script changed on disk ({running_mtime} -> {disk_mtime}); forcing restart.")
+                log(f"Script changed on disk ({running_mtime} -> {disk_mtime}); forcing restart.")
                 stop_stale_pid(pid)
                 return False
         elif disk_mtime > ts:
-            log("Legacy watcher heartbeat lacks script version; forcing restart.")
+            log("Legacy heartbeat lacks script version; forcing restart.")
             stop_stale_pid(pid)
             return False
 
@@ -124,8 +130,8 @@ def is_daemon_healthy(max_age_seconds=60):
         return False
 
 
-def revive_daemon():
-    log("Watcher daemon is missing, stale, or dead. Reviving now...")
+def revive_daemon(script_path=WATCHER_SCRIPT, label="sales_watcher"):
+    log(f"{label} daemon is missing, stale, or dead. Reviving now...")
 
     python_exe = sys.executable
     pythonw_exe = python_exe.replace("python.exe", "pythonw.exe")
@@ -135,20 +141,23 @@ def revive_daemon():
     try:
         flags = CREATE_NO_WINDOW | DETACHED_PROCESS if os.name == 'nt' else 0
         subprocess.Popen(
-            [pythonw_exe, WATCHER_SCRIPT],
+            [pythonw_exe, script_path],
             cwd=REPO_DIR,
             creationflags=flags,
             close_fds=True,
         )
-        log("Spawned fresh sales_watcher daemon via pythonw.")
+        log(f"Spawned fresh {label} daemon via pythonw.")
     except Exception as e:
-        log(f"Failed to spawn daemon: {e}")
+        log(f"Failed to spawn {label} daemon: {e}")
 
 
 def main():
-    if is_daemon_healthy(max_age_seconds=60):
-        return
-    revive_daemon()
+    if not is_daemon_healthy(HEARTBEAT_FILE, WATCHER_SCRIPT, max_age_seconds=60):
+        revive_daemon(WATCHER_SCRIPT, "sales_watcher")
+    if os.path.exists(TUNNEL_SCRIPT) and not is_daemon_healthy(
+        TUNNEL_HEARTBEAT_FILE, TUNNEL_SCRIPT, max_age_seconds=60
+    ):
+        revive_daemon(TUNNEL_SCRIPT, "freellm_tunnel")
 
 
 if __name__ == '__main__':

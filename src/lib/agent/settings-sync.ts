@@ -30,11 +30,13 @@ export const AI_SETTINGS_DOCS = {
   PRICING_CONFIG: "pricing_config",
   ALERT_ACKS: "alert_acks",
   CASHFLOW_GOAL_OVERRIDE: "cashflow_goal_override",
+  FREELM_TUNNEL: "freellm_tunnel",
 } as const;
 
 const LS_PRICING_CONFIG_KEY = "gt_ai_pricing_config_v1";
 const LS_ALERT_ACKS_KEY = "gt_ai_alert_acks_v1";
 const LS_CASHFLOW_GOAL_KEY = "gt_ai_cashflow_goal_override_v1";
+const LS_FREELM_TUNNEL_KEY = "gt_ai_freellm_tunnel_v1";
 
 const FORBIDDEN_SECRET_KEYS = new Set([
   "key_vault",
@@ -635,4 +637,77 @@ export function subscribeCashflowGoalOverride(
     unsubSnapshot();
     window.removeEventListener("storage", onStorage);
   };
+}
+
+export interface FreellmTunnelInfo {
+  url: string;
+  updatedAt: string;
+  source?: string;
+}
+
+function normalizeTunnelInfo(raw: unknown): FreellmTunnelInfo | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const url = String(obj.url ?? "").trim().replace(/\/+$/, "");
+  if (!url.startsWith("https://")) return null;
+  return {
+    url,
+    updatedAt: String(obj.updatedAt ?? ""),
+    source: typeof obj.source === "string" ? obj.source : undefined,
+  };
+}
+
+export function getLocalFreellmTunnelUrl(): FreellmTunnelInfo | null {
+  const raw = safeReadLocal(LS_FREELM_TUNNEL_KEY);
+  if (!raw) return null;
+  try {
+    return normalizeTunnelInfo(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchFreellmTunnelUrl(): Promise<FreellmTunnelInfo | null> {
+  const local = getLocalFreellmTunnelUrl();
+  if (typeof window === "undefined") return local;
+  try {
+    const snap = await fetchSettingDocServerFirst(
+      AI_SETTINGS_DOCS.FREELM_TUNNEL,
+      3000,
+    );
+    if (!snap.exists()) return local;
+    const remote = normalizeTunnelInfo(snap.data());
+    if (remote) {
+      safeWriteLocal(LS_FREELM_TUNNEL_KEY, JSON.stringify(remote));
+      return remote;
+    }
+  } catch {
+    // ignore transient offline/Firestore errors
+  }
+  return local;
+}
+
+export function subscribeFreellmTunnelUrl(
+  cb: (info: FreellmTunnelInfo | null) => void,
+): () => void {
+  if (typeof window === "undefined") return () => {};
+  const ref = doc(db, AI_SETTINGS_COLLECTION, AI_SETTINGS_DOCS.FREELM_TUNNEL);
+  const unsubSnapshot = onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        cb(getLocalFreellmTunnelUrl());
+        return;
+      }
+      const remote = normalizeTunnelInfo(snap.data());
+      if (remote) {
+        safeWriteLocal(LS_FREELM_TUNNEL_KEY, JSON.stringify(remote));
+        cb(remote);
+      }
+    },
+    (err) => {
+      console.warn("freellm_tunnel listener warning:", err);
+    },
+  );
+  return () => unsubSnapshot();
 }

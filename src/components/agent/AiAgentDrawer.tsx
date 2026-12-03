@@ -292,8 +292,8 @@ export function AiAgentDrawer({
 
           window.dispatchEvent(new CustomEvent("agent:vault-changed"));
           if (detected.provider === "freellmapi") {
-            toast.warning(
-              "تم حفظ المفتاح، لكنه يعتمد على خادم محلي (localhost:3001) ولن يعمل من الموبايل — يفضل إضافة مفتاح Gemini أو Groq.",
+            toast.success(
+              "تم حفظ مفتاح FreeLLMAPI — يعمل تلقائياً عبر نفق الكمبيوتر السحابي على كل الأجهزة",
             );
           } else {
             toast.success("تم إضافة المفتاح إلى الموجه السحابي التلقائي (auto)");

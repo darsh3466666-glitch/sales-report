@@ -26,11 +26,16 @@ import {
   AUTO_MODEL_CHAINS,
   buildOrderedCloudPool,
   defaultBaseUrlForProvider,
+  DEFAULT_FREELLM_BASE_URL,
   hasAnyConfiguredAiKey,
   isLocalhostUrl,
   isTokenBudgetExceeded,
   redactApiKeys,
 } from "./vault-crypto";
+import {
+  fetchFreellmTunnelUrl,
+  getLocalFreellmTunnelUrl,
+} from "./settings-sync";
 
 const REQUEST_TIMEOUT_MS = 25_000;
 
@@ -133,7 +138,10 @@ interface CloudCandidate {
   baseUrl: string;
 }
 
-function expandCloudCandidates(vault: LocalSecretsVault): CloudCandidate[] {
+function expandCloudCandidates(
+  vault: LocalSecretsVault,
+  liveTunnelUrl?: string | null,
+): CloudCandidate[] {
   const pool = buildOrderedCloudPool(vault);
   const candidates: CloudCandidate[] = [];
   for (const entry of pool) {
@@ -143,6 +151,29 @@ function expandCloudCandidates(vault: LocalSecretsVault): CloudCandidate[] {
       requested && requested !== "auto"
         ? [requested, ...chain.filter((m) => m !== requested)]
         : chain;
+
+    if (entry.provider === "freellmapi") {
+      const urls: string[] = [];
+      const customUrl = (entry.baseUrl || "").trim().replace(/\/+$/, "");
+      if (customUrl && !isLocalhostUrl(customUrl)) {
+        urls.push(customUrl);
+      }
+      if (liveTunnelUrl && !urls.includes(liveTunnelUrl)) {
+        urls.push(liveTunnelUrl);
+      }
+      // Also include local CORS proxy fallback for the host PC
+      const localProxy = DEFAULT_FREELLM_BASE_URL.replace(/\/+$/, "");
+      if (!urls.includes(localProxy)) {
+        urls.push(localProxy);
+      }
+      for (const baseUrl of urls) {
+        for (const model of models) {
+          candidates.push({ entry, model, baseUrl });
+        }
+      }
+      continue;
+    }
+
     const baseUrl = (
       (entry.baseUrl || "").trim() || defaultBaseUrlForProvider(entry.provider)
     ).replace(/\/+$/, "");
@@ -158,10 +189,18 @@ async function runWithCloudAutoFailover<T>(
   vault: LocalSecretsVault,
   executor: (candidate: CloudCandidate) => Promise<T>,
 ): Promise<{ result: T; candidate: CloudCandidate }> {
-  const candidates = expandCloudCandidates(vault);
+  const pool = buildOrderedCloudPool(vault);
+  let liveTunnelUrl: string | null =
+    getLocalFreellmTunnelUrl()?.url ?? null;
+  if (pool.some((k) => k.provider === "freellmapi")) {
+    const fetched = await fetchFreellmTunnelUrl().catch(() => null);
+    if (fetched?.url) liveTunnelUrl = fetched.url;
+  }
+
+  const candidates = expandCloudCandidates(vault, liveTunnelUrl);
   const deadApiKeys = new Set<string>();
   let lastError: LlmClientError | null = null;
-  let sawLocalOnlyFreeLlm = false;
+  let sawFreeLlm = false;
 
   for (const candidate of candidates) {
     if (deadApiKeys.has(candidate.entry.apiKey)) continue;
@@ -171,11 +210,8 @@ async function runWithCloudAutoFailover<T>(
         "تم استهلاك الحد اليومي للتوكنز المحدد في الإعدادات.",
       );
     }
-    if (
-      candidate.entry.provider === "freellmapi" &&
-      isLocalhostUrl(candidate.baseUrl)
-    ) {
-      sawLocalOnlyFreeLlm = true;
+    if (candidate.entry.provider === "freellmapi") {
+      sawFreeLlm = true;
     }
 
     try {
@@ -195,14 +231,12 @@ async function runWithCloudAutoFailover<T>(
   }
 
   if (
-    sawLocalOnlyFreeLlm &&
-    candidates.every(
-      (c) => c.entry.provider === "freellmapi" && isLocalhostUrl(c.baseUrl),
-    )
+    sawFreeLlm &&
+    candidates.every((c) => c.entry.provider === "freellmapi")
   ) {
     throw new LlmClientError(
       "NETWORK",
-      "المفتاح المحفوظ حالياً (freellmapi-) يعتمد على خادم محلي غير متصل (localhost:3001) ولا يعمل على الموبايل أو GitHub Pages. أضف مفتاح Google Gemini (AIza...) أو Groq (gsk_...) المجاني من الإعدادات ليشتغل الموجه السحابي التلقائي 24/7.",
+      "تعذر الوصول إلى خادم FreeLLMAPI على جهاز الكمبيوتر حالياً. تأكد من فتح تطبيق FreeLLMAPI وتشغيل جهاز الكمبيوتر (أو أضف مفتاح Gemini/Groq احتياطي للعمل عند إغلاق الكمبيوتر).",
     );
   }
 

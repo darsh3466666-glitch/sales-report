@@ -65,11 +65,11 @@ service cloud.firestore {
         && request.resource.data.customers is list;
     }
 
-    // 5. Non-secret AI Agent configuration & operational acknowledgments only
+    // 5. Non-secret AI Agent configuration, operational acknowledgments & public tunnel URL only
     match /ai_settings/{settingId} {
-      allow read: if settingId in ['pricing_config', 'alert_acks', 'cashflow_goal_override'];
+      allow read: if settingId in ['pricing_config', 'alert_acks', 'cashflow_goal_override', 'freellm_tunnel'];
       allow delete: if settingId == 'cashflow_goal_override';
-      allow create, update: if settingId in ['pricing_config', 'alert_acks', 'cashflow_goal_override']
+      allow create, update: if settingId in ['pricing_config', 'alert_acks', 'cashflow_goal_override', 'freellm_tunnel']
         && request.resource.data is map
         && hasNoSecretFields(request.resource.data)
         && (settingId != 'pricing_config' || (
@@ -88,6 +88,10 @@ service cloud.firestore {
         && (settingId != 'cashflow_goal_override' || (
           request.resource.data.weeklyGoal is number
           && request.resource.data.weeklyGoal >= 0
+        ))
+        && (settingId != 'freellm_tunnel' || (
+          request.resource.data.url is string
+          && request.resource.data.url.matches('^https://.*')
         ));
     }
   }
