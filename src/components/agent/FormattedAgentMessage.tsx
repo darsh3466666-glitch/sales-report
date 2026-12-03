@@ -1,8 +1,101 @@
 import type { ReactNode } from "react";
+import { Play } from "lucide-react";
 
-function renderInlineMarkdown(text: string): ReactNode[] {
+export interface AgentCommandAction {
+  label: string;
+  prompt?: string;
+  openTab?: "alerts" | "settings";
+}
+
+const TOOL_COMMAND_MAP: Record<string, AgentCommandAction> = {
+  get_sales_overview: {
+    label: "عرض ملخص المبيعات",
+    prompt: "ملخص المبيعات اليوم",
+  },
+  get_customer_statement: {
+    label: "كشف حساب عميل",
+    prompt: "كشف حساب أهم العملاء اليوم",
+  },
+  get_product_price_range: {
+    label: "نطاق أسعار الأصناف",
+    prompt: "نطاقات أسعار الأصناف اليوم",
+  },
+  get_sales_anomalies: {
+    label: "تنبيهات الأسعار والوحدات",
+    prompt: "تنبيهات الأسعار والوحدات",
+  },
+  get_cashflow_status: {
+    label: "تحصيل الكاش فلو الأسبوعي",
+    prompt: "تحصيل الكاش فلو الأسبوعي",
+  },
+  get_cashflow_overdue: {
+    label: "فحص متأخري الكاش فلو",
+    prompt: "من هم العملاء المتأخرون في الكاش فلو؟",
+  },
+  get_inventory_status: {
+    label: "أصناف المخزون الحرجة",
+    prompt: "أصناف المخزون الحرجة",
+  },
+  get_inventory_reconciliations: {
+    label: "تفاصيل عجز التسويات",
+    prompt: "عرض تفاصيل عجز التسويات والمخزون",
+  },
+  get_source_db_schema: {
+    label: "فحص شيتات المصدر",
+    prompt: "ما البيانات المتوفرة في الشيتات المصدرية من بداية السنة؟",
+  },
+  search_source_db: {
+    label: "بحث في فواتير السنة",
+    prompt: "ابحث في الفواتير المصدرية عن أعلى الحركات",
+  },
+  query_source_db_sql: {
+    label: "تحليل بيانات بداية السنة",
+    prompt: "حلل مبيعات الأصناف من بداية السنة من قاعدة المصدر",
+  },
+  propose_pricing_config_update: {
+    label: "تعديل قواعد التسعير",
+    openTab: "settings",
+  },
+  propose_cashflow_goal: {
+    label: "مراجعة مستهدف الكاش فلو",
+    prompt: "تحصيل الكاش فلو الأسبوعي",
+  },
+};
+
+const TOOL_TOKEN_REGEX =
+  /(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|\b(?:get_sales_overview|get_customer_statement|get_product_price_range|get_sales_anomalies|get_cashflow_status|get_cashflow_overdue|get_inventory_status|get_inventory_reconciliations|get_source_db_schema|search_source_db|query_source_db_sql|propose_pricing_config_update|propose_cashflow_goal)\b)/g;
+
+function renderActionChip(
+  action: AgentCommandAction,
+  key: number,
+  onRunCommand?: (action: AgentCommandAction) => void,
+): ReactNode {
+  if (!onRunCommand) {
+    return (
+      <span key={key} className="font-black text-primary-dark">
+        {action.label}
+      </span>
+    );
+  }
+  return (
+    <button
+      key={key}
+      type="button"
+      onClick={() => onRunCommand(action)}
+      className="inline-flex items-center gap-1 mx-0.5 px-2.5 py-0.5 min-h-[28px] rounded-full bg-primary/15 border border-primary/40 hover:bg-primary/25 text-primary-dark text-[11px] font-black align-middle cursor-pointer transition-colors"
+    >
+      <Play className="w-2.5 h-2.5 shrink-0 fill-current" />
+      <span>{action.label}</span>
+    </button>
+  );
+}
+
+function renderInlineMarkdown(
+  text: string,
+  onRunCommand?: (action: AgentCommandAction) => void,
+): ReactNode[] {
   const tokens: ReactNode[] = [];
-  const pattern = /(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/g;
+  const pattern = new RegExp(TOOL_TOKEN_REGEX.source, "g");
   let lastIdx = 0;
   let match: RegExpExecArray | null;
   let key = 0;
@@ -12,12 +105,21 @@ function renderInlineMarkdown(text: string): ReactNode[] {
       tokens.push(text.slice(lastIdx, match.index));
     }
     const raw = match[0];
-    if (raw.startsWith("**") && raw.endsWith("**")) {
-      tokens.push(
-        <strong key={key++} className="font-black text-foreground">
-          {raw.slice(2, -2)}
-        </strong>,
-      );
+    if (TOOL_COMMAND_MAP[raw]) {
+      tokens.push(renderActionChip(TOOL_COMMAND_MAP[raw], key++, onRunCommand));
+    } else if (raw.startsWith("**") && raw.endsWith("**")) {
+      const inner = raw.slice(2, -2);
+      if (TOOL_COMMAND_MAP[inner.trim()]) {
+        tokens.push(
+          renderActionChip(TOOL_COMMAND_MAP[inner.trim()], key++, onRunCommand),
+        );
+      } else {
+        tokens.push(
+          <strong key={key++} className="font-black text-foreground">
+            {inner}
+          </strong>,
+        );
+      }
     } else if (raw.startsWith("*") && raw.endsWith("*")) {
       tokens.push(
         <strong key={key++} className="font-extrabold text-foreground">
@@ -25,14 +127,21 @@ function renderInlineMarkdown(text: string): ReactNode[] {
         </strong>,
       );
     } else if (raw.startsWith("`") && raw.endsWith("`")) {
-      tokens.push(
-        <code
-          key={key++}
-          className="px-1.5 py-0.5 mx-0.5 rounded-md bg-card border border-border/40 font-mono text-[11px] font-bold tabular-nums text-foreground"
-        >
-          {raw.slice(1, -1)}
-        </code>,
-      );
+      const codeInner = raw.slice(1, -1).trim();
+      if (TOOL_COMMAND_MAP[codeInner]) {
+        tokens.push(
+          renderActionChip(TOOL_COMMAND_MAP[codeInner], key++, onRunCommand),
+        );
+      } else {
+        tokens.push(
+          <code
+            key={key++}
+            className="px-1.5 py-0.5 mx-0.5 rounded-md bg-card border border-border/40 font-mono text-[11px] font-bold tabular-nums text-foreground"
+          >
+            {codeInner}
+          </code>,
+        );
+      }
     }
     lastIdx = pattern.lastIndex;
   }
@@ -67,12 +176,19 @@ function stripOuterBold(text: string): string {
 }
 
 /**
- * Mobile-first Markdown & pipe-table renderer for executive Arabic agent replies.
- * Renders headings, lists, and Markdown tables into structured mobile cards without HTML injection.
+ * Mobile-first Markdown & interactive command renderer for executive Arabic agent replies.
+ * Renders headings, lists, Markdown tables into cards, and executable action chips (`[أزرار: ...]`).
  */
-export function FormattedAgentMessage({ text }: { text: string }) {
+export function FormattedAgentMessage({
+  text,
+  onRunCommand,
+}: {
+  text: string;
+  onRunCommand?: (action: AgentCommandAction) => void;
+}) {
   const lines = String(text || "").split(/\r?\n/);
   const blocks: ReactNode[] = [];
+  const extractedButtons: AgentCommandAction[] = [];
   let idx = 0;
   let blockKey = 0;
 
@@ -85,13 +201,33 @@ export function FormattedAgentMessage({ text }: { text: string }) {
       continue;
     }
 
+    // Parse `[أزرار: خيار 1 | خيار 2]` into dedicated clickable action buttons
+    const buttonsMatch = trimmed.match(/^\[+أزرار[:：]\s*(.+?)\]+$/);
+    if (buttonsMatch) {
+      const parts = buttonsMatch[1]
+        .split("|")
+        .map((p) => p.trim())
+        .filter((p) => p.length > 0 && !p.includes("إيقاف التوريد"));
+      for (const label of parts) {
+        extractedButtons.push({
+          label,
+          prompt: label,
+          openTab:
+            label.includes("الإعدادات") || label.includes("قواعد التسعير")
+              ? "settings"
+              : undefined,
+        });
+      }
+      idx++;
+      continue;
+    }
+
     if (isMarkdownDivider(trimmed)) {
       blocks.push(<hr key={blockKey++} className="border-border/30 my-1.5" />);
       idx++;
       continue;
     }
 
-    // Markdown pipe table -> compact key-value mobile cards (for 2 cols) or bordered mini-table
     const firstTableRow = parsePipeRow(trimmed);
     if (firstTableRow) {
       const tableRows: string[][] = [];
@@ -121,7 +257,7 @@ export function FormattedAgentMessage({ text }: { text: string }) {
                     {stripOuterBold(row[0] ?? "")}
                   </span>
                   <span className="font-black text-foreground text-left tabular-nums break-words">
-                    {renderInlineMarkdown(row[1] ?? "")}
+                    {renderInlineMarkdown(row[1] ?? "", onRunCommand)}
                   </span>
                 </div>
               ))}
@@ -148,7 +284,7 @@ export function FormattedAgentMessage({ text }: { text: string }) {
                     <tr key={rIdx}>
                       {header.map((_, cIdx) => (
                         <td key={cIdx} className="py-1.5 px-2 font-bold tabular-nums">
-                          {renderInlineMarkdown(row[cIdx] ?? "")}
+                          {renderInlineMarkdown(row[cIdx] ?? "", onRunCommand)}
                         </td>
                       ))}
                     </tr>
@@ -162,7 +298,6 @@ export function FormattedAgentMessage({ text }: { text: string }) {
       }
     }
 
-    // Markdown headings or standalone bold header line ending with colon (e.g. **الخلاصة:**)
     const headingMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
     const standaloneBoldHeader =
       !headingMatch && /^\*\*[^*]{2,55}:?\*\*[:：]?$/.test(trimmed);
@@ -182,7 +317,6 @@ export function FormattedAgentMessage({ text }: { text: string }) {
       continue;
     }
 
-    // Bullet lists (-, *, •)
     if (/^(?:[-*•])\s+/.test(trimmed)) {
       const items: string[] = [];
       while (idx < lines.length) {
@@ -200,7 +334,7 @@ export function FormattedAgentMessage({ text }: { text: string }) {
             >
               <span className="text-primary font-black mt-0.5 shrink-0">•</span>
               <span className="min-w-0 flex-1 break-words">
-                {renderInlineMarkdown(item)}
+                {renderInlineMarkdown(item, onRunCommand)}
               </span>
             </li>
           ))}
@@ -209,7 +343,6 @@ export function FormattedAgentMessage({ text }: { text: string }) {
       continue;
     }
 
-    // Numbered lists (1., 2., ...)
     if (/^\d+[.)]\s+/.test(trimmed)) {
       const items: Array<{ num: string; text: string }> = [];
       while (idx < lines.length) {
@@ -229,7 +362,7 @@ export function FormattedAgentMessage({ text }: { text: string }) {
                 {item.num}
               </span>
               <span className="min-w-0 flex-1 break-words">
-                {renderInlineMarkdown(item.text)}
+                {renderInlineMarkdown(item.text, onRunCommand)}
               </span>
             </li>
           ))}
@@ -238,17 +371,35 @@ export function FormattedAgentMessage({ text }: { text: string }) {
       continue;
     }
 
-    // Standard paragraph line
     blocks.push(
       <p
         key={blockKey++}
         className="text-xs sm:text-sm font-bold leading-relaxed break-words"
       >
-        {renderInlineMarkdown(trimmed)}
+        {renderInlineMarkdown(trimmed, onRunCommand)}
       </p>,
     );
     idx++;
   }
 
-  return <div className="space-y-1.5">{blocks}</div>;
+  return (
+    <div className="space-y-1.5">
+      {blocks}
+      {extractedButtons.length > 0 && onRunCommand && (
+        <div className="flex flex-wrap gap-1.5 pt-1.5">
+          {extractedButtons.map((btn, bIdx) => (
+            <button
+              key={bIdx}
+              type="button"
+              onClick={() => onRunCommand(btn)}
+              className="min-h-[34px] px-3 py-1 rounded-full bg-primary/15 border border-primary/40 hover:bg-primary/25 text-primary-dark text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <Play className="w-3 h-3 shrink-0 fill-current" />
+              <span>{btn.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }

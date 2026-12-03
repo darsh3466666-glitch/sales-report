@@ -798,6 +798,15 @@ export function AiAgentDrawer({
                               {/* Answer Text */}
                               <FormattedAgentMessage
                                 text={res?.answer || msg.text}
+                                onRunCommand={(action) => {
+                                  if (action.openTab) {
+                                    onTabChange(action.openTab);
+                                    return;
+                                  }
+                                  if (action.prompt) {
+                                    void submitQuestion(action.prompt);
+                                  }
+                                }}
                               />
 
                               {/* Inline KPI Cards */}
