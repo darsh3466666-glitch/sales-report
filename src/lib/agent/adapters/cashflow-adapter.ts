@@ -72,7 +72,6 @@ export function scanCashflowAnomalies(
 
   const anomalies: AgentAnomaly[] = [];
   const refDate = String(cf.reportDate || cf.weekStart || "");
-  const refMs = refDate ? Date.parse(refDate) : Date.now();
   const customers = Array.isArray(cf.customers) ? cf.customers : [];
   const masterCustomers = Array.isArray(cf.masterCustomers)
     ? cf.masterCustomers
@@ -80,58 +79,6 @@ export function scanCashflowAnomalies(
   const weeklyGoal = getCashflowGoal(context, cf);
   const { totalExpected, totalCollected, remainingToTarget } =
     getEffectiveTotals(cf, weeklyGoal);
-
-  // 1. Overdue customers (sorted by remaining desc)
-  const overdue = customers
-    .filter(
-      (c: any) =>
-        c?.customerName &&
-        c?.dueDate &&
-        refDate &&
-        String(c.dueDate) < refDate &&
-        (Number(c.remaining) || 0) > 0 &&
-        (Number(c.rate) || 0) < 0.9,
-    )
-    .sort(
-      (a: any, b: any) =>
-        (Number(b.remaining) || 0) - (Number(a.remaining) || 0),
-    );
-
-  for (const c of overdue) {
-    const dueMs = Date.parse(String(c.dueDate));
-    const daysOverdue =
-      Number.isFinite(dueMs) && Number.isFinite(refMs)
-        ? Math.max(1, Math.round((refMs - dueMs) / 86_400_000))
-        : 1;
-    const rem = Number(c.remaining) || 0;
-    const isCritical = daysOverdue >= 14 || rem >= 100_000;
-    const slug = normalizeArabicName(c.customerName)
-      .replace(/\s+/g, "_")
-      .slice(0, 40);
-
-    anomalies.push({
-      id: `cf_overdue_${cf.weekStart || refDate}_${slug}`,
-      section: "cashflow",
-      category: "cashflow",
-      severity: isCritical ? "danger" : "warning",
-      title: `متأخر تحصيل (${daysOverdue} يوم): ${c.customerName}`,
-      message: `تاريخ الاستحقاق ${c.dueDate}، المتبقي من المستهدف ${Math.round(rem).toLocaleString("en-US")} ج.م من أصل متوقع ${Math.round(Number(c.expectedAmount) || 0).toLocaleString("en-US")} ج.م (الرصيد الحي ${Math.round(Number(c.currentBalance) || 0).toLocaleString("en-US")} ج.م).`,
-      entityName: String(c.customerName),
-      customerName: String(c.customerName),
-      date: String(c.dueDate),
-      metricValue: rem,
-      baselineValue: Number(c.expectedAmount) || 0,
-      unit: "ج.م",
-      route: "/cashflow",
-      meta: {
-        daysOverdue,
-        currentBalance: Number(c.currentBalance) || 0,
-        expectedAmount: Number(c.expectedAmount) || 0,
-        collected: Number(c.totalCollected ?? c.collectedFromSheet) || 0,
-        notes: c.notes || "",
-      },
-    });
-  }
 
   // 2. Pinned override > live balance
   for (const c of customers) {
