@@ -25,14 +25,18 @@ import {
   type ProductPriceOverride,
 } from "@/lib/agent/types";
 import {
+  addOrUpdateCloudKey,
   clearVault,
   DEFAULT_DAILY_TOKEN_CAP,
   DEFAULT_FREELLM_BASE_URL,
+  defaultBaseUrlForProvider,
   getDailyTokenUsage,
   getUnlockedVaultSync,
   getVaultStatus,
   inferProviderFromKey,
+  isLocalhostUrl,
   lockVault,
+  removeCloudKey,
   removeVaultPin,
   resetDailyTokenUsage,
   saveVault,
@@ -54,20 +58,17 @@ import { TARGET_PRICING_PRODUCTS } from "@/components/dashboard/daily-pricing/pr
 import { fmtNumber } from "@/lib/formatters";
 
 const MODEL_PRESETS: Record<AiProviderId, string[]> = {
-  freellmapi: ["auto", "gemini-2.5-flash", "llama-3.3-70b-versatile"],
-  gemini: ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"],
-  "openai-compatible": [
-    "auto",
-    "gpt-4o-mini",
-    "llama-3.3-70b-versatile",
-    "deepseek-chat",
-  ],
+  "auto-cloud": ["auto"],
+  gemini: ["auto", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"],
+  groq: ["auto", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
+  openrouter: ["auto", "openrouter/auto", "meta-llama/llama-3.3-70b-instruct:free"],
+  "openai-compatible": ["gpt-4o-mini", "auto", "deepseek-chat"],
+  freellmapi: ["auto"],
 };
 
 function defaultModelForProvider(p: AiProviderId): string {
-  if (p === "freellmapi") return "auto";
-  if (p === "gemini") return "gemini-2.5-flash";
-  return "gpt-4o-mini";
+  if (p === "openai-compatible") return "gpt-4o-mini";
+  return "auto";
 }
 
 function notifyVaultChanged(): void {
@@ -84,12 +85,12 @@ export function AgentSettingsTab() {
   const [unlockedVault, setUnlockedVault] = useState<LocalSecretsVault | null>(
     () => getUnlockedVaultSync(),
   );
-  const [provider, setProvider] = useState<AiProviderId>("freellmapi");
+  const [provider, setProvider] = useState<AiProviderId>("gemini");
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [detectedLabel, setDetectedLabel] = useState<string | null>(null);
   const [showApiKey, setShowApiKey] = useState(false);
   const [model, setModel] = useState("auto");
-  const [baseUrl, setBaseUrl] = useState(DEFAULT_FREELLM_BASE_URL);
+  const [baseUrl, setBaseUrl] = useState("");
   const [tgTokenInput, setTgTokenInput] = useState("");
   const [showTgToken, setShowTgToken] = useState(false);
   const [tgChatId, setTgChatId] = useState("");
@@ -121,9 +122,15 @@ export function AgentSettingsTab() {
     setUnlockedVault(v);
     setVaultStatus(getVaultStatus());
     if (v) {
-      setProvider(v.provider);
-      setModel(v.model);
-      setBaseUrl(v.baseUrl || "");
+      const firstCloud =
+        v.cloudKeys?.find((k) => k.enabled !== false && k.provider !== "freellmapi") ??
+        v.cloudKeys?.[0];
+      const nextProv: AiProviderId =
+        firstCloud?.provider ??
+        (v.provider === "auto-cloud" ? "gemini" : v.provider);
+      setProvider(nextProv);
+      setModel(firstCloud?.model || v.model || "auto");
+      setBaseUrl(firstCloud?.baseUrl ?? v.baseUrl ?? "");
       setTgChatId(v.telegramChatId || "");
       setDailyTokenCap(v.dailyTokenCap ?? DEFAULT_DAILY_TOKEN_CAP);
     }
@@ -164,38 +171,70 @@ export function AgentSettingsTab() {
     e.preventDefault();
     setSavingVault(true);
     try {
-      const effectiveApiKey = apiKeyInput.trim() || unlockedVault?.apiKey || "";
-      const inferred = inferProviderFromKey(effectiveApiKey);
-      const nextProvider = inferred?.provider ?? provider;
-      const nextBaseUrl =
-        baseUrl.trim() ||
-        inferred?.baseUrl ||
-        (nextProvider === "freellmapi" ? DEFAULT_FREELLM_BASE_URL : "");
-      const nextModel =
-        model.trim() ||
-        inferred?.model ||
-        defaultModelForProvider(nextProvider);
+      const enteredKey = apiKeyInput.trim();
+      const pinOpt = pinInput.trim() ? { pin: pinInput.trim() } : undefined;
+      let saved: LocalSecretsVault;
 
-      const nextPayload: Partial<LocalSecretsVault> = {
-        provider: nextProvider,
-        apiKey: effectiveApiKey,
-        model: nextModel,
-        baseUrl: nextBaseUrl,
-        telegramBotToken:
-          tgTokenInput.trim() || unlockedVault?.telegramBotToken || "",
-        telegramChatId: tgChatId.trim(),
-        dailyTokenCap: Math.max(0, Number(dailyTokenCap) || 0),
-      };
+      if (enteredKey) {
+        const inferred = inferProviderFromKey(enteredKey);
+        const resolvedProv: Exclude<AiProviderId, "auto-cloud"> =
+          inferred?.provider ??
+          (provider === "auto-cloud" ? "gemini" : provider);
+        const resolvedBaseUrl =
+          baseUrl.trim() ||
+          inferred?.baseUrl ||
+          defaultBaseUrlForProvider(resolvedProv);
+        const resolvedModel =
+          model.trim() || inferred?.model || defaultModelForProvider(resolvedProv);
 
-      const saved = await saveVault(
-        nextPayload,
-        pinInput.trim() ? { pin: pinInput.trim() } : undefined,
-      );
+        const withKey = await addOrUpdateCloudKey(
+          {
+            provider: resolvedProv,
+            label: inferred?.label || resolvedProv,
+            apiKey: enteredKey,
+            model: resolvedModel,
+            baseUrl: resolvedBaseUrl,
+            enabled: true,
+          },
+          pinOpt,
+        );
+        saved = await saveVault(
+          {
+            ...withKey,
+            telegramBotToken:
+              tgTokenInput.trim() || unlockedVault?.telegramBotToken || "",
+            telegramChatId: tgChatId.trim(),
+            dailyTokenCap: Math.max(0, Number(dailyTokenCap) || 0),
+          },
+          pinOpt,
+        );
+      } else {
+        const fallbackProv: Exclude<AiProviderId, "auto-cloud"> =
+          provider === "auto-cloud" ? "gemini" : provider;
+        saved = await saveVault(
+          {
+            ...(unlockedVault ?? {}),
+            provider:
+              (unlockedVault?.cloudKeys?.length ?? 0) > 1
+                ? "auto-cloud"
+                : unlockedVault?.provider ?? fallbackProv,
+            apiKey: unlockedVault?.apiKey || "",
+            model: model.trim() || unlockedVault?.model || "auto",
+            baseUrl: baseUrl.trim(),
+            telegramBotToken:
+              tgTokenInput.trim() || unlockedVault?.telegramBotToken || "",
+            telegramChatId: tgChatId.trim(),
+            dailyTokenCap: Math.max(0, Number(dailyTokenCap) || 0),
+          },
+          pinOpt,
+        );
+      }
+
       syncFromUnlockedVault(saved);
       setDetectedLabel(null);
       setPinInput("");
       notifyVaultChanged();
-      toast.success("تم حفظ الخزنة المشفرة محلياً على هذا الجهاز");
+      toast.success("تم حفظ الموجه السحابي والخزنة المشفرة محلياً");
     } catch (err) {
       toast.error(
         err instanceof VaultError ? err.message : "تعذر حفظ إعدادات الخزنة",
@@ -205,13 +244,30 @@ export function AgentSettingsTab() {
     }
   };
 
+  const handleRemovePoolKey = async (idOrKey: string) => {
+    try {
+      const saved = await removeCloudKey(idOrKey);
+      syncFromUnlockedVault(saved);
+      notifyVaultChanged();
+      toast.success("تم حذف المفتاح من الموجه السحابي");
+    } catch (err) {
+      toast.error(
+        err instanceof VaultError ? err.message : "تعذر حذف المفتاح",
+      );
+    }
+  };
+
   const handleClearApiKey = async () => {
     if (!unlockedVault) return;
     try {
-      const saved = await saveVault({ ...unlockedVault, apiKey: "" });
+      const saved = await saveVault({
+        ...unlockedVault,
+        apiKey: "",
+        cloudKeys: [],
+      });
       syncFromUnlockedVault(saved);
       notifyVaultChanged();
-      toast.success("تم حذف مفتاح الـ AI من الخزنة");
+      toast.success("تم حذف مفاتيح الـ AI من الخزنة");
     } catch (err) {
       toast.error(
         err instanceof VaultError ? err.message : "تعذر حذف المفتاح",
@@ -260,9 +316,9 @@ export function AgentSettingsTab() {
   const handleEraseVault = () => {
     clearVault();
     syncFromUnlockedVault(null);
-    setProvider("freellmapi");
+    setProvider("gemini");
     setModel("auto");
-    setBaseUrl(DEFAULT_FREELLM_BASE_URL);
+    setBaseUrl("");
     setDetectedLabel(null);
     setTgChatId("");
     setDailyTokenCap(DEFAULT_DAILY_TOKEN_CAP);
@@ -466,13 +522,105 @@ export function AgentSettingsTab() {
           </form>
         ) : (
           <form onSubmit={handleSaveVault} className="space-y-3.5">
+            {/* Built-in Cloud Auto-Router Pool Overview */}
+            {(unlockedVault?.cloudKeys?.length ?? 0) > 0 && (
+              <div className="rounded-xl border border-border/50 bg-[var(--surface-elevated)] p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-black text-foreground">
+                    الموجه السحابي التلقائي (Auto-Router Pool • {unlockedVault?.cloudKeys?.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleClearApiKey}
+                    className="text-[10px] font-bold text-[var(--coral-ink)] underline cursor-pointer"
+                  >
+                    مسح كل المفاتيح
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  {unlockedVault?.cloudKeys?.map((entry) => {
+                    const localOnly =
+                      entry.provider === "freellmapi" &&
+                      (!entry.baseUrl || isLocalhostUrl(entry.baseUrl));
+                    return (
+                      <div
+                        key={entry.id}
+                        className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[11px] border ${
+                          localOnly
+                            ? "border-[var(--coral-ink)]/40 bg-destructive/10"
+                            : "border-emerald-500/30 bg-card"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="font-black text-foreground flex items-center gap-1.5 flex-wrap">
+                            <span>{entry.provider.toUpperCase()}</span>
+                            <span className="font-mono text-[10px] text-muted-foreground">
+                              ••••{entry.apiKey.slice(-4)}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-primary/15 text-primary-dark text-[10px] font-mono">
+                              {entry.model || "auto"}
+                            </span>
+                            {localOnly && (
+                              <span className="text-[10px] font-bold text-[var(--coral-ink)]">
+                                (محلي فقط — لا يعمل من الموبايل)
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleRemovePoolKey(entry.id)}
+                          className="text-[10px] font-black text-[var(--coral-ink)] hover:underline shrink-0 cursor-pointer"
+                        >
+                          حذف
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Quick guide for 24/7 free cloud keys */}
+            <div className="rounded-xl border border-primary/25 bg-primary/5 p-2.5 text-[11px] font-semibold text-foreground space-y-1">
+              <p className="font-black text-primary-dark">
+                أضف مفتاح سحابي مجاني ليعمل من الموبايل والكمبيوتر 24/7 (بدون localhost):
+              </p>
+              <div className="flex flex-wrap gap-2 text-[10px] font-bold">
+                <a
+                  href="https://aistudio.google.com/apikey"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline text-primary-dark"
+                >
+                  Google Gemini (AIza...) ↗
+                </a>
+                <a
+                  href="https://console.groq.com/keys"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline text-primary-dark"
+                >
+                  Groq Cloud (gsk_...) ↗
+                </a>
+                <a
+                  href="https://openrouter.ai/keys"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline text-primary-dark"
+                >
+                  OpenRouter (sk-or-v1-...) ↗
+                </a>
+              </div>
+            </div>
+
             {/* Provider */}
             <div className="space-y-1.5">
               <label
                 htmlFor="agent-provider"
                 className="block text-xs font-extrabold text-foreground"
               >
-                مزود الذكاء الاصطناعي (Provider)
+                إضافة / تحديث مزود في الموجه السحابي
               </label>
               <select
                 id="agent-provider"
@@ -481,24 +629,26 @@ export function AgentSettingsTab() {
                   const next = e.target.value as AiProviderId;
                   setProvider(next);
                   setModel(defaultModelForProvider(next));
-                  if (next === "freellmapi") {
-                    setBaseUrl((prev) =>
-                      !prev || prev.includes("api.openai.com")
-                        ? DEFAULT_FREELLM_BASE_URL
-                        : prev,
-                    );
-                  } else if (next === "gemini") {
-                    setBaseUrl("");
+                  if (next !== "auto-cloud") {
+                    setBaseUrl(defaultBaseUrlForProvider(next));
                   }
                 }}
                 className="w-full min-h-[42px] rounded-xl border border-border bg-[var(--surface-elevated)] px-3 py-2 text-xs sm:text-sm font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               >
-                <option value="freellmapi">
-                  FreeLLMAPI — الموجّه الموحد المجاني (اختيار تلقائي: auto)
+                <option value="gemini">
+                  Google Gemini — سحابي مجاني 24/7 (اختيار النموذج: auto)
                 </option>
-                <option value="gemini">Google Gemini (مباشر للموبايل والكمبيوتر)</option>
+                <option value="groq">
+                  Groq Cloud — سحابي فائق السرعة مجاني (اختيار النموذج: auto)
+                </option>
+                <option value="openrouter">
+                  OpenRouter — نماذج متعددة مجانية (اختيار النموذج: auto)
+                </option>
                 <option value="openai-compatible">
-                  OpenAI-Compatible (OpenAI / Groq / DeepSeek / مخصص)
+                  OpenAI-Compatible (OpenAI / DeepSeek / Endpoint مخصص)
+                </option>
+                <option value="freellmapi">
+                  FreeLLMAPI — خادم محلي أو رابط Tunnel (localhost:3001)
                 </option>
               </select>
             </div>
@@ -556,8 +706,8 @@ export function AgentSettingsTab() {
                   }}
                   placeholder={
                     unlockedVault?.apiKey
-                      ? "اتركه فارغاً للإبقاء على المفتاح الحالي، أو ألصق مفتاحاً جديداً..."
-                      : "ألصق مفتاح freellmapi-... أو AIza... أو sk-... هنا"
+                      ? "ألصق مفتاحاً إضافياً (Gemini / Groq / OpenRouter) لإضافته للموجه التلقائي..."
+                      : "ألصق مفتاح AIza... أو gsk_... أو sk-or-v1-... هنا"
                   }
                   className="w-full min-h-[42px] rounded-xl border border-border bg-[var(--surface-elevated)] pl-10 pr-3 py-2 text-xs sm:text-sm font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                 />

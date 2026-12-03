@@ -27,9 +27,11 @@ import type {
   ExportTableSpec,
 } from "@/lib/agent/types";
 import {
+  addOrUpdateCloudKey,
   detectAndExtractApiKey,
   getUnlockedVaultSync,
   getVaultStatus,
+  hasAnyConfiguredAiKey,
   saveVault,
   tryAutoUnlockVault,
   VaultError,
@@ -153,7 +155,7 @@ export function AiAgentDrawer({
   const [printSheetTable, setPrintSheetTable] =
     useState<ExportTableSpec | null>(null);
   const [hasLocalKey, setHasLocalKey] = useState<boolean>(() =>
-    Boolean(getUnlockedVaultSync()?.apiKey),
+    hasAnyConfiguredAiKey(getUnlockedVaultSync()),
   );
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
@@ -166,11 +168,11 @@ export function AiAgentDrawer({
   const refreshLocalKeyStatus = useCallback(async () => {
     const syncVault = getUnlockedVaultSync();
     if (syncVault) {
-      setHasLocalKey(Boolean(syncVault.apiKey));
+      setHasLocalKey(hasAnyConfiguredAiKey(syncVault));
       return;
     }
     const unlocked = await tryAutoUnlockVault();
-    setHasLocalKey(Boolean(unlocked?.apiKey));
+    setHasLocalKey(hasAnyConfiguredAiKey(unlocked));
   }, []);
 
   useEffect(() => {
@@ -260,34 +262,42 @@ export function AiAgentDrawer({
         try {
           const currentVault =
             getUnlockedVaultSync() ?? (await tryAutoUnlockVault());
-          const nextProvider =
-            detected.provider ?? currentVault?.provider ?? "gemini";
-          const nextModel =
-            detected.model ??
-            (currentVault?.provider === nextProvider && currentVault?.model
-              ? currentVault.model
-              : nextProvider === "freellmapi"
-                ? "auto"
-                : nextProvider === "gemini"
-                  ? "gemini-2.5-flash"
-                  : "gpt-4o-mini");
-          const nextBaseUrl =
-            detected.baseUrl !== undefined
-              ? detected.baseUrl
-              : currentVault?.baseUrl;
+          const nextProvider: Exclude<
+            import("@/lib/agent/types").AiProviderId,
+            "auto-cloud"
+          > =
+            detected.provider && detected.provider !== "auto-cloud"
+              ? detected.provider
+              : currentVault?.provider && currentVault.provider !== "auto-cloud"
+                ? currentVault.provider
+                : "gemini";
 
-          await saveVault({
-            ...(currentVault ?? {}),
-            provider: nextProvider,
-            model: nextModel,
-            ...(nextBaseUrl !== undefined ? { baseUrl: nextBaseUrl } : {}),
-            ...(detected.apiKey ? { apiKey: detected.apiKey } : {}),
-            ...(detected.telegramBotToken
-              ? { telegramBotToken: detected.telegramBotToken }
-              : {}),
-          });
+          if (detected.apiKey) {
+            await addOrUpdateCloudKey({
+              provider: nextProvider,
+              apiKey: detected.apiKey,
+              model: detected.model ?? "auto",
+              baseUrl: detected.baseUrl,
+            });
+          }
+
+          if (detected.telegramBotToken) {
+            const latest =
+              getUnlockedVaultSync() ?? (await tryAutoUnlockVault());
+            await saveVault({
+              ...(latest ?? {}),
+              telegramBotToken: detected.telegramBotToken,
+            });
+          }
+
           window.dispatchEvent(new CustomEvent("agent:vault-changed"));
-          toast.success("تم اكتشاف المفتاح وحفظه في الخزنة المحلية المشفرة");
+          if (detected.provider === "freellmapi") {
+            toast.warning(
+              "تم حفظ المفتاح، لكنه يعتمد على خادم محلي (localhost:3001) ولن يعمل من الموبايل — يفضل إضافة مفتاح Gemini أو Groq.",
+            );
+          } else {
+            toast.success("تم إضافة المفتاح إلى الموجه السحابي التلقائي (auto)");
+          }
         } catch (err) {
           toast.error(
             err instanceof VaultError
@@ -772,7 +782,7 @@ export function AiAgentDrawer({
                                   }`}
                                 >
                                   {isLlm
-                                    ? `AI API · ${fmtNumber(tokenCount)} توكنز`
+                                    ? `AI API${res?.usedModel ? ` · ${res.usedModel}` : ""} · ${fmtNumber(tokenCount)} توكنز`
                                     : "محلي · 0 توكنز"}
                                 </span>
 

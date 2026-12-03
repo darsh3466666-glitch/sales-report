@@ -1,4 +1,4 @@
-import type { AiProviderId, LocalSecretsVault } from "./types";
+import type { AiProviderId, CloudKeyEntry, LocalSecretsVault } from "./types";
 
 /**
  * 100% DEVICE-LOCAL VAULT CRYPTOGRAPHY & TOKEN BUDGET TRACKER.
@@ -74,10 +74,36 @@ export interface DetectedApiKeyResult {
 }
 
 export interface InferredProviderSpec {
-  provider: AiProviderId;
+  provider: Exclude<AiProviderId, "auto-cloud">;
   label: string;
   baseUrl: string;
   model: string;
+  isLocalOnly?: boolean;
+}
+
+export const AUTO_MODEL_CHAINS: Record<
+  Exclude<AiProviderId, "auto-cloud">,
+  string[]
+> = {
+  gemini: ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"],
+  groq: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
+  openrouter: [
+    "openrouter/auto",
+    "meta-llama/llama-3.3-70b-instruct:free",
+    "google/gemma-3-27b-it:free",
+  ],
+  "openai-compatible": ["gpt-4o-mini"],
+  freellmapi: ["auto"],
+};
+
+export function defaultBaseUrlForProvider(
+  provider: Exclude<AiProviderId, "auto-cloud">,
+): string {
+  if (provider === "groq") return "https://api.groq.com/openai/v1";
+  if (provider === "openrouter") return "https://openrouter.ai/api/v1";
+  if (provider === "freellmapi") return DEFAULT_FREELLM_BASE_URL;
+  if (provider === "openai-compatible") return "https://api.openai.com/v1";
+  return "";
 }
 
 /**
@@ -89,33 +115,34 @@ export function inferProviderFromKey(apiKey: string): InferredProviderSpec | nul
   if (/^freellmapi-/i.test(clean)) {
     return {
       provider: "freellmapi",
-      label: "FreeLLMAPI (اختيار النموذج تلقائياً: auto)",
+      label: "FreeLLMAPI (محلي على localhost:3001)",
       baseUrl: DEFAULT_FREELLM_BASE_URL,
       model: "auto",
+      isLocalOnly: true,
     };
   }
   if (/^AIza[0-9A-Za-z_-]{16,}$/.test(clean)) {
     return {
       provider: "gemini",
-      label: "Google Gemini",
+      label: "Google Gemini (سحابي مجاني — auto)",
       baseUrl: "",
-      model: "gemini-2.5-flash",
+      model: "auto",
     };
   }
   if (/^gsk_[0-9A-Za-z_-]{16,}$/.test(clean)) {
     return {
-      provider: "openai-compatible",
-      label: "Groq",
+      provider: "groq",
+      label: "Groq Cloud (سحابي سريع مجاني — auto)",
       baseUrl: "https://api.groq.com/openai/v1",
-      model: "llama-3.3-70b-versatile",
+      model: "auto",
     };
   }
   if (/^sk-or-v1-[0-9A-Za-z_-]{16,}$/.test(clean)) {
     return {
-      provider: "openai-compatible",
-      label: "OpenRouter",
+      provider: "openrouter",
+      label: "OpenRouter (سحابي متعدد النماذج — auto)",
       baseUrl: "https://openrouter.ai/api/v1",
-      model: "openrouter/auto",
+      model: "auto",
     };
   }
   if (/^sk-(?:proj-|svcacct-)?[0-9A-Za-z_-]{16,}$/.test(clean)) {
@@ -127,6 +154,15 @@ export function inferProviderFromKey(apiKey: string): InferredProviderSpec | nul
     };
   }
   return null;
+}
+
+export function isLocalhostUrl(url?: string): boolean {
+  const clean = String(url || "").trim().toLowerCase();
+  return (
+    clean.includes("localhost") ||
+    clean.includes("127.0.0.1") ||
+    clean.includes("0.0.0.0")
+  );
 }
 
 // In-memory unlocked session state (never written to localStorage in plaintext)
@@ -244,59 +280,109 @@ function base64ToBytes(base64: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-function normalizeVaultPayload(
-  input: Partial<LocalSecretsVault>,
-): LocalSecretsVault {
-  const apiKey = String(input.apiKey ?? "").trim();
+function normalizeSingleEntry(
+  raw: Partial<CloudKeyEntry>,
+  index: number,
+): CloudKeyEntry | null {
+  const apiKey = String(raw.apiKey ?? "").trim();
+  if (!apiKey) return null;
   const inferred = inferProviderFromKey(apiKey);
+  const rawProv =
+    raw.provider === "gemini" ||
+    raw.provider === "groq" ||
+    raw.provider === "openrouter" ||
+    raw.provider === "freellmapi" ||
+    raw.provider === "openai-compatible"
+      ? raw.provider
+      : undefined;
 
-  let provider: AiProviderId =
-    input.provider === "freellmapi" || input.provider === "openai-compatible"
-      ? input.provider
-      : "gemini";
-  let baseUrl = String(input.baseUrl ?? "").trim();
-  let model = String(input.model ?? "").trim();
+  const provider: Exclude<AiProviderId, "auto-cloud"> =
+    inferred?.provider ?? rawProv ?? "gemini";
 
-  // Auto-heal mismatched provider/baseUrl/model (e.g. freellmapi-* previously saved as OpenAI)
-  if (inferred?.provider === "freellmapi") {
-    provider = "freellmapi";
-    if (!baseUrl || baseUrl.includes("api.openai.com")) {
-      baseUrl = inferred.baseUrl;
-    }
-    if (!model || model === "gpt-4o-mini") {
-      model = "auto";
-    }
-  } else if (inferred?.provider === "gemini") {
-    provider = "gemini";
-    if (!model || model === "gpt-4o-mini" || model === "auto") {
-      model = inferred.model;
-    }
-  } else if (inferred && provider === "openai-compatible") {
-    if (!baseUrl || (inferred.baseUrl !== "https://api.openai.com/v1" && baseUrl.includes("api.openai.com"))) {
-      baseUrl = inferred.baseUrl;
-    }
-    if (!model || (inferred.model !== "gpt-4o-mini" && model === "gpt-4o-mini")) {
-      model = inferred.model;
-    }
+  let baseUrl = String(raw.baseUrl ?? "").trim();
+  if (!baseUrl || (inferred && baseUrl.includes("api.openai.com") && inferred.baseUrl !== baseUrl)) {
+    baseUrl = inferred?.baseUrl ?? defaultBaseUrlForProvider(provider);
   }
 
-  if (!model) {
-    model =
-      provider === "freellmapi"
-        ? "auto"
-        : provider === "gemini"
-          ? "gemini-2.5-flash"
-          : "gpt-4o-mini";
-  }
-  if (provider === "freellmapi" && !baseUrl) {
-    baseUrl = DEFAULT_FREELLM_BASE_URL;
+  let model = String(raw.model ?? "").trim();
+  if (
+    !model ||
+    (inferred?.provider === "freellmapi" && model === "gpt-4o-mini") ||
+    (inferred && model === "gpt-4o-mini" && provider !== "openai-compatible")
+  ) {
+    model = inferred?.model || "auto";
   }
 
   return {
+    id: String(raw.id || `ck_${provider}_${index}`),
     provider,
+    label: raw.label || inferred?.label || provider,
     apiKey,
     model,
     baseUrl,
+    enabled: raw.enabled !== false,
+  };
+}
+
+function normalizeVaultPayload(
+  input: Partial<LocalSecretsVault>,
+): LocalSecretsVault {
+  const seenKeys = new Set<string>();
+  const cloudKeys: CloudKeyEntry[] = [];
+
+  if (Array.isArray(input.cloudKeys)) {
+    input.cloudKeys.forEach((entry, idx) => {
+      const normalized = normalizeSingleEntry(entry, idx);
+      if (normalized && !seenKeys.has(normalized.apiKey)) {
+        seenKeys.add(normalized.apiKey);
+        cloudKeys.push(normalized);
+      }
+    });
+  }
+
+  const primaryKey = String(input.apiKey ?? "").trim();
+  if (primaryKey && !seenKeys.has(primaryKey)) {
+    const inferred = inferProviderFromKey(primaryKey);
+    const fallbackProv: Exclude<AiProviderId, "auto-cloud"> =
+      input.provider && input.provider !== "auto-cloud"
+        ? input.provider
+        : inferred?.provider ?? "gemini";
+    const normalizedPrimary = normalizeSingleEntry(
+      {
+        id: `ck_primary_${fallbackProv}`,
+        provider: fallbackProv,
+        apiKey: primaryKey,
+        model: input.model,
+        baseUrl: input.baseUrl,
+        enabled: true,
+      },
+      cloudKeys.length,
+    );
+    if (normalizedPrimary) {
+      seenKeys.add(normalizedPrimary.apiKey);
+      cloudKeys.unshift(normalizedPrimary);
+    }
+  }
+
+  const activeEntry =
+    cloudKeys.find((k) => k.enabled !== false && k.provider !== "freellmapi") ??
+    cloudKeys.find((k) => k.enabled !== false) ??
+    cloudKeys[0];
+
+  const provider: AiProviderId =
+    cloudKeys.filter((k) => k.enabled !== false).length > 1
+      ? "auto-cloud"
+      : activeEntry?.provider ??
+        (input.provider && input.provider !== "auto-cloud"
+          ? input.provider
+          : "gemini");
+
+  return {
+    provider,
+    apiKey: activeEntry?.apiKey ?? primaryKey,
+    model: activeEntry?.model || String(input.model ?? "").trim() || "auto",
+    baseUrl: activeEntry?.baseUrl ?? String(input.baseUrl ?? "").trim(),
+    cloudKeys,
     telegramBotToken: String(input.telegramBotToken ?? "").trim(),
     telegramChatId: String(input.telegramChatId ?? "").trim(),
     dailyTokenCap:
@@ -307,6 +393,39 @@ function normalizeVaultPayload(
         : DEFAULT_DAILY_TOKEN_CAP,
     updatedAt: input.updatedAt || new Date().toISOString(),
   };
+}
+
+/**
+ * Returns enabled keys in priority order: remote cloud providers first (Gemini/Groq/OpenRouter/OpenAI),
+ * and local-only `freellmapi` last (or earlier only if configured with a non-localhost remote URL).
+ */
+export function buildOrderedCloudPool(
+  vault: LocalSecretsVault | null | undefined,
+): CloudKeyEntry[] {
+  if (!vault) return [];
+  const normalized = normalizeVaultPayload(vault);
+  const enabled = (normalized.cloudKeys ?? []).filter(
+    (k) => k.enabled !== false && Boolean(k.apiKey.trim()),
+  );
+  const remoteCloud = enabled.filter(
+    (k) => k.provider !== "freellmapi" && !isLocalhostUrl(k.baseUrl),
+  );
+  const remoteTunnelFreeLlm = enabled.filter(
+    (k) => k.provider === "freellmapi" && k.baseUrl && !isLocalhostUrl(k.baseUrl),
+  );
+  const localOnly = enabled.filter(
+    (k) => k.provider === "freellmapi" && (!k.baseUrl || isLocalhostUrl(k.baseUrl)),
+  );
+  const otherLocal = enabled.filter(
+    (k) => k.provider !== "freellmapi" && isLocalhostUrl(k.baseUrl),
+  );
+  return [...remoteCloud, ...remoteTunnelFreeLlm, ...otherLocal, ...localOnly];
+}
+
+export function hasAnyConfiguredAiKey(
+  vault: LocalSecretsVault | null | undefined,
+): boolean {
+  return buildOrderedCloudPool(vault).length > 0;
 }
 
 function getOrCreateDevicePassphrase(): string {
@@ -639,6 +758,81 @@ export function lockVault(): void {
   inMemoryVault = null;
   inMemoryPin = null;
   removeStore("session", SESSION_CACHE_KEY);
+}
+
+/**
+ * Adds or updates a cloud provider key inside the local vault's multi-key pool
+ * without erasing existing keys for other providers.
+ */
+export async function addOrUpdateCloudKey(
+  entry: Omit<CloudKeyEntry, "id"> & { id?: string },
+  options?: { pin?: string },
+): Promise<LocalSecretsVault> {
+  const current = getUnlockedVaultSync() ?? (await tryAutoUnlockVault());
+  const existingKeys = [...(current?.cloudKeys ?? [])];
+  const cleanKey = entry.apiKey.trim();
+  const inferred = inferProviderFromKey(cleanKey);
+  const resolvedProvider = inferred?.provider ?? entry.provider;
+
+  const filtered = existingKeys.filter((k) => k.apiKey.trim() !== cleanKey);
+  const newEntry: CloudKeyEntry = {
+    id: entry.id || `ck_${resolvedProvider}_${Date.now()}`,
+    provider: resolvedProvider,
+    label: entry.label || inferred?.label || resolvedProvider,
+    apiKey: cleanKey,
+    model: entry.model?.trim() || inferred?.model || "auto",
+    baseUrl:
+      entry.baseUrl?.trim() ||
+      inferred?.baseUrl ||
+      defaultBaseUrlForProvider(resolvedProvider),
+    enabled: entry.enabled !== false,
+  };
+
+  // Put newly added remote cloud key first so it becomes immediately active
+  const nextKeys =
+    resolvedProvider === "freellmapi"
+      ? [...filtered, newEntry]
+      : [newEntry, ...filtered];
+
+  return saveVault(
+    {
+      ...(current ?? {}),
+      provider: nextKeys.length > 1 ? "auto-cloud" : resolvedProvider,
+      apiKey: newEntry.apiKey,
+      model: newEntry.model || "auto",
+      baseUrl: newEntry.baseUrl || "",
+      cloudKeys: nextKeys,
+    },
+    options,
+  );
+}
+
+/**
+ * Removes a single key from the multi-key pool by id or apiKey.
+ */
+export async function removeCloudKey(
+  idOrKey: string,
+  options?: { pin?: string },
+): Promise<LocalSecretsVault> {
+  const current = getUnlockedVaultSync() ?? (await tryAutoUnlockVault());
+  const nextKeys = (current?.cloudKeys ?? []).filter(
+    (k) => k.id !== idOrKey && k.apiKey !== idOrKey,
+  );
+  const nextActive = nextKeys[0];
+  return saveVault(
+    {
+      ...(current ?? {}),
+      provider:
+        nextKeys.length > 1
+          ? "auto-cloud"
+          : nextActive?.provider ?? "gemini",
+      apiKey: nextActive?.apiKey ?? "",
+      model: nextActive?.model ?? "auto",
+      baseUrl: nextActive?.baseUrl ?? "",
+      cloudKeys: nextKeys,
+    },
+    options,
+  );
 }
 
 /**

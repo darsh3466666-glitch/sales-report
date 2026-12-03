@@ -15,14 +15,19 @@ import type {
   AgentToolContext,
   AgentToolDefinition,
   AgentToolParamProperty,
+  AiProviderId,
+  CloudKeyEntry,
   CompactContextDigest,
   ExportTableSpec,
   LocalSecretsVault,
 } from "./types";
 import {
   addTokenUsage,
-  DEFAULT_FREELLM_BASE_URL,
-  inferProviderFromKey,
+  AUTO_MODEL_CHAINS,
+  buildOrderedCloudPool,
+  defaultBaseUrlForProvider,
+  hasAnyConfiguredAiKey,
+  isLocalhostUrl,
   isTokenBudgetExceeded,
   redactApiKeys,
 } from "./vault-crypto";
@@ -86,10 +91,10 @@ function classifyError(err: unknown, status?: number): LlmClientError {
 }
 
 function ensureVaultAndBudget(vault: LocalSecretsVault): void {
-  if (!vault || !vault.apiKey || !vault.apiKey.trim()) {
+  if (!hasAnyConfiguredAiKey(vault)) {
     throw new LlmClientError(
       "NO_KEY",
-      "لا يوجد مفتاح API محفوظ محلياً في الخزنة.",
+      "لا يوجد مفتاح API سحابي محفوظ محلياً في الخزنة.",
     );
   }
   if (isTokenBudgetExceeded(vault.dailyTokenCap)) {
@@ -98,6 +103,94 @@ function ensureVaultAndBudget(vault: LocalSecretsVault): void {
       "تم استهلاك الحد اليومي للتوكنز المحدد في الإعدادات.",
     );
   }
+}
+
+interface CloudCandidate {
+  entry: CloudKeyEntry;
+  model: string;
+  baseUrl: string;
+}
+
+function expandCloudCandidates(vault: LocalSecretsVault): CloudCandidate[] {
+  const pool = buildOrderedCloudPool(vault);
+  const candidates: CloudCandidate[] = [];
+  for (const entry of pool) {
+    const chain = AUTO_MODEL_CHAINS[entry.provider] ?? ["auto"];
+    const requested = (entry.model || "").trim();
+    const models =
+      requested && requested !== "auto"
+        ? [requested, ...chain.filter((m) => m !== requested)]
+        : chain;
+    const baseUrl = (
+      (entry.baseUrl || "").trim() || defaultBaseUrlForProvider(entry.provider)
+    ).replace(/\/+$/, "");
+
+    for (const model of models) {
+      candidates.push({ entry, model, baseUrl });
+    }
+  }
+  return candidates;
+}
+
+async function runWithCloudAutoFailover<T>(
+  vault: LocalSecretsVault,
+  executor: (candidate: CloudCandidate) => Promise<T>,
+): Promise<{ result: T; candidate: CloudCandidate }> {
+  const candidates = expandCloudCandidates(vault);
+  const deadApiKeys = new Set<string>();
+  let lastError: LlmClientError | null = null;
+  let sawLocalOnlyFreeLlm = false;
+
+  for (const candidate of candidates) {
+    if (deadApiKeys.has(candidate.entry.apiKey)) continue;
+    if (isTokenBudgetExceeded(vault.dailyTokenCap)) {
+      throw new LlmClientError(
+        "BUDGET_EXCEEDED",
+        "تم استهلاك الحد اليومي للتوكنز المحدد في الإعدادات.",
+      );
+    }
+    if (
+      candidate.entry.provider === "freellmapi" &&
+      isLocalhostUrl(candidate.baseUrl)
+    ) {
+      sawLocalOnlyFreeLlm = true;
+    }
+
+    try {
+      const result = await executor(candidate);
+      return { result, candidate };
+    } catch (err) {
+      const classified = classifyError(err);
+      lastError = classified;
+      if (classified.status === 401 || classified.status === 403) {
+        // Bad key — skip remaining fallback models on this same key
+        deadApiKeys.add(candidate.entry.apiKey);
+      }
+      if (classified.code === "BUDGET_EXCEEDED") {
+        throw classified;
+      }
+    }
+  }
+
+  if (
+    sawLocalOnlyFreeLlm &&
+    candidates.every(
+      (c) => c.entry.provider === "freellmapi" && isLocalhostUrl(c.baseUrl),
+    )
+  ) {
+    throw new LlmClientError(
+      "NETWORK",
+      "المفتاح المحفوظ حالياً (freellmapi-) يعتمد على خادم محلي غير متصل (localhost:3001) ولا يعمل على الموبايل أو GitHub Pages. أضف مفتاح Google Gemini (AIza...) أو Groq (gsk_...) المجاني من الإعدادات ليشتغل الموجه السحابي التلقائي 24/7.",
+    );
+  }
+
+  throw (
+    lastError ??
+    new LlmClientError(
+      "NETWORK",
+      "فشلت جميع محاولات الاتصال بمزودي الذكاء الاصطناعي المتاحين.",
+    )
+  );
 }
 
 function mapParamPropertyToGeminiSchema(prop: AgentToolParamProperty): Schema {
@@ -180,40 +273,8 @@ function summarizeToolResultForModel(
   };
 }
 
-function resolveOpenAiTarget(vault: LocalSecretsVault): {
-  baseUrl: string;
-  model: string;
-  isFreeLlm: boolean;
-} {
-  const inferred = inferProviderFromKey(vault.apiKey);
-  const isFreeLlm =
-    vault.provider === "freellmapi" || inferred?.provider === "freellmapi";
-  const cleanRaw = (vault.baseUrl || "").trim().replace(/\/+$/, "");
-
-  let baseUrl = cleanRaw;
-  if (isFreeLlm) {
-    if (!baseUrl || baseUrl.includes("api.openai.com")) {
-      baseUrl = DEFAULT_FREELLM_BASE_URL.replace(/\/+$/, "");
-    }
-  } else if (!baseUrl) {
-    baseUrl = (inferred?.baseUrl || "https://api.openai.com/v1").replace(
-      /\/+$/,
-      "",
-    );
-  }
-
-  let model = (vault.model || "").trim();
-  if (isFreeLlm) {
-    if (!model || model === "gpt-4o-mini") model = "auto";
-  } else if (!model) {
-    model = inferred?.model || "gpt-4o-mini";
-  }
-
-  return { baseUrl, model, isFreeLlm };
-}
-
 async function callOpenAiChat(
-  vault: LocalSecretsVault,
+  candidate: CloudCandidate,
   messages: Array<Record<string, unknown>>,
   tools?: ReturnType<typeof toOpenAiTools>,
   allowToolFallback = true,
@@ -222,7 +283,7 @@ async function callOpenAiChat(
   toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>;
   usage: AgentTokenUsage;
 }> {
-  const { baseUrl, model, isFreeLlm } = resolveOpenAiTarget(vault);
+  const { entry, baseUrl, model } = candidate;
   const url = `${baseUrl}/chat/completions`;
 
   let res: Response;
@@ -231,7 +292,10 @@ async function callOpenAiChat(
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${vault.apiKey}`,
+        Authorization: `Bearer ${entry.apiKey}`,
+        ...(entry.provider === "openrouter"
+          ? { "X-Title": "Al-Noor Sales Financial Agent" }
+          : {}),
       },
       body: JSON.stringify({
         model,
@@ -242,23 +306,11 @@ async function callOpenAiChat(
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch (err) {
-    const classified = classifyError(err);
-    if (
-      isFreeLlm ||
-      baseUrl.includes("localhost") ||
-      baseUrl.includes("127.0.0.1")
-    ) {
-      throw new LlmClientError(
-        classified.code,
-        `تعذر الوصول إلى خادم FreeLLMAPI المحلي (${baseUrl}). تأكد من تشغيل برنامج FreeLLMAPI على هذا الجهاز، أو استخدم رابط Tunnel سحابي أو مفتاح Gemini/Groq للعمل من الموبايل.`,
-      );
-    }
-    throw classified;
+    throw classifyError(err);
   }
 
   if (!res.ok) {
     const errBody = await res.text().catch(() => "");
-    // Some free/auto upstream backends reject OpenAI `tools` payload — retry once without tools
     if (
       allowToolFallback &&
       tools &&
@@ -268,7 +320,7 @@ async function callOpenAiChat(
         res.status === 422 ||
         res.status === 501)
     ) {
-      return callOpenAiChat(vault, messages, undefined, false);
+      return callOpenAiChat(candidate, messages, undefined, false);
     }
     throw classifyError(
       new Error(`HTTP ${res.status}: ${errBody.slice(0, 220)}`),
@@ -325,8 +377,7 @@ async function callOpenAiChat(
 }
 
 /**
- * Single-turn prompt helper (used by AiSummaryCard & lightweight AI explanations).
- * Uses local vault provider (Gemini via @google/genai or OpenAI-compatible /chat/completions).
+ * Single-turn prompt helper with automatic multi-provider & multi-model failover.
  */
 export async function callSimpleLlmPrompt(
   prompt: string,
@@ -334,42 +385,40 @@ export async function callSimpleLlmPrompt(
 ): Promise<string> {
   ensureVaultAndBudget(vault);
 
-  const useOpenAiProtocol =
-    vault.provider === "openai-compatible" ||
-    vault.provider === "freellmapi" ||
-    inferProviderFromKey(vault.apiKey)?.provider === "freellmapi";
+  const { result } = await runWithCloudAutoFailover(vault, async (candidate) => {
+    if (candidate.entry.provider !== "gemini") {
+      const out = await callOpenAiChat(candidate, [
+        { role: "system", content: ANTI_HALLUCINATION_SYSTEM_PROMPT },
+        { role: "user", content: prompt },
+      ]);
+      return out.content;
+    }
 
-  if (useOpenAiProtocol) {
-    const out = await callOpenAiChat(vault, [
-      { role: "system", content: ANTI_HALLUCINATION_SYSTEM_PROMPT },
-      { role: "user", content: prompt },
-    ]);
-    return out.content;
-  }
+    const ai = new GoogleGenAI({ apiKey: candidate.entry.apiKey });
+    try {
+      const response = await ai.models.generateContent({
+        model: candidate.model,
+        contents: prompt,
+        config: {
+          systemInstruction: ANTI_HALLUCINATION_SYSTEM_PROMPT,
+          temperature: 0.2,
+          abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        },
+      });
+      const promptTokens = Number(response.usageMetadata?.promptTokenCount) || 0;
+      const completionTokens =
+        Number(response.usageMetadata?.candidatesTokenCount) || 0;
+      const totalTokens =
+        Number(response.usageMetadata?.totalTokenCount) ||
+        promptTokens + completionTokens;
+      addTokenUsage({ promptTokens, completionTokens, totalTokens });
+      return response.text || "";
+    } catch (err) {
+      throw classifyError(err);
+    }
+  });
 
-  const ai = new GoogleGenAI({ apiKey: vault.apiKey });
-  const model = (vault.model || "").trim() || "gemini-2.5-flash";
-  try {
-    const response = await ai.models.generateContent({
-      model,
-      contents: prompt,
-      config: {
-        systemInstruction: ANTI_HALLUCINATION_SYSTEM_PROMPT,
-        temperature: 0.2,
-        abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      },
-    });
-    const promptTokens = Number(response.usageMetadata?.promptTokenCount) || 0;
-    const completionTokens =
-      Number(response.usageMetadata?.candidatesTokenCount) || 0;
-    const totalTokens =
-      Number(response.usageMetadata?.totalTokenCount) ||
-      promptTokens + completionTokens;
-    addTokenUsage({ promptTokens, completionTokens, totalTokens });
-    return response.text || "";
-  } catch (err) {
-    throw classifyError(err);
-  }
+  return result;
 }
 
 export interface CallLlmWithToolsParams {
@@ -385,6 +434,8 @@ export interface CallLlmWithToolsParams {
 export interface CallLlmWithToolsOutput {
   text: string;
   tokenUsage: AgentTokenUsage;
+  usedProvider?: AiProviderId;
+  usedModel?: string;
   table?: ExportTableSpec;
   anomalies?: AgentAnomaly[];
   actions: AgentAction[];
@@ -392,8 +443,7 @@ export interface CallLlmWithToolsOutput {
 }
 
 /**
- * Multi-turn tool-calling LLM orchestration grounded in compact context digest
- * and deterministic section tools.
+ * Multi-turn tool-calling LLM orchestration with automatic cloud provider & model failover.
  */
 export async function callLlmWithTools(
   params: CallLlmWithToolsParams,
@@ -406,75 +456,136 @@ export async function callLlmWithTools(
     ? tools.filter((t) => t.readOnly !== false)
     : tools;
   const toolByName = new Map(allowedTools.map((t) => [t.name, t]));
-
   const systemPrompt = `${ANTI_HALLUCINATION_SYSTEM_PROMPT}\n\nملخص البيانات الحية المرجعي (JSON):\n${JSON.stringify(digest)}`;
 
-  const collectedActions: AgentAction[] = [];
-  const collectedCitations: AgentCitation[] = [];
-  let collectedTable: ExportTableSpec | undefined;
-  let collectedAnomalies: AgentAnomaly[] | undefined;
+  const { result } = await runWithCloudAutoFailover(vault, async (candidate) => {
+    const collectedActions: AgentAction[] = [];
+    const collectedCitations: AgentCitation[] = [];
+    let collectedTable: ExportTableSpec | undefined;
+    let collectedAnomalies: AgentAnomaly[] | undefined;
 
-  const totalUsage: AgentTokenUsage = {
-    promptTokens: 0,
-    completionTokens: 0,
-    totalTokens: 0,
-  };
+    const totalUsage: AgentTokenUsage = {
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+    };
 
-  async function executeToolCall(
-    name: string,
-    args: Record<string, unknown>,
-  ): Promise<Record<string, unknown>> {
-    const tool = toolByName.get(name);
-    if (!tool) {
-      return { error: `الأداة "${name}" غير متاحة في الوضع الحالي.` };
-    }
-    if (readOnlyMode && tool.readOnly === false) {
-      return { error: "هذا الإجراء غير مسموح في وضع القراءة فقط." };
-    }
-    const res = await tool.execute(args || {}, {
-      ...toolContext,
-      readOnlyMode: Boolean(readOnlyMode),
-    });
-    if (res.table && !collectedTable) collectedTable = res.table;
-    if (res.anomalies?.length) {
-      collectedAnomalies = [...(collectedAnomalies ?? []), ...res.anomalies];
-    }
-    if (res.citations?.length) collectedCitations.push(...res.citations);
-    if (res.actions?.length) {
-      for (const act of res.actions) {
-        if (
-          readOnlyMode &&
-          (act.type === "mutate_cashflow_goal" ||
-            act.type === "mutate_pricing_config" ||
-            act.type === "send_telegram")
-        ) {
-          continue;
-        }
-        collectedActions.push(act);
+    async function executeToolCall(
+      name: string,
+      args: Record<string, unknown>,
+    ): Promise<Record<string, unknown>> {
+      const tool = toolByName.get(name);
+      if (!tool) {
+        return { error: `الأداة "${name}" غير متاحة في الوضع الحالي.` };
       }
+      if (readOnlyMode && tool.readOnly === false) {
+        return { error: "هذا الإجراء غير مسموح في وضع القراءة فقط." };
+      }
+      const res = await tool.execute(args || {}, {
+        ...toolContext,
+        readOnlyMode: Boolean(readOnlyMode),
+      });
+      if (res.table && !collectedTable) collectedTable = res.table;
+      if (res.anomalies?.length) {
+        collectedAnomalies = [...(collectedAnomalies ?? []), ...res.anomalies];
+      }
+      if (res.citations?.length) collectedCitations.push(...res.citations);
+      if (res.actions?.length) {
+        for (const act of res.actions) {
+          if (
+            readOnlyMode &&
+            (act.type === "mutate_cashflow_goal" ||
+              act.type === "mutate_pricing_config" ||
+              act.type === "send_telegram")
+          ) {
+            continue;
+          }
+          collectedActions.push(act);
+        }
+      }
+      return summarizeToolResultForModel(res);
     }
-    return summarizeToolResultForModel(res);
-  }
 
-  const maxRounds = 4;
+    const maxRounds = 4;
 
-  const useOpenAiProtocol =
-    vault.provider === "openai-compatible" ||
-    vault.provider === "freellmapi" ||
-    inferProviderFromKey(vault.apiKey)?.provider === "freellmapi";
+    if (candidate.entry.provider !== "gemini") {
+      const openAiMessages: Array<Record<string, unknown>> = [
+        { role: "system", content: systemPrompt },
+        ...(history ?? []).slice(-6).map((h) => ({
+          role: h.role,
+          content: h.content,
+        })),
+        { role: "user", content: prompt },
+      ];
+      const openAiTools = toOpenAiTools(allowedTools);
+      let finalText = "";
 
-  if (useOpenAiProtocol) {
-    const openAiMessages: Array<Record<string, unknown>> = [
-      { role: "system", content: systemPrompt },
+      for (let round = 0; round < maxRounds; round++) {
+        if (isTokenBudgetExceeded(vault.dailyTokenCap)) {
+          throw new LlmClientError(
+            "BUDGET_EXCEEDED",
+            "تم استهلاك الحد اليومي للتوكنز أثناء تنفيذ التحليل.",
+          );
+        }
+        const res = await callOpenAiChat(
+          candidate,
+          openAiMessages,
+          openAiTools,
+        );
+        totalUsage.promptTokens += res.usage.promptTokens;
+        totalUsage.completionTokens += res.usage.completionTokens;
+        totalUsage.totalTokens += res.usage.totalTokens;
+
+        if (res.toolCalls.length === 0) {
+          finalText = res.content;
+          break;
+        }
+
+        openAiMessages.push({
+          role: "assistant",
+          content: res.content || null,
+          tool_calls: res.toolCalls.map((tc) => ({
+            id: tc.id,
+            type: "function",
+            function: { name: tc.name, arguments: JSON.stringify(tc.args) },
+          })),
+        });
+
+        for (const tc of res.toolCalls) {
+          const output = await executeToolCall(tc.name, tc.args);
+          openAiMessages.push({
+            role: "tool",
+            tool_call_id: tc.id,
+            content: JSON.stringify(output),
+          });
+        }
+      }
+
+      return {
+        text: finalText || "البيان غير متوفر.",
+        tokenUsage: totalUsage,
+        usedProvider: candidate.entry.provider,
+        usedModel: candidate.model,
+        table: collectedTable,
+        anomalies: collectedAnomalies,
+        actions: collectedActions,
+        citations: collectedCitations,
+      };
+    }
+
+    // Gemini provider via @google/genai
+    const ai = new GoogleGenAI({ apiKey: candidate.entry.apiKey });
+    const declarations = toGeminiDeclarations(allowedTools);
+
+    const contents: Content[] = [
       ...(history ?? []).slice(-6).map((h) => ({
-        role: h.role,
-        content: h.content,
+        role: h.role === "assistant" ? "model" : "user",
+        parts: [{ text: h.content }],
       })),
-      { role: "user", content: prompt },
+      { role: "user", parts: [{ text: prompt }] },
     ];
-    const openAiTools = toOpenAiTools(allowedTools);
-    let finalText = "";
 
+    let finalText = "";
     for (let round = 0; round < maxRounds; round++) {
       if (isTokenBudgetExceeded(vault.dailyTokenCap)) {
         throw new LlmClientError(
@@ -482,139 +593,84 @@ export async function callLlmWithTools(
           "تم استهلاك الحد اليومي للتوكنز أثناء تنفيذ التحليل.",
         );
       }
-      const res = await callOpenAiChat(vault, openAiMessages, openAiTools);
-      totalUsage.promptTokens += res.usage.promptTokens;
-      totalUsage.completionTokens += res.usage.completionTokens;
-      totalUsage.totalTokens += res.usage.totalTokens;
 
-      if (res.toolCalls.length === 0) {
-        finalText = res.content;
+      let response;
+      try {
+        response = await ai.models.generateContent({
+          model: candidate.model,
+          contents,
+          config: {
+            systemInstruction: systemPrompt,
+            temperature: 0.2,
+            abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+            ...(declarations.length > 0
+              ? { tools: [{ functionDeclarations: declarations }] }
+              : {}),
+          },
+        });
+      } catch (err) {
+        throw classifyError(err);
+      }
+
+      const pTok = Number(response.usageMetadata?.promptTokenCount) || 0;
+      const cTok = Number(response.usageMetadata?.candidatesTokenCount) || 0;
+      const tTok =
+        Number(response.usageMetadata?.totalTokenCount) || pTok + cTok;
+      addTokenUsage({
+        promptTokens: pTok,
+        completionTokens: cTok,
+        totalTokens: tTok,
+      });
+      totalUsage.promptTokens += pTok;
+      totalUsage.completionTokens += cTok;
+      totalUsage.totalTokens += tTok;
+
+      const calls = response.functionCalls;
+      if (!calls || calls.length === 0) {
+        finalText = response.text || "";
         break;
       }
 
-      openAiMessages.push({
-        role: "assistant",
-        content: res.content || null,
-        tool_calls: res.toolCalls.map((tc) => ({
-          id: tc.id,
-          type: "function",
-          function: { name: tc.name, arguments: JSON.stringify(tc.args) },
-        })),
-      });
-
-      for (const tc of res.toolCalls) {
-        const output = await executeToolCall(tc.name, tc.args);
-        openAiMessages.push({
-          role: "tool",
-          tool_call_id: tc.id,
-          content: JSON.stringify(output),
+      const modelContent = response.candidates?.[0]?.content;
+      if (modelContent) {
+        contents.push(modelContent);
+      } else {
+        contents.push({
+          role: "model",
+          parts: calls.map((fc) => ({ functionCall: fc })),
         });
       }
+
+      const responseParts = [];
+      for (const fc of calls) {
+        const output = await executeToolCall(
+          String(fc.name || ""),
+          (fc.args as Record<string, unknown>) || {},
+        );
+        responseParts.push({
+          functionResponse: {
+            name: String(fc.name || ""),
+            response: output,
+            ...(fc.id ? { id: fc.id } : {}),
+          },
+        });
+      }
+      contents.push({ role: "user", parts: responseParts });
     }
 
     return {
       text: finalText || "البيان غير متوفر.",
       tokenUsage: totalUsage,
+      usedProvider: candidate.entry.provider,
+      usedModel: candidate.model,
       table: collectedTable,
       anomalies: collectedAnomalies,
       actions: collectedActions,
       citations: collectedCitations,
     };
-  }
+  });
 
-  // Gemini provider via @google/genai
-  const ai = new GoogleGenAI({ apiKey: vault.apiKey });
-  const model = (vault.model || "").trim() || "gemini-2.5-flash";
-  const declarations = toGeminiDeclarations(allowedTools);
-
-  const contents: Content[] = [
-    ...(history ?? []).slice(-6).map((h) => ({
-      role: h.role === "assistant" ? "model" : "user",
-      parts: [{ text: h.content }],
-    })),
-    { role: "user", parts: [{ text: prompt }] },
-  ];
-
-  let finalText = "";
-  for (let round = 0; round < maxRounds; round++) {
-    if (isTokenBudgetExceeded(vault.dailyTokenCap)) {
-      throw new LlmClientError(
-        "BUDGET_EXCEEDED",
-        "تم استهلاك الحد اليومي للتوكنز أثناء تنفيذ التحليل.",
-      );
-    }
-
-    let response;
-    try {
-      response = await ai.models.generateContent({
-        model,
-        contents,
-        config: {
-          systemInstruction: systemPrompt,
-          temperature: 0.2,
-          abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-          ...(declarations.length > 0
-            ? { tools: [{ functionDeclarations: declarations }] }
-            : {}),
-        },
-      });
-    } catch (err) {
-      throw classifyError(err);
-    }
-
-    const pTok = Number(response.usageMetadata?.promptTokenCount) || 0;
-    const cTok = Number(response.usageMetadata?.candidatesTokenCount) || 0;
-    const tTok = Number(response.usageMetadata?.totalTokenCount) || pTok + cTok;
-    addTokenUsage({
-      promptTokens: pTok,
-      completionTokens: cTok,
-      totalTokens: tTok,
-    });
-    totalUsage.promptTokens += pTok;
-    totalUsage.completionTokens += cTok;
-    totalUsage.totalTokens += tTok;
-
-    const calls = response.functionCalls;
-    if (!calls || calls.length === 0) {
-      finalText = response.text || "";
-      break;
-    }
-
-    const modelContent = response.candidates?.[0]?.content;
-    if (modelContent) {
-      contents.push(modelContent);
-    } else {
-      contents.push({
-        role: "model",
-        parts: calls.map((fc) => ({ functionCall: fc })),
-      });
-    }
-
-    const responseParts = [];
-    for (const fc of calls) {
-      const output = await executeToolCall(
-        String(fc.name || ""),
-        (fc.args as Record<string, unknown>) || {},
-      );
-      responseParts.push({
-        functionResponse: {
-          name: String(fc.name || ""),
-          response: output,
-          ...(fc.id ? { id: fc.id } : {}),
-        },
-      });
-    }
-    contents.push({ role: "user", parts: responseParts });
-  }
-
-  return {
-    text: finalText || "البيان غير متوفر.",
-    tokenUsage: totalUsage,
-    table: collectedTable,
-    anomalies: collectedAnomalies,
-    actions: collectedActions,
-    citations: collectedCitations,
-  };
+  return result;
 }
 
 /**

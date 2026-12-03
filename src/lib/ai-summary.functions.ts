@@ -2,49 +2,10 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import {
   getUnlockedVaultSync,
+  hasAnyConfiguredAiKey,
   tryAutoUnlockVault,
 } from "@/lib/agent/vault-crypto";
 import { callSimpleLlmPrompt } from "@/lib/agent/llm-client";
-
-function getFreeLLMConfig() {
-  const procEnv = typeof process !== "undefined" ? process.env : undefined;
-  const storage = typeof window !== "undefined" ? window.localStorage : undefined;
-  const baseUrl =
-    storage?.getItem("freellm_base_url") ||
-    import.meta.env.VITE_FREELLM_BASE_URL ||
-    procEnv?.FREELLM_BASE_URL ||
-    "http://localhost:3001/v1";
-  const apiKey =
-    storage?.getItem("freellm_api_key") ||
-    procEnv?.FREELLM_API_KEY;
-  return { baseUrl, apiKey };
-}
-
-// FreeLLMAPI — الموجّه المحلي الموحد (يجمع Gemini + Groq + Cerebras + غيرهم مجاناً)
-async function tryFreeLLM(prompt: string): Promise<string | null> {
-  const { baseUrl, apiKey } = getFreeLLMConfig();
-  if (!apiKey) return null;
-  try {
-    const res = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "auto",
-        messages: [{ role: "user", content: prompt }],
-        temperature: 0.3,
-      }),
-      signal: AbortSignal.timeout(30000),
-    });
-    if (!res.ok) return null;
-    const json = await res.json() as { choices?: { message?: { content?: string } }[] };
-    return json.choices?.[0]?.message?.content ?? null;
-  } catch {
-    return null;
-  }
-}
 
 export const generateAiSummary = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) =>
@@ -115,10 +76,10 @@ ${customers
 
     let text = "";
 
-    // 1. الخزنة المحلية المشفرة (Local Vault API Key)
+    // 1. الموجه السحابي التلقائي من الخزنة المحلية (Gemini / Groq / OpenRouter / OpenAI)
     try {
       const vault = getUnlockedVaultSync() ?? (await tryAutoUnlockVault());
-      if (vault && vault.apiKey) {
+      if (hasAnyConfiguredAiKey(vault) && vault) {
         const rawRes: unknown = await callSimpleLlmPrompt(prompt, vault);
         const vaultText =
           typeof rawRes === "string"
@@ -134,19 +95,10 @@ ${customers
         }
       }
     } catch (err) {
-      console.warn("Vault LLM summary fallback:", err);
+      console.warn("Cloud Auto-Router summary fallback:", err);
     }
 
-    // 2. FreeLLMAPI — الموجّه المحلي المجاني (Gemini + Groq + Cerebras + ...)
-    if (!text) {
-      const freeLLMText = await tryFreeLLM(prompt);
-      if (freeLLMText) {
-        text = freeLLMText;
-        console.log("Generated summary via FreeLLMAPI (local router)");
-      }
-    }
-
-    // Fallback نهائي — ملخص حسابي بدون AI لو FreeLLMAPI مش شغّال
+    // 2. Fallback نهائي — ملخص حسابي بدون AI عند غياب مفتاح سحابي أو تعذر الشبكة
     if (!text) {
       console.warn(
         "AI generation failed or quota exceeded, using heuristic financial summary fallback.",

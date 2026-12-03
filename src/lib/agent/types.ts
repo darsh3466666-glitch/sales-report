@@ -123,13 +123,30 @@ export const DEFAULT_PRICE_RANGE_CONFIG: PriceRangeConfig = {
   overrides: {},
 };
 
-export type AiProviderId = "gemini" | "freellmapi" | "openai-compatible";
+export type AiProviderId =
+  | "auto-cloud"
+  | "gemini"
+  | "groq"
+  | "openrouter"
+  | "freellmapi"
+  | "openai-compatible";
+
+export interface CloudKeyEntry {
+  id: string;
+  provider: Exclude<AiProviderId, "auto-cloud">;
+  label?: string;
+  apiKey: string;
+  model?: string;
+  baseUrl?: string;
+  enabled?: boolean;
+}
 
 export interface LocalSecretsVault {
   provider: AiProviderId;
   apiKey: string;
   model: string;
   baseUrl: string;
+  cloudKeys?: CloudKeyEntry[];
   telegramBotToken: string;
   telegramChatId: string;
   dailyTokenCap: number;
@@ -239,6 +256,8 @@ export interface AgentQueryResult {
   actions?: AgentAction[];
   citations?: AgentCitation[];
   tokenUsage?: AgentTokenUsage;
+  usedProvider?: AiProviderId;
+  usedModel?: string;
   errorCode?: AgentErrorCode;
 }
 

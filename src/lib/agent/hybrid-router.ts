@@ -15,6 +15,7 @@ import {
 import {
   getVaultStatus,
   getUnlockedVaultSync,
+  hasAnyConfiguredAiKey,
   isTokenBudgetExceeded,
   tryAutoUnlockVault,
 } from "./vault-crypto";
@@ -64,9 +65,9 @@ function sanitizeReadOnlyActions(
 async function resolveUsableVault(
   explicitVault?: LocalSecretsVault | null,
 ): Promise<LocalSecretsVault | null> {
-  if (explicitVault?.apiKey) return explicitVault;
+  if (hasAnyConfiguredAiKey(explicitVault)) return explicitVault ?? null;
   const sync = getUnlockedVaultSync();
-  if (sync?.apiKey) return sync;
+  if (hasAnyConfiguredAiKey(sync)) return sync;
   return tryAutoUnlockVault();
 }
 
@@ -80,7 +81,7 @@ async function runAiPath(
   const vault = await resolveUsableVault(options.vault);
   const vaultStatus = getVaultStatus();
 
-  if (!vault || !vault.apiKey) {
+  if (!vault || !hasAnyConfiguredAiKey(vault)) {
     const reason = vaultStatus.isLocked
       ? "الخزنة المحلية مقفلة برمز PIN. افتح تبويب الإعدادات لإدخال الـ PIN أو استخدم الأسئلة الرقمية المباشرة مجاناً (0 توكنز)."
       : "لم يتم حفظ مفتاح AI API محلياً بعد. أضف المفتاح في الإعدادات (أو الصقه في المحادثة) لتفعيل التحليل الاستشاري.";
@@ -140,6 +141,8 @@ async function runAiPath(
       citations: out.citations,
       actions,
       tokenUsage: out.tokenUsage,
+      usedProvider: out.usedProvider,
+      usedModel: out.usedModel,
     };
   } catch (err) {
     const classified =
