@@ -34,10 +34,10 @@ async function main() {
 
   const ovRef = doc(db, FIRESTORE_CF_COLLECTION, FIRESTORE_CF_OVERRIDES_DOC);
   let remoteOv: any = {};
-  try {
-    const ovSnap = await getDoc(ovRef);
-    if (ovSnap.exists()) remoteOv = ovSnap.data() || {};
-  } catch (e) {}
+  const ovSnap = await getDoc(ovRef);
+  if (ovSnap.exists()) {
+    remoteOv = ovSnap.data() || {};
+  }
 
   const weekInfo = getCurrentCashFlowWeekWindow();
   const currentCycleId = `week_${weekInfo.weekStart}_to_${weekInfo.weekEnd}`;
@@ -60,9 +60,12 @@ async function main() {
     notes: mergedNotes,
     pinnedStatus: mergedPinned,
     deletedCustomers: Array.isArray(remoteOv.deletedCustomers) ? remoteOv.deletedCustomers : [],
+    deletedCycleIds: remoteOv.deletedCycleIds || {},
     addedCustomers: Array.isArray(remoteOv.addedCustomers) ? remoteOv.addedCustomers : [],
     updatedAt: new Date().toISOString(),
     itemTimestamps: remoteOv.itemTimestamps || {},
+    deletedTimestamps: remoteOv.deletedTimestamps || {},
+    addedTimestamps: remoteOv.addedTimestamps || {},
   };
 
   const { cleaned: cleanedOverrides, changed } = pruneExpiredNonPinnedOverrides(rawMergedOverrides, currentCycleId);
@@ -74,14 +77,18 @@ async function main() {
 
   const cycleRef = doc(db, FIRESTORE_CF_COLLECTION, FIRESTORE_CF_CYCLE_DOC);
   let remoteCycleSource = "";
-  try {
-    const cSnap = await getDoc(cycleRef);
-    if (cSnap.exists()) remoteCycleSource = String(cSnap.data()?.source || "");
-  } catch (e) {}
+  const cSnap = await getDoc(cycleRef);
+  if (cSnap.exists()) {
+    remoteCycleSource = String(cSnap.data()?.source || "");
+  }
 
   // 2. Get current authentic cashflow summary using cleaned Firestore overrides & live Master_Data
-  // If migrating from an older schema before seed_sync_v12, force refreshing non-pinned baseline from Master_Data
-  const forceRefreshNonPinnedBaseline = remoteCycleSource !== "seed_sync_v12";
+  // Only force-refresh when migrating from schemas predating seed_sync_v12 / browser_sync
+  const forceRefreshNonPinnedBaseline = Boolean(
+    remoteCycleSource &&
+      !remoteCycleSource.includes("seed_sync_v12") &&
+      !remoteCycleSource.includes("browser_sync")
+  );
   const summary = await getLiveCashFlowData({ forceRefreshNonPinnedBaseline });
   console.log(`Extracted summary: ${summary.customers.length} customers, Total Expected: ${summary.totalExpected}, Total Collected: ${summary.totalCollected}`);
 

@@ -515,6 +515,7 @@ export interface UserOverrides {
   notes: Record<string, string>;
   pinnedStatus: Record<string, boolean>;
   deletedCustomers?: string[];
+  deletedCycleIds?: Record<string, string>;
   addedCustomers?: CashFlowCustomer[];
   updatedAt?: string;
   itemTimestamps?: Record<string, number>;
@@ -536,6 +537,7 @@ export interface ActiveCashFlowCycleState {
 }
 
 export const ACTIVE_CYCLE_STORAGE_KEY = "cashflow_active_cycle_state_v12";
+export const DIRTY_OVERRIDES_STORAGE_KEY = "cashflow_dirty_overrides_v1";
 export const FIRESTORE_CF_COLLECTION = "cashflow_settings";
 export const FIRESTORE_CF_CYCLE_DOC = "active_cycle";
 export const FIRESTORE_CF_OVERRIDES_DOC = "user_overrides";
@@ -548,6 +550,25 @@ let pendingCycleWrites = 0;
 let pendingOverrideWrites = 0;
 let overridesWriteChain: Promise<void> = Promise.resolve();
 let cycleWriteChain: Promise<void> = Promise.resolve();
+
+function hasDirtyLocalOverrides(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return localStorage.getItem(DIRTY_OVERRIDES_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function setDirtyLocalOverrides(dirty: boolean) {
+  if (typeof window === "undefined") return;
+  try {
+    if (dirty) localStorage.setItem(DIRTY_OVERRIDES_STORAGE_KEY, "1");
+    else localStorage.removeItem(DIRTY_OVERRIDES_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function emitCloudSyncStatus(next: CloudSyncStatus) {
   currentCloudSyncStatus = next;
@@ -668,9 +689,11 @@ export async function saveRemoteUserOverrides(overrides: UserOverrides): Promise
         setDoc(docRef, cleanOverrides),
         new Promise((_, reject) => setTimeout(() => reject(new Error("Firestore save timeout")), 8000)),
       ]);
+      setDirtyLocalOverrides(false);
       pendingOverrideWrites = Math.max(0, pendingOverrideWrites - 1);
       if (!hasPendingLocalCycleWrite()) emitCloudSyncStatus("synced");
     } catch (e) {
+      setDirtyLocalOverrides(true);
       pendingOverrideWrites = Math.max(0, pendingOverrideWrites - 1);
       emitCloudSyncStatus("error");
       console.warn("Could not save remote overrides to Firestore:", e);
@@ -742,20 +765,25 @@ export function getActiveCycleState(): ActiveCashFlowCycleState | null {
   }
 }
 
-export function saveActiveCycleState(state: ActiveCashFlowCycleState) {
+export function saveActiveCycleState(
+  state: ActiveCashFlowCycleState,
+  options?: { skipRemote?: boolean }
+) {
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(ACTIVE_CYCLE_STORAGE_KEY, JSON.stringify(state));
-    // Asynchronously push to cloud Firestore so Mobile and Incognito browsers mirror this state instantly!
-    saveRemoteCycleState(state).catch(() => {});
+    if (!options?.skipRemote) {
+      // Asynchronously push to cloud Firestore only on explicit user edits or cycle creation
+      saveRemoteCycleState(state).catch(() => {});
+    }
   } catch (e) {
     console.error("Failed to save active cycle state:", e);
   }
 }
 
 /**
- * Remove non-pinned temporary expectedAmount overrides that belong to past cycles.
- * Ensures non-pinned customers carrying over into a new week always reset to their live currentBalance.
+ * Remove non-pinned temporary expectedAmount overrides and cycle-scoped deletions/additions from past cycles.
+ * Ensures stale deletions or non-pinned edits from prior weeks never leak into the active cycle.
  */
 export function pruneExpiredNonPinnedOverrides(
   overrides: UserOverrides,
@@ -795,12 +823,62 @@ export function pruneExpiredNonPinnedOverrides(
     return false;
   });
 
+  // Scope deletions strictly to the current cycle so past-week deletions never resurrect
+  const weekMatch = /^week_(\d{4}-\d{2}-\d{2})_to_/.exec(currentCycleId);
+  const cycleStartMs = weekMatch ? new Date(`${weekMatch[1]}T00:00:00`).getTime() : 0;
+  const prevDeleted = overrides.deletedCustomers || [];
+  const prevDelCycles = overrides.deletedCycleIds || {};
+  const prevDelTs = overrides.deletedTimestamps || {};
+  const nextDeleted: string[] = [];
+  const nextDelCycles: Record<string, string> = {};
+  const nextDelTs: Record<string, number> = {};
+
+  for (const name of prevDeleted) {
+    const norm = normalizeArabicName(name);
+    const boundDelCycle = prevDelCycles[norm];
+    const delTs = prevDelTs[norm] || 0;
+    const belongsToCurrent =
+      boundDelCycle === currentCycleId ||
+      (!boundDelCycle && cycleStartMs > 0 && delTs >= cycleStartMs);
+    if (belongsToCurrent) {
+      nextDeleted.push(name);
+      nextDelCycles[norm] = currentCycleId;
+      if (delTs > 0) nextDelTs[norm] = delTs;
+    } else {
+      changed = true;
+    }
+  }
+
+  if (
+    Object.keys(prevDelTs).length !== Object.keys(nextDelTs).length ||
+    Object.keys(prevDelCycles).length !== Object.keys(nextDelCycles).length
+  ) {
+    changed = true;
+  }
+
+  const activeAddedNorms = new Set(
+    nextAdded.map((ac) => ac.normalizedName || normalizeArabicName(ac.customerName))
+  );
+  const prevAddTs = overrides.addedTimestamps || {};
+  const nextAddTs: Record<string, number> = {};
+  for (const [norm, ts] of Object.entries(prevAddTs)) {
+    if (activeAddedNorms.has(norm)) {
+      nextAddTs[norm] = ts;
+    } else {
+      changed = true;
+    }
+  }
+
   return {
     cleaned: {
       ...overrides,
       fixedAmounts: nextFixed,
       fixedCycleIds: nextCycleIds,
       addedCustomers: nextAdded,
+      deletedCustomers: nextDeleted,
+      deletedCycleIds: nextDelCycles,
+      deletedTimestamps: nextDelTs,
+      addedTimestamps: nextAddTs,
     },
     changed,
   };
@@ -917,116 +995,97 @@ export function getOverridePinned(
   return undefined;
 }
 
+function normalizeUserOverrides(parsed?: Partial<UserOverrides> | null): UserOverrides {
+  return {
+    fixedAmounts:
+      parsed && typeof parsed.fixedAmounts === "object" && parsed.fixedAmounts !== null
+        ? parsed.fixedAmounts
+        : {},
+    fixedCycleIds:
+      parsed && typeof parsed.fixedCycleIds === "object" && parsed.fixedCycleIds !== null
+        ? parsed.fixedCycleIds
+        : {},
+    notes:
+      parsed && typeof parsed.notes === "object" && parsed.notes !== null
+        ? parsed.notes
+        : {},
+    pinnedStatus:
+      parsed && typeof parsed.pinnedStatus === "object" && parsed.pinnedStatus !== null
+        ? parsed.pinnedStatus
+        : {},
+    deletedCustomers: Array.isArray(parsed?.deletedCustomers) ? parsed.deletedCustomers : [],
+    deletedCycleIds:
+      parsed && typeof parsed.deletedCycleIds === "object" && parsed.deletedCycleIds !== null
+        ? parsed.deletedCycleIds
+        : {},
+    addedCustomers: Array.isArray(parsed?.addedCustomers) ? parsed.addedCustomers : [],
+    updatedAt: parsed?.updatedAt,
+    itemTimestamps:
+      parsed && typeof parsed.itemTimestamps === "object" && parsed.itemTimestamps !== null
+        ? parsed.itemTimestamps
+        : {},
+    deletedTimestamps:
+      parsed && typeof parsed.deletedTimestamps === "object" && parsed.deletedTimestamps !== null
+        ? parsed.deletedTimestamps
+        : {},
+    addedTimestamps:
+      parsed && typeof parsed.addedTimestamps === "object" && parsed.addedTimestamps !== null
+        ? parsed.addedTimestamps
+        : {},
+  };
+}
+
 /**
  * Load user local overrides from LocalStorage.
  */
 export function getUserOverrides(): UserOverrides {
   if (typeof window === "undefined") {
-    return {
-      fixedAmounts: {},
-      fixedCycleIds: {},
-      notes: {},
-      pinnedStatus: {},
-      deletedCustomers: [],
-      addedCustomers: [],
-      itemTimestamps: {},
-      deletedTimestamps: {},
-      addedTimestamps: {},
-    };
+    return normalizeUserOverrides(null);
   }
   try {
     const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-    if (!raw) {
-      return {
-        fixedAmounts: {},
-        fixedCycleIds: {},
-        notes: {},
-        pinnedStatus: {},
-        deletedCustomers: [],
-        addedCustomers: [],
-        itemTimestamps: {},
-        deletedTimestamps: {},
-        addedTimestamps: {},
-      };
-    }
-    const parsed = JSON.parse(raw);
-    return {
-      fixedAmounts:
-        parsed && typeof parsed.fixedAmounts === "object" && parsed.fixedAmounts !== null
-          ? parsed.fixedAmounts
-          : {},
-      fixedCycleIds:
-        parsed && typeof parsed.fixedCycleIds === "object" && parsed.fixedCycleIds !== null
-          ? parsed.fixedCycleIds
-          : {},
-      notes:
-        parsed && typeof parsed.notes === "object" && parsed.notes !== null
-          ? parsed.notes
-          : {},
-      pinnedStatus:
-        parsed && typeof parsed.pinnedStatus === "object" && parsed.pinnedStatus !== null
-          ? parsed.pinnedStatus
-          : {},
-      deletedCustomers: Array.isArray(parsed?.deletedCustomers) ? parsed.deletedCustomers : [],
-      addedCustomers: Array.isArray(parsed?.addedCustomers) ? parsed.addedCustomers : [],
-      updatedAt: parsed?.updatedAt,
-      itemTimestamps: parsed?.itemTimestamps || {},
-      deletedTimestamps: parsed?.deletedTimestamps || {},
-      addedTimestamps: parsed?.addedTimestamps || {},
-    };
+    if (!raw) return normalizeUserOverrides(null);
+    return normalizeUserOverrides(JSON.parse(raw));
   } catch {
-    return {
-      fixedAmounts: {},
-      fixedCycleIds: {},
-      notes: {},
-      pinnedStatus: {},
-      deletedCustomers: [],
-      addedCustomers: [],
-      itemTimestamps: {},
-      deletedTimestamps: {},
-      addedTimestamps: {},
-    };
+    return normalizeUserOverrides(null);
   }
 }
 
 /**
- * Synchronize remote Firestore overrides into LocalStorage cache intelligently.
- * Only preserves local fields whose real edit timestamp is strictly newer than remote,
- * and never invents fake Date.now() timestamps for untouched clients.
+ * Synchronize remote Firestore overrides into LocalStorage cache.
+ * Cloud Firestore is authoritative for all readers; local cache only merges back
+ * when this browser has an explicit in-flight or offline-pending user edit.
  */
-export function syncRemoteOverridesToLocal(remote: UserOverrides): UserOverrides {
+export function syncRemoteOverridesToLocal(
+  remote: UserOverrides,
+  currentCycleId?: string
+): UserOverrides {
   if (!remote) return getUserOverrides();
+  const normalizedRemote = normalizeUserOverrides(remote);
   if (typeof window === "undefined") {
-    return {
-      fixedAmounts: remote.fixedAmounts || {},
-      fixedCycleIds: remote.fixedCycleIds || {},
-      notes: remote.notes || {},
-      pinnedStatus: remote.pinnedStatus || {},
-      deletedCustomers: Array.isArray(remote.deletedCustomers) ? remote.deletedCustomers : [],
-      addedCustomers: Array.isArray(remote.addedCustomers) ? remote.addedCustomers : [],
-      updatedAt: remote.updatedAt,
-      itemTimestamps: remote.itemTimestamps || {},
-      deletedTimestamps: remote.deletedTimestamps || {},
-      addedTimestamps: remote.addedTimestamps || {},
-    };
+    return normalizedRemote;
   }
   try {
+    const hasUnsyncedLocalEdit = hasPendingLocalCycleWrite() || hasDirtyLocalOverrides();
+    if (!hasUnsyncedLocalEdit) {
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(normalizedRemote));
+      return normalizedRemote;
+    }
+
     const local = getUserOverrides();
     const localTime = local.updatedAt ? new Date(local.updatedAt).getTime() : 0;
-    const remoteTime = remote.updatedAt ? new Date(remote.updatedAt).getTime() : 0;
-    const hasUnsyncedLocalEdit = hasPendingLocalCycleWrite();
+    const remoteTime = normalizedRemote.updatedAt ? new Date(normalizedRemote.updatedAt).getTime() : 0;
     let hasLocalWins = false;
 
-    const mergedFixed: Record<string, number> = { ...(remote.fixedAmounts || {}) };
-    const mergedFixedCycles: Record<string, string> = { ...(remote.fixedCycleIds || {}) };
-    const mergedTimestamps: Record<string, number> = { ...(remote.itemTimestamps || {}) };
+    const mergedFixed: Record<string, number> = { ...normalizedRemote.fixedAmounts };
+    const mergedFixedCycles: Record<string, string> = { ...(normalizedRemote.fixedCycleIds || {}) };
+    const mergedTimestamps: Record<string, number> = { ...(normalizedRemote.itemTimestamps || {}) };
 
-    // Only keep a local override over remote if this item was edited more recently (not stale idle cache)
-    for (const [name, amt] of Object.entries(local.fixedAmounts || {})) {
+    for (const [name, amt] of Object.entries(local.fixedAmounts)) {
       const norm = normalizeArabicName(name);
       const lTime = local.itemTimestamps?.[norm] || 0;
-      const rTime = remote.itemTimestamps?.[norm] || remoteTime;
-      if (lTime > rTime || (hasUnsyncedLocalEdit && lTime >= rTime && lTime > 0)) {
+      const rTime = normalizedRemote.itemTimestamps?.[norm] || remoteTime;
+      if (lTime > rTime || (lTime >= rTime && lTime > 0)) {
         hasLocalWins = true;
         for (const remKey of Object.keys(mergedFixed)) {
           if (normalizeArabicName(remKey) === norm) {
@@ -1043,12 +1102,12 @@ export function syncRemoteOverridesToLocal(remote: UserOverrides): UserOverrides
       }
     }
 
-    const mergedNotes: Record<string, string> = { ...(remote.notes || {}) };
-    for (const [name, note] of Object.entries(local.notes || {})) {
+    const mergedNotes: Record<string, string> = { ...normalizedRemote.notes };
+    for (const [name, note] of Object.entries(local.notes)) {
       const norm = normalizeArabicName(name);
       const lTime = local.itemTimestamps?.[norm] || 0;
-      const rTime = remote.itemTimestamps?.[norm] || remoteTime;
-      if (lTime > rTime || (hasUnsyncedLocalEdit && lTime >= rTime && lTime > 0)) {
+      const rTime = normalizedRemote.itemTimestamps?.[norm] || remoteTime;
+      if (lTime > rTime || (lTime >= rTime && lTime > 0)) {
         hasLocalWins = true;
         for (const remKey of Object.keys(mergedNotes)) {
           if (normalizeArabicName(remKey) === norm) {
@@ -1060,12 +1119,12 @@ export function syncRemoteOverridesToLocal(remote: UserOverrides): UserOverrides
       }
     }
 
-    const mergedPinned: Record<string, boolean> = { ...(remote.pinnedStatus || {}) };
-    for (const [name, pin] of Object.entries(local.pinnedStatus || {})) {
+    const mergedPinned: Record<string, boolean> = { ...normalizedRemote.pinnedStatus };
+    for (const [name, pin] of Object.entries(local.pinnedStatus)) {
       const norm = normalizeArabicName(name);
       const lTime = local.itemTimestamps?.[norm] || 0;
-      const rTime = remote.itemTimestamps?.[norm] || remoteTime;
-      if (lTime > rTime || (hasUnsyncedLocalEdit && lTime >= rTime && lTime > 0)) {
+      const rTime = normalizedRemote.itemTimestamps?.[norm] || remoteTime;
+      if (lTime > rTime || (lTime >= rTime && lTime > 0)) {
         hasLocalWins = true;
         for (const remKey of Object.keys(mergedPinned)) {
           if (normalizeArabicName(remKey) === norm) {
@@ -1077,10 +1136,14 @@ export function syncRemoteOverridesToLocal(remote: UserOverrides): UserOverrides
       }
     }
 
-    // Merge deletedCustomers and addedCustomers per customer using delete vs add timestamps
-    const deletedTsMap: Record<string, number> = { ...(remote.deletedTimestamps || {}) };
+    const wInfo = getCurrentCashFlowWeekWindow();
+    const activeCycleId = currentCycleId || `week_${wInfo.weekStart}_to_${wInfo.weekEnd}`;
+    const cycleStartMs = new Date(`${wInfo.weekStart}T00:00:00`).getTime();
+
+    const deletedTsMap: Record<string, number> = { ...(normalizedRemote.deletedTimestamps || {}) };
+    const deletedCycleMap: Record<string, string> = { ...(normalizedRemote.deletedCycleIds || {}) };
     const deletedNameByNorm = new Map<string, string>();
-    for (const name of remote.deletedCustomers || []) {
+    for (const name of normalizedRemote.deletedCustomers || []) {
       const norm = normalizeArabicName(name);
       deletedNameByNorm.set(norm, name);
       if (!deletedTsMap[norm]) deletedTsMap[norm] = remoteTime || 1;
@@ -1088,17 +1151,21 @@ export function syncRemoteOverridesToLocal(remote: UserOverrides): UserOverrides
     for (const name of local.deletedCustomers || []) {
       const norm = normalizeArabicName(name);
       const lDelTs = local.deletedTimestamps?.[norm] || 0;
-      const rDelTs = remote.deletedTimestamps?.[norm] || 0;
-      if (lDelTs > rDelTs || (hasUnsyncedLocalEdit && lDelTs > 0)) {
+      const rDelTs = normalizedRemote.deletedTimestamps?.[norm] || 0;
+      const lDelCycle = local.deletedCycleIds?.[norm];
+      const isCurrentCycleDel =
+        lDelCycle === activeCycleId || (!lDelCycle && lDelTs >= cycleStartMs);
+      if (isCurrentCycleDel && lDelTs > rDelTs) {
         deletedNameByNorm.set(norm, name);
-        deletedTsMap[norm] = Math.max(lDelTs, rDelTs);
+        deletedTsMap[norm] = lDelTs;
+        deletedCycleMap[norm] = activeCycleId;
         hasLocalWins = true;
       }
     }
 
-    const addedTsMap: Record<string, number> = { ...(remote.addedTimestamps || {}) };
+    const addedTsMap: Record<string, number> = { ...(normalizedRemote.addedTimestamps || {}) };
     const addedByNorm = new Map<string, CashFlowCustomer>();
-    for (const cust of remote.addedCustomers || []) {
+    for (const cust of normalizedRemote.addedCustomers || []) {
       if (!cust?.customerName) continue;
       const norm = normalizeArabicName(cust.customerName);
       addedByNorm.set(norm, cust);
@@ -1109,14 +1176,13 @@ export function syncRemoteOverridesToLocal(remote: UserOverrides): UserOverrides
       const norm = normalizeArabicName(cust.customerName);
       const lAddTs = local.addedTimestamps?.[norm] || 0;
       const rAddTs = addedTsMap[norm] || 0;
-      if (!addedByNorm.has(norm) ? (lAddTs > remoteTime || hasUnsyncedLocalEdit) : lAddTs > rAddTs) {
+      if (!addedByNorm.has(norm) ? lAddTs > remoteTime : lAddTs > rAddTs) {
         addedByNorm.set(norm, cust);
-        addedTsMap[norm] = Math.max(lAddTs, rAddTs);
+        addedTsMap[norm] = lAddTs;
         hasLocalWins = true;
       }
     }
 
-    // Resolve conflicts where the same customer was added and deleted across devices
     for (const norm of new Set([...deletedNameByNorm.keys(), ...addedByNorm.keys()])) {
       const delTs = deletedTsMap[norm] || 0;
       const addTs = addedTsMap[norm] || 0;
@@ -1139,8 +1205,9 @@ export function syncRemoteOverridesToLocal(remote: UserOverrides): UserOverrides
       notes: mergedNotes,
       pinnedStatus: mergedPinned,
       deletedCustomers: Array.from(deletedNameByNorm.values()),
+      deletedCycleIds: deletedCycleMap,
       addedCustomers: Array.from(addedByNorm.values()),
-      updatedAt: effectiveTimestamp > 0 ? new Date(effectiveTimestamp).toISOString() : remote.updatedAt,
+      updatedAt: effectiveTimestamp > 0 ? new Date(effectiveTimestamp).toISOString() : normalizedRemote.updatedAt,
       itemTimestamps: mergedTimestamps,
       deletedTimestamps: deletedTsMap,
       addedTimestamps: addedTsMap,
@@ -1158,30 +1225,59 @@ export function syncRemoteOverridesToLocal(remote: UserOverrides): UserOverrides
 }
 
 /**
+ * Apply an explicit user override mutation locally (0ms UI) and atomically on top of
+ * the latest Firestore server document so concurrent devices never overwrite unrelated edits.
+ */
+function applyUserOverrideMutation(
+  mutator: (target: UserOverrides, nowMs: number, activeCycleId: string) => void
+): void {
+  if (typeof window === "undefined") return;
+  const nowMs = Date.now();
+  const cycle = getActiveCycleState();
+  const wInfo = getCurrentCashFlowWeekWindow();
+  const activeCycleId = cycle?.cycleId || `week_${wInfo.weekStart}_to_${wInfo.weekEnd}`;
+
+  const localCurrent = getUserOverrides();
+  mutator(localCurrent, nowMs, activeCycleId);
+  localCurrent.updatedAt = new Date(nowMs).toISOString();
+  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(localCurrent));
+
+  pendingOverrideWrites++;
+  emitCloudSyncStatus("syncing");
+  const runAtomicWrite = async () => {
+    try {
+      const docRef = doc(db, FIRESTORE_CF_COLLECTION, FIRESTORE_CF_OVERRIDES_DOC);
+      const snap = await fetchDocServerFirst(docRef, 8000);
+      const remoteBase =
+        snap && snap.exists() ? normalizeUserOverrides(snap.data() as UserOverrides) : getUserOverrides();
+      mutator(remoteBase, nowMs, activeCycleId);
+      const { cleaned } = pruneExpiredNonPinnedOverrides(remoteBase, activeCycleId);
+      cleaned.updatedAt = new Date(nowMs).toISOString();
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(cleaned));
+      await Promise.race([
+        setDoc(docRef, JSON.parse(JSON.stringify(cleaned))),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("Firestore save timeout")), 8000)),
+      ]);
+      setDirtyLocalOverrides(false);
+      pendingOverrideWrites = Math.max(0, pendingOverrideWrites - 1);
+      if (!hasPendingLocalCycleWrite()) emitCloudSyncStatus("synced");
+    } catch (e) {
+      setDirtyLocalOverrides(true);
+      pendingOverrideWrites = Math.max(0, pendingOverrideWrites - 1);
+      emitCloudSyncStatus("error");
+      console.warn("Could not save atomic user override mutation to Firestore:", e);
+    }
+  };
+  overridesWriteChain = overridesWriteChain.then(runAtomicWrite, runAtomicWrite);
+}
+
+/**
  * Mark a customer as deleted by user for this cycle.
  */
 export function markCustomerAsDeleted(customerName: string) {
   if (typeof window === "undefined" || !customerName) return;
   try {
-    const nowMs = Date.now();
-    const norm = normalizeArabicName(customerName);
-    const current = getUserOverrides();
-    const deleted = new Set(current.deletedCustomers || []);
-    deleted.add(customerName);
-    current.deletedCustomers = Array.from(deleted);
-    current.deletedTimestamps = { ...(current.deletedTimestamps || {}), [norm]: nowMs };
-    current.itemTimestamps = { ...(current.itemTimestamps || {}), [norm]: nowMs };
-    if (current.addedTimestamps) {
-      delete current.addedTimestamps[norm];
-    }
-    if (current.addedCustomers) {
-      current.addedCustomers = current.addedCustomers.filter(
-        (c) => c.customerName !== customerName && normalizeArabicName(c.customerName) !== norm
-      );
-    }
-    current.updatedAt = new Date(nowMs).toISOString();
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(current));
-    saveRemoteUserOverrides(current).catch(() => {});
+    markMultipleCustomersAsDeleted([customerName]);
   } catch (err) {
     console.error("Failed to mark customer as deleted:", err);
   }
@@ -1193,35 +1289,37 @@ export function markCustomerAsDeleted(customerName: string) {
 export function markMultipleCustomersAsDeleted(customerNames: string[]) {
   if (typeof window === "undefined" || !customerNames || customerNames.length === 0) return;
   try {
-    const nowMs = Date.now();
-    const current = getUserOverrides();
-    const deleted = new Set(current.deletedCustomers || []);
-    const deletedTimestamps = { ...(current.deletedTimestamps || {}) };
-    const itemTimestamps = { ...(current.itemTimestamps || {}) };
-    const addedTimestamps = { ...(current.addedTimestamps || {}) };
-    const namesSet = new Set(customerNames);
-    const normsSet = new Set(customerNames.map((n) => normalizeArabicName(n)));
-    customerNames.forEach((n) => {
-      if (n) {
-        deleted.add(n);
-        const norm = normalizeArabicName(n);
-        deletedTimestamps[norm] = nowMs;
-        itemTimestamps[norm] = nowMs;
-        delete addedTimestamps[norm];
+    applyUserOverrideMutation((current, nowMs, activeCycleId) => {
+      const deleted = new Set(current.deletedCustomers || []);
+      const deletedTimestamps = { ...(current.deletedTimestamps || {}) };
+      const deletedCycleIds = { ...(current.deletedCycleIds || {}) };
+      const itemTimestamps = { ...(current.itemTimestamps || {}) };
+      const addedTimestamps = { ...(current.addedTimestamps || {}) };
+      const namesSet = new Set(customerNames);
+      const normsSet = new Set(customerNames.map((n) => normalizeArabicName(n)));
+
+      customerNames.forEach((n) => {
+        if (n) {
+          deleted.add(n);
+          const norm = normalizeArabicName(n);
+          deletedTimestamps[norm] = nowMs;
+          deletedCycleIds[norm] = activeCycleId;
+          itemTimestamps[norm] = nowMs;
+          delete addedTimestamps[norm];
+        }
+      });
+
+      current.deletedCustomers = Array.from(deleted);
+      current.deletedTimestamps = deletedTimestamps;
+      current.deletedCycleIds = deletedCycleIds;
+      current.itemTimestamps = itemTimestamps;
+      current.addedTimestamps = addedTimestamps;
+      if (current.addedCustomers) {
+        current.addedCustomers = current.addedCustomers.filter(
+          (c) => !namesSet.has(c.customerName) && !normsSet.has(normalizeArabicName(c.customerName))
+        );
       }
     });
-    current.deletedCustomers = Array.from(deleted);
-    current.deletedTimestamps = deletedTimestamps;
-    current.itemTimestamps = itemTimestamps;
-    current.addedTimestamps = addedTimestamps;
-    if (current.addedCustomers) {
-      current.addedCustomers = current.addedCustomers.filter(
-        (c) => !namesSet.has(c.customerName) && !normsSet.has(normalizeArabicName(c.customerName))
-      );
-    }
-    current.updatedAt = new Date(nowMs).toISOString();
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(current));
-    saveRemoteUserOverrides(current).catch(() => {});
   } catch (err) {
     console.error("Failed to mark multiple customers as deleted:", err);
   }
@@ -1233,33 +1331,26 @@ export function markMultipleCustomersAsDeleted(customerNames: string[]) {
 export function saveManuallyAddedCustomer(customer: CashFlowCustomer) {
   if (typeof window === "undefined" || !customer.customerName) return;
   try {
-    const nowMs = Date.now();
     const norm = normalizeArabicName(customer.customerName);
-    const current = getUserOverrides();
-    if (current.deletedCustomers) {
-      current.deletedCustomers = current.deletedCustomers.filter(
-        (n) => n !== customer.customerName && normalizeArabicName(n) !== norm
+    applyUserOverrideMutation((current, nowMs, activeCycleId) => {
+      if (current.deletedCustomers) {
+        current.deletedCustomers = current.deletedCustomers.filter(
+          (n) => n !== customer.customerName && normalizeArabicName(n) !== norm
+        );
+      }
+      if (current.deletedTimestamps) delete current.deletedTimestamps[norm];
+      if (current.deletedCycleIds) delete current.deletedCycleIds[norm];
+      current.addedTimestamps = { ...(current.addedTimestamps || {}), [norm]: nowMs };
+      current.itemTimestamps = { ...(current.itemTimestamps || {}), [norm]: nowMs };
+
+      const filtered = (current.addedCustomers || []).filter(
+        (c) =>
+          c.customerName !== customer.customerName &&
+          normalizeArabicName(c.customerName) !== norm
       );
-    }
-    if (current.deletedTimestamps) {
-      delete current.deletedTimestamps[norm];
-    }
-    current.addedTimestamps = { ...(current.addedTimestamps || {}), [norm]: nowMs };
-    current.itemTimestamps = { ...(current.itemTimestamps || {}), [norm]: nowMs };
-    const added = current.addedCustomers || [];
-    const filtered = added.filter(
-      (c) =>
-        c.customerName !== customer.customerName &&
-        normalizeArabicName(c.customerName) !== norm
-    );
-    const activeCycle = getActiveCycleState();
-    const wInfo = getCurrentCashFlowWeekWindow();
-    const addedCycleId = activeCycle?.cycleId || `week_${wInfo.weekStart}_to_${wInfo.weekEnd}`;
-    filtered.push({ ...customer, addedCycleId } as any);
-    current.addedCustomers = filtered;
-    current.updatedAt = new Date(nowMs).toISOString();
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(current));
-    saveRemoteUserOverrides(current).catch(() => {});
+      filtered.push({ ...customer, addedCycleId: activeCycleId } as any);
+      current.addedCustomers = filtered;
+    });
   } catch (err) {
     console.error("Failed to save manually added customer:", err);
   }
@@ -1278,59 +1369,52 @@ export function saveCustomerOverride(
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
 
-    const current = getUserOverrides();
-    current.itemTimestamps = current.itemTimestamps || {};
-    current.fixedCycleIds = current.fixedCycleIds || {};
-    current.itemTimestamps[normTarget] = nowMs;
-    current.updatedAt = nowIso;
+    applyUserOverrideMutation((current, ts, activeCycleId) => {
+      current.itemTimestamps = current.itemTimestamps || {};
+      current.fixedCycleIds = current.fixedCycleIds || {};
+      current.itemTimestamps[normTarget] = ts;
 
-    const cycle = getActiveCycleState();
-    const wInfo = getCurrentCashFlowWeekWindow();
-    const activeCycleId = cycle?.cycleId || `week_${wInfo.weekStart}_to_${wInfo.weekEnd}`;
-
-    if (updates.expectedAmount !== undefined) {
-      // Clean up conflicting spelling variants
-      for (const key of Object.keys(current.fixedAmounts)) {
-        if (normalizeArabicName(key) === normTarget) {
-          delete current.fixedAmounts[key];
+      if (updates.expectedAmount !== undefined) {
+        for (const key of Object.keys(current.fixedAmounts)) {
+          if (normalizeArabicName(key) === normTarget) {
+            delete current.fixedAmounts[key];
+          }
         }
+        current.fixedAmounts[customerName] = updates.expectedAmount;
       }
-      current.fixedAmounts[customerName] = updates.expectedAmount;
-    }
 
-    if (updates.notes !== undefined) {
-      for (const key of Object.keys(current.notes)) {
-        if (normalizeArabicName(key) === normTarget) {
-          delete current.notes[key];
+      if (updates.notes !== undefined) {
+        for (const key of Object.keys(current.notes)) {
+          if (normalizeArabicName(key) === normTarget) {
+            delete current.notes[key];
+          }
         }
+        current.notes[customerName] = updates.notes;
       }
-      current.notes[customerName] = updates.notes;
-    }
 
-    if (updates.isPinned !== undefined) {
-      for (const key of Object.keys(current.pinnedStatus)) {
-        if (normalizeArabicName(key) === normTarget) {
-          delete current.pinnedStatus[key];
+      if (updates.isPinned !== undefined) {
+        for (const key of Object.keys(current.pinnedStatus)) {
+          if (normalizeArabicName(key) === normTarget) {
+            delete current.pinnedStatus[key];
+          }
         }
+        current.pinnedStatus[customerName] = updates.isPinned;
       }
-      current.pinnedStatus[customerName] = updates.isPinned;
-    }
 
-    const effectivePinned =
-      updates.isPinned !== undefined
-        ? updates.isPinned
-        : Boolean(getOverridePinned(current, customerName));
+      const effectivePinned =
+        updates.isPinned !== undefined
+          ? updates.isPinned
+          : Boolean(getOverridePinned(current, customerName));
 
-    if (effectivePinned) {
-      delete current.fixedCycleIds[normTarget];
-    } else if (updates.expectedAmount !== undefined || updates.isPinned === false) {
-      current.fixedCycleIds[normTarget] = activeCycleId;
-    }
-
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(current));
-    saveRemoteUserOverrides(current).catch(() => {});
+      if (effectivePinned) {
+        delete current.fixedCycleIds[normTarget];
+      } else if (updates.expectedAmount !== undefined || updates.isPinned === false) {
+        current.fixedCycleIds[normTarget] = activeCycleId;
+      }
+    });
 
     // Also update customer in active cycle state if present
+    const cycle = getActiveCycleState();
     if (cycle && Array.isArray(cycle.customers)) {
       const target = cycle.customers.find(
         (c) =>
@@ -2080,7 +2164,7 @@ export async function getLiveCashFlowData(options?: {
     const currentCycleId = `week_${weekInfo.weekStart}_to_${weekInfo.weekEnd}`;
 
     const rawOverrides = remoteOverrides
-      ? syncRemoteOverridesToLocal(remoteOverrides)
+      ? syncRemoteOverridesToLocal(remoteOverrides, currentCycleId)
       : getUserOverrides();
     const { cleaned: overrides, changed: overridesPruned } = pruneExpiredNonPinnedOverrides(
       rawOverrides,
@@ -2090,7 +2174,6 @@ export async function getLiveCashFlowData(options?: {
     if (overridesPruned && typeof window !== "undefined") {
       try {
         localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(overrides));
-        saveRemoteUserOverrides(overrides).catch(() => {});
       } catch (e) {}
     }
 
@@ -3122,19 +3205,22 @@ export async function getLiveCashFlowData(options?: {
     const collectionRate = totalExpected > 0 ? totalCollected / totalExpected : 0;
     const { collectedCash, collectedBank } = calculateCashAndBankBreakdown(baseCustomers);
 
-    // Persist active cycle state so baseline customers and expected amounts stay frozen across all 30s background queries
-    saveActiveCycleState({
-      cycleId: currentCycleId,
-      weekStart: weekInfo.weekStart,
-      weekEnd: weekInfo.weekEnd,
-      weekLabel: weekInfo.weekLabel,
-      weeklyGoal,
-      customers: baseCustomers,
-      archivedTxSignatures: Array.from(archivedTxSet),
-      weeklyTreasuryTransactions: cycleTreasuryTx,
-      updatedAt: new Date().toISOString(),
-      source: "browser_sync",
-    });
+    // Cache active cycle locally on read; only seed Firestore if no valid remote cycle exists yet
+    saveActiveCycleState(
+      {
+        cycleId: currentCycleId,
+        weekStart: weekInfo.weekStart,
+        weekEnd: weekInfo.weekEnd,
+        weekLabel: weekInfo.weekLabel,
+        weeklyGoal,
+        customers: baseCustomers,
+        archivedTxSignatures: Array.from(archivedTxSet),
+        weeklyTreasuryTransactions: cycleTreasuryTx,
+        updatedAt: new Date().toISOString(),
+        source: "browser_sync",
+      },
+      { skipRemote: isRemoteValid }
+    );
 
     // Build Weekly Comparison Metrics (Executive Totals)
     const prevOverrideRaw =
@@ -3629,12 +3715,27 @@ export async function archiveCurrentWeekAndStartNew(
     index: idx + 1,
   }));
 
-  // Clear cycle-specific temporary customer deletions, additions, and non-pinned expected overrides for the clean new week
+  // Clear cycle-specific temporary customer deletions, additions, timestamps, and non-pinned expected overrides
   try {
     const rawFreshOverrides = getUserOverrides();
     rawFreshOverrides.deletedCustomers = [];
+    rawFreshOverrides.deletedCycleIds = {};
+    rawFreshOverrides.deletedTimestamps = {};
     rawFreshOverrides.addedCustomers = [];
+    rawFreshOverrides.addedTimestamps = {};
     const { cleaned: freshOverrides } = pruneExpiredNonPinnedOverrides(rawFreshOverrides, nextCycleId);
+    const pinnedNorms = new Set(
+      Object.entries(freshOverrides.pinnedStatus || {})
+        .filter(([, v]) => Boolean(v))
+        .map(([k]) => normalizeArabicName(k))
+    );
+    const nextItemTs: Record<string, number> = {};
+    for (const [normKey, ts] of Object.entries(freshOverrides.itemTimestamps || {})) {
+      if (pinnedNorms.has(normKey)) {
+        nextItemTs[normKey] = ts;
+      }
+    }
+    freshOverrides.itemTimestamps = nextItemTs;
     freshOverrides.updatedAt = new Date().toISOString();
     localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(freshOverrides));
     saveRemoteUserOverrides(freshOverrides).catch(() => {});
