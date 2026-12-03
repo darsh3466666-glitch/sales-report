@@ -27,9 +27,11 @@ import {
 import {
   clearVault,
   DEFAULT_DAILY_TOKEN_CAP,
+  DEFAULT_FREELLM_BASE_URL,
   getDailyTokenUsage,
   getUnlockedVaultSync,
   getVaultStatus,
+  inferProviderFromKey,
   lockVault,
   removeVaultPin,
   resetDailyTokenUsage,
@@ -52,13 +54,21 @@ import { TARGET_PRICING_PRODUCTS } from "@/components/dashboard/daily-pricing/pr
 import { fmtNumber } from "@/lib/formatters";
 
 const MODEL_PRESETS: Record<AiProviderId, string[]> = {
+  freellmapi: ["auto", "gemini-2.5-flash", "llama-3.3-70b-versatile"],
   gemini: ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"],
   "openai-compatible": [
+    "auto",
     "gpt-4o-mini",
     "llama-3.3-70b-versatile",
     "deepseek-chat",
   ],
 };
+
+function defaultModelForProvider(p: AiProviderId): string {
+  if (p === "freellmapi") return "auto";
+  if (p === "gemini") return "gemini-2.5-flash";
+  return "gpt-4o-mini";
+}
 
 function notifyVaultChanged(): void {
   if (typeof window !== "undefined") {
@@ -74,11 +84,12 @@ export function AgentSettingsTab() {
   const [unlockedVault, setUnlockedVault] = useState<LocalSecretsVault | null>(
     () => getUnlockedVaultSync(),
   );
-  const [provider, setProvider] = useState<AiProviderId>("gemini");
+  const [provider, setProvider] = useState<AiProviderId>("freellmapi");
   const [apiKeyInput, setApiKeyInput] = useState("");
+  const [detectedLabel, setDetectedLabel] = useState<string | null>(null);
   const [showApiKey, setShowApiKey] = useState(false);
-  const [model, setModel] = useState("gemini-2.5-flash");
-  const [baseUrl, setBaseUrl] = useState("");
+  const [model, setModel] = useState("auto");
+  const [baseUrl, setBaseUrl] = useState(DEFAULT_FREELLM_BASE_URL);
   const [tgTokenInput, setTgTokenInput] = useState("");
   const [showTgToken, setShowTgToken] = useState(false);
   const [tgChatId, setTgChatId] = useState("");
@@ -153,13 +164,23 @@ export function AgentSettingsTab() {
     e.preventDefault();
     setSavingVault(true);
     try {
+      const effectiveApiKey = apiKeyInput.trim() || unlockedVault?.apiKey || "";
+      const inferred = inferProviderFromKey(effectiveApiKey);
+      const nextProvider = inferred?.provider ?? provider;
+      const nextBaseUrl =
+        baseUrl.trim() ||
+        inferred?.baseUrl ||
+        (nextProvider === "freellmapi" ? DEFAULT_FREELLM_BASE_URL : "");
+      const nextModel =
+        model.trim() ||
+        inferred?.model ||
+        defaultModelForProvider(nextProvider);
+
       const nextPayload: Partial<LocalSecretsVault> = {
-        provider,
-        apiKey: apiKeyInput.trim() || unlockedVault?.apiKey || "",
-        model:
-          model.trim() ||
-          (provider === "gemini" ? "gemini-2.5-flash" : "gpt-4o-mini"),
-        baseUrl: baseUrl.trim(),
+        provider: nextProvider,
+        apiKey: effectiveApiKey,
+        model: nextModel,
+        baseUrl: nextBaseUrl,
         telegramBotToken:
           tgTokenInput.trim() || unlockedVault?.telegramBotToken || "",
         telegramChatId: tgChatId.trim(),
@@ -171,6 +192,7 @@ export function AgentSettingsTab() {
         pinInput.trim() ? { pin: pinInput.trim() } : undefined,
       );
       syncFromUnlockedVault(saved);
+      setDetectedLabel(null);
       setPinInput("");
       notifyVaultChanged();
       toast.success("تم حفظ الخزنة المشفرة محلياً على هذا الجهاز");
@@ -238,9 +260,10 @@ export function AgentSettingsTab() {
   const handleEraseVault = () => {
     clearVault();
     syncFromUnlockedVault(null);
-    setProvider("gemini");
-    setModel("gemini-2.5-flash");
-    setBaseUrl("");
+    setProvider("freellmapi");
+    setModel("auto");
+    setBaseUrl(DEFAULT_FREELLM_BASE_URL);
+    setDetectedLabel(null);
     setTgChatId("");
     setDailyTokenCap(DEFAULT_DAILY_TOKEN_CAP);
     notifyVaultChanged();
@@ -457,15 +480,25 @@ export function AgentSettingsTab() {
                 onChange={(e) => {
                   const next = e.target.value as AiProviderId;
                   setProvider(next);
-                  setModel(
-                    next === "gemini" ? "gemini-2.5-flash" : "gpt-4o-mini",
-                  );
+                  setModel(defaultModelForProvider(next));
+                  if (next === "freellmapi") {
+                    setBaseUrl((prev) =>
+                      !prev || prev.includes("api.openai.com")
+                        ? DEFAULT_FREELLM_BASE_URL
+                        : prev,
+                    );
+                  } else if (next === "gemini") {
+                    setBaseUrl("");
+                  }
                 }}
                 className="w-full min-h-[42px] rounded-xl border border-border bg-[var(--surface-elevated)] px-3 py-2 text-xs sm:text-sm font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
               >
-                <option value="gemini">Google Gemini (موصى به)</option>
+                <option value="freellmapi">
+                  FreeLLMAPI — الموجّه الموحد المجاني (اختيار تلقائي: auto)
+                </option>
+                <option value="gemini">Google Gemini (مباشر للموبايل والكمبيوتر)</option>
                 <option value="openai-compatible">
-                  OpenAI-Compatible (OpenAI / Groq / DeepSeek / محلي)
+                  OpenAI-Compatible (OpenAI / Groq / DeepSeek / مخصص)
                 </option>
               </select>
             </div>
@@ -506,14 +539,33 @@ export function AgentSettingsTab() {
                   spellCheck={false}
                   dir="ltr"
                   value={apiKeyInput}
-                  onChange={(e) => setApiKeyInput(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setApiKeyInput(val);
+                    const inferred = inferProviderFromKey(val.trim());
+                    if (inferred) {
+                      setProvider(inferred.provider);
+                      setModel(inferred.model);
+                      if (inferred.baseUrl || inferred.provider === "gemini") {
+                        setBaseUrl(inferred.baseUrl);
+                      }
+                      setDetectedLabel(inferred.label);
+                    } else {
+                      setDetectedLabel(null);
+                    }
+                  }}
                   placeholder={
                     unlockedVault?.apiKey
                       ? "اتركه فارغاً للإبقاء على المفتاح الحالي، أو ألصق مفتاحاً جديداً..."
-                      : "ألصق مفتاح AIza... أو sk-... هنا"
+                      : "ألصق مفتاح freellmapi-... أو AIza... أو sk-... هنا"
                   }
                   className="w-full min-h-[42px] rounded-xl border border-border bg-[var(--surface-elevated)] pl-10 pr-3 py-2 text-xs sm:text-sm font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                 />
+                {detectedLabel && (
+                  <p className="mt-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                    ✓ تم التعرف تلقائياً على المزود: {detectedLabel}
+                  </p>
+                )}
                 <button
                   type="button"
                   onClick={() => setShowApiKey((v) => !v)}
@@ -578,9 +630,19 @@ export function AgentSettingsTab() {
                   dir="ltr"
                   value={baseUrl}
                   onChange={(e) => setBaseUrl(e.target.value)}
-                  placeholder="https://api.openai.com/v1"
+                  placeholder={
+                    provider === "freellmapi"
+                      ? DEFAULT_FREELLM_BASE_URL
+                      : "https://api.openai.com/v1"
+                  }
                   className="w-full min-h-[40px] rounded-xl border border-border bg-[var(--surface-elevated)] px-3 py-1.5 text-xs sm:text-sm font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                 />
+                {provider === "freellmapi" && (
+                  <p className="text-[10px] font-semibold text-muted-foreground leading-relaxed">
+                    يعمل تلقائياً مع FreeLLMAPI على {DEFAULT_FREELLM_BASE_URL} بنموذج{" "}
+                    <span className="font-mono font-bold">auto</span> (يتطلب تشغيل FreeLLMAPI على الجهاز؛ وللموبايل استخدم رابط Tunnel أو مفتاح Gemini).
+                  </p>
+                )}
               </div>
             </div>
 

@@ -263,16 +263,24 @@ export function AiAgentDrawer({
           const nextProvider =
             detected.provider ?? currentVault?.provider ?? "gemini";
           const nextModel =
-            currentVault?.provider === nextProvider && currentVault?.model
+            detected.model ??
+            (currentVault?.provider === nextProvider && currentVault?.model
               ? currentVault.model
-              : nextProvider === "gemini"
-                ? "gemini-2.5-flash"
-                : "gpt-4o-mini";
+              : nextProvider === "freellmapi"
+                ? "auto"
+                : nextProvider === "gemini"
+                  ? "gemini-2.5-flash"
+                  : "gpt-4o-mini");
+          const nextBaseUrl =
+            detected.baseUrl !== undefined
+              ? detected.baseUrl
+              : currentVault?.baseUrl;
 
           await saveVault({
             ...(currentVault ?? {}),
             provider: nextProvider,
             model: nextModel,
+            ...(nextBaseUrl !== undefined ? { baseUrl: nextBaseUrl } : {}),
             ...(detected.apiKey ? { apiKey: detected.apiKey } : {}),
             ...(detected.telegramBotToken
               ? { telegramBotToken: detected.telegramBotToken }

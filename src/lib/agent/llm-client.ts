@@ -21,6 +21,8 @@ import type {
 } from "./types";
 import {
   addTokenUsage,
+  DEFAULT_FREELLM_BASE_URL,
+  inferProviderFromKey,
   isTokenBudgetExceeded,
   redactApiKeys,
 } from "./vault-crypto";
@@ -178,24 +180,50 @@ function summarizeToolResultForModel(
   };
 }
 
-function normalizeOpenAiBaseUrl(raw?: string): string {
-  const clean = (raw || "").trim().replace(/\/+$/, "");
-  if (!clean) return "https://api.openai.com/v1";
-  return clean;
+function resolveOpenAiTarget(vault: LocalSecretsVault): {
+  baseUrl: string;
+  model: string;
+  isFreeLlm: boolean;
+} {
+  const inferred = inferProviderFromKey(vault.apiKey);
+  const isFreeLlm =
+    vault.provider === "freellmapi" || inferred?.provider === "freellmapi";
+  const cleanRaw = (vault.baseUrl || "").trim().replace(/\/+$/, "");
+
+  let baseUrl = cleanRaw;
+  if (isFreeLlm) {
+    if (!baseUrl || baseUrl.includes("api.openai.com")) {
+      baseUrl = DEFAULT_FREELLM_BASE_URL.replace(/\/+$/, "");
+    }
+  } else if (!baseUrl) {
+    baseUrl = (inferred?.baseUrl || "https://api.openai.com/v1").replace(
+      /\/+$/,
+      "",
+    );
+  }
+
+  let model = (vault.model || "").trim();
+  if (isFreeLlm) {
+    if (!model || model === "gpt-4o-mini") model = "auto";
+  } else if (!model) {
+    model = inferred?.model || "gpt-4o-mini";
+  }
+
+  return { baseUrl, model, isFreeLlm };
 }
 
 async function callOpenAiChat(
   vault: LocalSecretsVault,
   messages: Array<Record<string, unknown>>,
   tools?: ReturnType<typeof toOpenAiTools>,
+  allowToolFallback = true,
 ): Promise<{
   content: string;
   toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>;
   usage: AgentTokenUsage;
 }> {
-  const baseUrl = normalizeOpenAiBaseUrl(vault.baseUrl);
+  const { baseUrl, model, isFreeLlm } = resolveOpenAiTarget(vault);
   const url = `${baseUrl}/chat/completions`;
-  const model = (vault.model || "").trim() || "gpt-4o-mini";
 
   let res: Response;
   try {
@@ -214,11 +242,34 @@ async function callOpenAiChat(
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch (err) {
-    throw classifyError(err);
+    const classified = classifyError(err);
+    if (
+      isFreeLlm ||
+      baseUrl.includes("localhost") ||
+      baseUrl.includes("127.0.0.1")
+    ) {
+      throw new LlmClientError(
+        classified.code,
+        `تعذر الوصول إلى خادم FreeLLMAPI المحلي (${baseUrl}). تأكد من تشغيل برنامج FreeLLMAPI على هذا الجهاز، أو استخدم رابط Tunnel سحابي أو مفتاح Gemini/Groq للعمل من الموبايل.`,
+      );
+    }
+    throw classified;
   }
 
   if (!res.ok) {
     const errBody = await res.text().catch(() => "");
+    // Some free/auto upstream backends reject OpenAI `tools` payload — retry once without tools
+    if (
+      allowToolFallback &&
+      tools &&
+      tools.length > 0 &&
+      (res.status === 400 ||
+        res.status === 404 ||
+        res.status === 422 ||
+        res.status === 501)
+    ) {
+      return callOpenAiChat(vault, messages, undefined, false);
+    }
     throw classifyError(
       new Error(`HTTP ${res.status}: ${errBody.slice(0, 220)}`),
       res.status,
@@ -283,7 +334,12 @@ export async function callSimpleLlmPrompt(
 ): Promise<string> {
   ensureVaultAndBudget(vault);
 
-  if (vault.provider === "openai-compatible") {
+  const useOpenAiProtocol =
+    vault.provider === "openai-compatible" ||
+    vault.provider === "freellmapi" ||
+    inferProviderFromKey(vault.apiKey)?.provider === "freellmapi";
+
+  if (useOpenAiProtocol) {
     const out = await callOpenAiChat(vault, [
       { role: "system", content: ANTI_HALLUCINATION_SYSTEM_PROMPT },
       { role: "user", content: prompt },
@@ -402,7 +458,12 @@ export async function callLlmWithTools(
 
   const maxRounds = 4;
 
-  if (vault.provider === "openai-compatible") {
+  const useOpenAiProtocol =
+    vault.provider === "openai-compatible" ||
+    vault.provider === "freellmapi" ||
+    inferProviderFromKey(vault.apiKey)?.provider === "freellmapi";
+
+  if (useOpenAiProtocol) {
     const openAiMessages: Array<Record<string, unknown>> = [
       { role: "system", content: systemPrompt },
       ...(history ?? []).slice(-6).map((h) => ({

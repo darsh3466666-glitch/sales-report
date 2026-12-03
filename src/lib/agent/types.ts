@@ -123,7 +123,7 @@ export const DEFAULT_PRICE_RANGE_CONFIG: PriceRangeConfig = {
   overrides: {},
 };
 
-export type AiProviderId = "gemini" | "openai-compatible";
+export type AiProviderId = "gemini" | "freellmapi" | "openai-compatible";
 
 export interface LocalSecretsVault {
   provider: AiProviderId;

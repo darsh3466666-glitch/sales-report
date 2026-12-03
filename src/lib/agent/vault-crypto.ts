@@ -7,6 +7,11 @@ import type { AiProviderId, LocalSecretsVault } from "./types";
 
 export const PBKDF2_ITERATIONS = 300_000;
 export const DEFAULT_DAILY_TOKEN_CAP = 100_000;
+export const DEFAULT_FREELLM_BASE_URL =
+  (typeof import.meta !== "undefined" &&
+    (import.meta as { env?: Record<string, string | undefined> }).env
+      ?.VITE_FREELLM_BASE_URL) ||
+  "http://localhost:3001/v1";
 
 const VAULT_STORAGE_KEY = "gt_agent_vault_v1";
 const DEVICE_SEED_STORAGE_KEY = "gt_agent_device_seed_v1";
@@ -62,8 +67,66 @@ export interface DetectedApiKeyResult {
   found: boolean;
   apiKey?: string;
   provider?: AiProviderId;
+  baseUrl?: string;
+  model?: string;
   telegramBotToken?: string;
   redactedText: string;
+}
+
+export interface InferredProviderSpec {
+  provider: AiProviderId;
+  label: string;
+  baseUrl: string;
+  model: string;
+}
+
+/**
+ * Infers the exact AI provider, default base URL, and default model from an API key prefix.
+ */
+export function inferProviderFromKey(apiKey: string): InferredProviderSpec | null {
+  const clean = String(apiKey || "").trim();
+  if (!clean) return null;
+  if (/^freellmapi-/i.test(clean)) {
+    return {
+      provider: "freellmapi",
+      label: "FreeLLMAPI (اختيار النموذج تلقائياً: auto)",
+      baseUrl: DEFAULT_FREELLM_BASE_URL,
+      model: "auto",
+    };
+  }
+  if (/^AIza[0-9A-Za-z_-]{16,}$/.test(clean)) {
+    return {
+      provider: "gemini",
+      label: "Google Gemini",
+      baseUrl: "",
+      model: "gemini-2.5-flash",
+    };
+  }
+  if (/^gsk_[0-9A-Za-z_-]{16,}$/.test(clean)) {
+    return {
+      provider: "openai-compatible",
+      label: "Groq",
+      baseUrl: "https://api.groq.com/openai/v1",
+      model: "llama-3.3-70b-versatile",
+    };
+  }
+  if (/^sk-or-v1-[0-9A-Za-z_-]{16,}$/.test(clean)) {
+    return {
+      provider: "openai-compatible",
+      label: "OpenRouter",
+      baseUrl: "https://openrouter.ai/api/v1",
+      model: "openrouter/auto",
+    };
+  }
+  if (/^sk-(?:proj-|svcacct-)?[0-9A-Za-z_-]{16,}$/.test(clean)) {
+    return {
+      provider: "openai-compatible",
+      label: "OpenAI-Compatible",
+      baseUrl: "https://api.openai.com/v1",
+      model: "gpt-4o-mini",
+    };
+  }
+  return null;
 }
 
 // In-memory unlocked session state (never written to localStorage in plaintext)
@@ -184,15 +247,56 @@ function base64ToBytes(base64: string): Uint8Array<ArrayBuffer> {
 function normalizeVaultPayload(
   input: Partial<LocalSecretsVault>,
 ): LocalSecretsVault {
-  const provider: AiProviderId =
-    input.provider === "openai-compatible" ? "openai-compatible" : "gemini";
+  const apiKey = String(input.apiKey ?? "").trim();
+  const inferred = inferProviderFromKey(apiKey);
+
+  let provider: AiProviderId =
+    input.provider === "freellmapi" || input.provider === "openai-compatible"
+      ? input.provider
+      : "gemini";
+  let baseUrl = String(input.baseUrl ?? "").trim();
+  let model = String(input.model ?? "").trim();
+
+  // Auto-heal mismatched provider/baseUrl/model (e.g. freellmapi-* previously saved as OpenAI)
+  if (inferred?.provider === "freellmapi") {
+    provider = "freellmapi";
+    if (!baseUrl || baseUrl.includes("api.openai.com")) {
+      baseUrl = inferred.baseUrl;
+    }
+    if (!model || model === "gpt-4o-mini") {
+      model = "auto";
+    }
+  } else if (inferred?.provider === "gemini") {
+    provider = "gemini";
+    if (!model || model === "gpt-4o-mini" || model === "auto") {
+      model = inferred.model;
+    }
+  } else if (inferred && provider === "openai-compatible") {
+    if (!baseUrl || (inferred.baseUrl !== "https://api.openai.com/v1" && baseUrl.includes("api.openai.com"))) {
+      baseUrl = inferred.baseUrl;
+    }
+    if (!model || (inferred.model !== "gpt-4o-mini" && model === "gpt-4o-mini")) {
+      model = inferred.model;
+    }
+  }
+
+  if (!model) {
+    model =
+      provider === "freellmapi"
+        ? "auto"
+        : provider === "gemini"
+          ? "gemini-2.5-flash"
+          : "gpt-4o-mini";
+  }
+  if (provider === "freellmapi" && !baseUrl) {
+    baseUrl = DEFAULT_FREELLM_BASE_URL;
+  }
+
   return {
     provider,
-    apiKey: String(input.apiKey ?? "").trim(),
-    model:
-      String(input.model ?? "").trim() ||
-      (provider === "gemini" ? "gemini-2.5-flash" : "gpt-4o-mini"),
-    baseUrl: String(input.baseUrl ?? "").trim(),
+    apiKey,
+    model,
+    baseUrl,
     telegramBotToken: String(input.telegramBotToken ?? "").trim(),
     telegramChatId: String(input.telegramChatId ?? "").trim(),
     dailyTokenCap:
@@ -546,13 +650,14 @@ export function clearVault(): void {
   removeStore("local", DEVICE_SEED_STORAGE_KEY);
 }
 
+const FREELLM_KEY_REGEX = /\b(freellmapi-[0-9A-Za-z_-]{16,128})\b/g;
 const GEMINI_KEY_REGEX = /\b(AIza[0-9A-Za-z_-]{20,64})\b/g;
 const OPENAI_LIKE_KEY_REGEX =
   /\b(sk-(?:proj-|or-v1-|svcacct-|ant-)?[0-9A-Za-z_-]{16,180}|gsk_[0-9A-Za-z_-]{20,100})\b/g;
 const TELEGRAM_TOKEN_REGEX = /\b(\d{8,12}:[A-Za-z0-9_-]{30,55})\b/g;
 
 /**
- * Detects pasted API keys (Gemini `AIza...`, OpenAI-compatible `sk-...` / `gsk_...`)
+ * Detects pasted API keys (FreeLLMAPI `freellmapi-...`, Gemini `AIza...`, OpenAI-compatible `sk-...` / `gsk_...`)
  * and Telegram bot tokens (`123456:AA...`) in chat text and redacts them with `••••`.
  */
 export function detectAndExtractApiKey(text: string): DetectedApiKeyResult {
@@ -562,19 +667,38 @@ export function detectAndExtractApiKey(text: string): DetectedApiKeyResult {
 
   let apiKey: string | undefined;
   let provider: AiProviderId | undefined;
+  let baseUrl: string | undefined;
+  let model: string | undefined;
   let telegramBotToken: string | undefined;
 
-  const geminiMatches = text.match(new RegExp(GEMINI_KEY_REGEX.source, "g"));
-  if (geminiMatches && geminiMatches.length > 0) {
-    apiKey = geminiMatches[0];
-    provider = "gemini";
+  const freeMatches = text.match(new RegExp(FREELLM_KEY_REGEX.source, "gi"));
+  if (freeMatches && freeMatches.length > 0) {
+    apiKey = freeMatches[0];
+    const spec = inferProviderFromKey(apiKey);
+    provider = spec?.provider ?? "freellmapi";
+    baseUrl = spec?.baseUrl ?? DEFAULT_FREELLM_BASE_URL;
+    model = spec?.model ?? "auto";
+  }
+
+  if (!apiKey) {
+    const geminiMatches = text.match(new RegExp(GEMINI_KEY_REGEX.source, "g"));
+    if (geminiMatches && geminiMatches.length > 0) {
+      apiKey = geminiMatches[0];
+      const spec = inferProviderFromKey(apiKey);
+      provider = spec?.provider ?? "gemini";
+      baseUrl = spec?.baseUrl ?? "";
+      model = spec?.model ?? "gemini-2.5-flash";
+    }
   }
 
   if (!apiKey) {
     const skMatches = text.match(new RegExp(OPENAI_LIKE_KEY_REGEX.source, "g"));
     if (skMatches && skMatches.length > 0) {
       apiKey = skMatches[0];
-      provider = "openai-compatible";
+      const spec = inferProviderFromKey(apiKey);
+      provider = spec?.provider ?? "openai-compatible";
+      baseUrl = spec?.baseUrl;
+      model = spec?.model;
     }
   }
 
@@ -588,6 +712,8 @@ export function detectAndExtractApiKey(text: string): DetectedApiKeyResult {
     found: Boolean(apiKey || telegramBotToken),
     apiKey,
     provider,
+    baseUrl,
+    model,
     telegramBotToken,
     redactedText,
   };
@@ -599,6 +725,7 @@ export function detectAndExtractApiKey(text: string): DetectedApiKeyResult {
 export function redactApiKeys(text: string): string {
   if (!text) return "";
   return text
+    .replace(new RegExp(FREELLM_KEY_REGEX.source, "gi"), "••••")
     .replace(new RegExp(GEMINI_KEY_REGEX.source, "g"), "••••")
     .replace(new RegExp(OPENAI_LIKE_KEY_REGEX.source, "g"), "••••")
     .replace(new RegExp(TELEGRAM_TOKEN_REGEX.source, "g"), "••••");

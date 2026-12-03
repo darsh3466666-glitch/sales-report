@@ -16,7 +16,6 @@ function getFreeLLMConfig() {
     "http://localhost:3001/v1";
   const apiKey =
     storage?.getItem("freellm_api_key") ||
-    import.meta.env.VITE_FREELLM_API_KEY ||
     procEnv?.FREELLM_API_KEY;
   return { baseUrl, apiKey };
 }
