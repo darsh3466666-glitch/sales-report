@@ -232,11 +232,12 @@ async function runWithCloudAutoFailover<T>(
 
   if (
     sawFreeLlm &&
-    candidates.every((c) => c.entry.provider === "freellmapi")
+    candidates.every((c) => c.entry.provider === "freellmapi") &&
+    (!lastError || lastError.code === "NETWORK")
   ) {
     throw new LlmClientError(
       "NETWORK",
-      "تعذر الوصول إلى خادم FreeLLMAPI على جهاز الكمبيوتر حالياً. تأكد من فتح تطبيق FreeLLMAPI وتشغيل جهاز الكمبيوتر (أو أضف مفتاح Gemini/Groq احتياطي للعمل عند إغلاق الكمبيوتر).",
+      `تعذر الوصول إلى خادم FreeLLMAPI على جهاز الكمبيوتر حالياً${lastError?.message ? ` (${lastError.message})` : ""}. تأكد من فتح تطبيق FreeLLMAPI وتشغيل جهاز الكمبيوتر، أو أضف مفتاح Gemini/Groq احتياطي.`,
     );
   }
 
