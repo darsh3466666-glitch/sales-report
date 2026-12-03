@@ -165,6 +165,50 @@ export function formatAnomaliesForWhatsApp(
 }
 
 /**
+ * Converts Markdown formatting inside AI replies into clean mobile-ready WhatsApp syntax.
+ * Replaces `**bold**` with `*bold*`, strips headings/dividers, and converts pipe tables into `• key: value`.
+ */
+function formatAgentTextForWhatsApp(raw: string): string {
+  const out: string[] = [];
+  for (const line of String(raw || "").split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      if (out.length > 0 && out[out.length - 1] !== "") out.push("");
+      continue;
+    }
+    if (/^[-*_]{3,}$/.test(trimmed)) continue;
+
+    if (trimmed.startsWith("|") && trimmed.includes("|", 1)) {
+      const cells = trimmed
+        .replace(/^\|/, "")
+        .replace(/\|$/, "")
+        .split("|")
+        .map((c) => c.trim());
+      if (cells.every((c) => /^:?-{2,}:?$/.test(c))) continue;
+      if (cells.length >= 2) {
+        const cleaned = cells.map((c) => c.replace(/\*\*/g, "").replace(/`/g, "").trim());
+        if (cleaned[0] === "العنصر" && cleaned[1] === "القيمة") continue;
+        out.push(`• ${cleaned[0]}: *${cleaned.slice(1).join(" — ")}*`);
+      }
+      continue;
+    }
+
+    const headingMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
+    if (headingMatch) {
+      out.push(`*${headingMatch[1].replace(/\*\*/g, "").trim()}*`);
+      continue;
+    }
+
+    const normalized = trimmed
+      .replace(/^-\s+/, "• ")
+      .replace(/\*\*([^*]+)\*\*/g, "*$1*")
+      .replace(/`([^`]+)`/g, "$1");
+    out.push(normalized);
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/**
  * Formats an AgentQueryResult into clean RTL Arabic WhatsApp text.
  */
 export function formatQueryResultForWhatsApp(
@@ -178,7 +222,7 @@ export function formatQueryResultForWhatsApp(
   }
 
   if (result.answer) {
-    lines.push(result.answer.trim());
+    lines.push(formatAgentTextForWhatsApp(result.answer));
   }
 
   if (result.kpis && result.kpis.length > 0) {

@@ -42,8 +42,6 @@ export const CashFlowHeader: React.FC<CashFlowHeaderProps> = ({
   const growthRate = summary.comparison?.growthRate ?? 0;
   const overdueDiff =
     lastWeek !== undefined ? summary.overdueCount - lastWeek.overdueCount : 0;
-  const targetDiff =
-    lastWeek !== undefined ? targetAchievedPct - lastWeek.achievementRate : 0;
 
   const expectedLast = lastWeek?.expected || 0;
   const expDiffPct =
@@ -112,9 +110,6 @@ export const CashFlowHeader: React.FC<CashFlowHeaderProps> = ({
             </div>
             <div className="text-3xl sm:text-4xl font-extrabold text-emerald-800 dark:text-emerald-300 tabular-nums font-sans tracking-tight">
               {fmtMoney(summary.weeklyGoal)}
-              <span className="text-xs sm:text-sm font-bold text-foreground/70 mr-2">
-                (مطلوب 4 مليون أسبوعياً)
-              </span>
             </div>
           </div>
 
@@ -130,26 +125,12 @@ export const CashFlowHeader: React.FC<CashFlowHeaderProps> = ({
               <div className="text-xl sm:text-2xl font-extrabold text-rose-600 dark:text-rose-400 tabular-nums font-sans">
                 {fmtMoney(summary.remainingToTarget)}
               </div>
-              <div className="text-[11px] font-bold text-muted-foreground mt-0.5">
-                {hasGenuinePrev
-                  ? `الماضي: ${fmtMoney(lastWeek?.remainingToTarget || 0)}`
-                  : "دورة تأسيسية أولى"}
-              </div>
             </div>
             <div className="text-center bg-card px-4 py-2 rounded-xl border-2 border-emerald-500/40 shadow-xs">
               <div className="text-xs text-muted-foreground font-bold">نسبة الإنجاز</div>
               <div className="text-xl sm:text-2xl font-extrabold text-emerald-600 tabular-nums font-sans">
                 {targetAchievedPct.toFixed(1)}%
               </div>
-              {hasGenuinePrev ? (
-                <div className="text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5" dir="ltr">
-                  ({targetDiff >= 0 ? "+" : ""}{targetDiff.toFixed(1)}%)
-                </div>
-              ) : (
-                <div className="text-[11px] font-bold text-muted-foreground mt-0.5">
-                  من هدف 4M
-                </div>
-              )}
             </div>
           </div>
         </div>

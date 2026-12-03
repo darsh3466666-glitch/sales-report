@@ -47,6 +47,7 @@ import { updateWeeklyGoalOverride } from "@/lib/cashflow.functions";
 import { fmtMoney, fmtNumber } from "@/lib/formatters";
 import { AlertsTab } from "./AlertsTab";
 import { AgentSettingsTab } from "./AgentSettingsTab";
+import { FormattedAgentMessage } from "./FormattedAgentMessage";
 import {
   copyWhatsAppSummary,
   formatQueryResultForWhatsApp,
@@ -599,17 +600,14 @@ export function AiAgentDrawer({
                     >
                       المساعد المالي والرقابي الذكي
                     </h2>
-                    <div className="flex items-center gap-2 text-[11px] font-bold text-muted-foreground">
-                      <span className="inline-flex items-center gap-1">
-                        <ShieldCheck className="w-3.5 h-3.5 text-primary" />
-                        {isReadOnlyView ? "وضع الإدارة (للقراءة فقط)" : "تحليل لحظي هجين"}
-                      </span>
-                      {hasLocalKey && (
-                        <span className="text-emerald-700 dark:text-emerald-300">
-                          • AI مفعّل محلياً
+                    {isReadOnlyView && (
+                      <div className="flex items-center gap-2 text-[11px] font-bold text-muted-foreground">
+                        <span className="inline-flex items-center gap-1">
+                          <ShieldCheck className="w-3.5 h-3.5 text-primary" />
+                          وضع الإدارة (للقراءة فقط)
                         </span>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -693,11 +691,6 @@ export function AiAgentDrawer({
                               اسأل عن المبيعات، الأسعار، الكاش فلو، أو المخزون
                             </h3>
                           </div>
-                          <p className="text-xs font-semibold text-muted-foreground leading-relaxed">
-                            الاستعلامات الرقمية والجداول تعمل محلياً فوراً (0 توكنز)
-                            مع إمكانية التصدير إلى Excel و PDF وواتساب، أو طلب
-                            تحليل AI عبر مفتاحك المحلي.
-                          </p>
                           <div className="flex flex-wrap gap-1.5 pt-1">
                             {QUICK_PROMPTS.map((qp) => (
                               <button
@@ -795,9 +788,9 @@ export function AiAgentDrawer({
                               </div>
 
                               {/* Answer Text */}
-                              <p className="text-xs sm:text-sm font-bold leading-relaxed whitespace-pre-line">
-                                {res?.answer || msg.text}
-                              </p>
+                              <FormattedAgentMessage
+                                text={res?.answer || msg.text}
+                              />
 
                               {/* Inline KPI Cards */}
                               {res?.kpis && res.kpis.length > 0 && (
@@ -1201,7 +1194,7 @@ export function AiAgentDrawer({
                               void submitQuestion(input);
                             }
                           }}
-                          placeholder="اكتب سؤالك هنا (أو ألصق مفتاح API لحفظه تلقائياً)..."
+                          placeholder="اكتب سؤالك هنا..."
                           className="flex-1 min-h-[44px] max-h-32 resize-none rounded-xl border border-border bg-card px-3 py-2 text-xs sm:text-sm font-semibold text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                         />
                         <button
