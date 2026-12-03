@@ -89,7 +89,6 @@ const QUICK_PROMPTS = [
   "تحصيل الكاش فلو الأسبوعي",
   "أصناف المخزون الحرجة",
   "أعلى 10 عملاء مديونية",
-  "عملاء إيقاف التوريد",
 ];
 
 function loadChatHistory(): ChatMessage[] {

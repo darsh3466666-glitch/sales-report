@@ -140,7 +140,6 @@ const LIVE_ALERT_CATEGORIES = new Set<AnomalyCategory>([
   "unit_error",
   "price_deviation",
   "market_shift",
-  "stop_supply",
   "vip_churn",
   "reconciliation",
 ]);

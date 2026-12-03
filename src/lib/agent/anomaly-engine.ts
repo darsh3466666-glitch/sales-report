@@ -655,7 +655,7 @@ function resolveOverrideBounds(
  */
 export function scanSalesPricingAndCreditAnomalies(
   salesReports: any[],
-  cashflowData: any,
+  _cashflowData: any,
   pricingConfig: PriceRangeConfig = DEFAULT_PRICE_RANGE_CONFIG,
 ): AgentAnomaly[] {
   const cfg = { ...DEFAULT_PRICE_RANGE_CONFIG, ...(pricingConfig || {}) };
@@ -952,85 +952,6 @@ export function scanSalesPricingAndCreditAnomalies(
         overrideHit,
       },
     };
-  }
-
-  // Step (e1): Stop Supply (`danger`)
-  // Customer has sales_amount > 0 today AND (risk_score >= 70 with collected < 0.5*sales OR overdue in cashflowData.customers)
-  const cfOverdueMap = new Map<string, any>();
-  const cfCustomers = Array.isArray(cashflowData?.customers)
-    ? cashflowData.customers
-    : [];
-  for (const c of cfCustomers) {
-    const dueDate = String(c?.dueDate || "");
-    const remaining = Number(c?.remaining) || 0;
-    const custName = String(c?.customerName || "");
-    if (dueDate && dueDate < latestDate && remaining > 0 && custName) {
-      for (const k of getCustomerLookupKeys(custName)) {
-        if (!cfOverdueMap.has(k)) cfOverdueMap.set(k, c);
-      }
-    }
-  }
-
-  for (const c of todayReport.customers || []) {
-    const custName = String(c?.customer_name || "").trim();
-    if (!custName || isExcludedCustomer(custName)) continue;
-    const salesAmount = Number(c?.sales_amount) || 0;
-    if (salesAmount <= 0) continue;
-
-    const collected = Number(c?.collected_amount) || 0;
-    const riskScore = Number(c?.risk_score) || 0;
-    const highRiskLowColl = riskScore >= 70 && collected < 0.5 * salesAmount;
-
-    let overdueMatch: any = null;
-    for (const k of getCustomerLookupKeys(custName)) {
-      const m = cfOverdueMap.get(k);
-      if (m) {
-        overdueMatch = m;
-        break;
-      }
-    }
-
-    if (highRiskLowColl || overdueMatch) {
-      const reasons: string[] = [];
-      if (highRiskLowColl) {
-        reasons.push(
-          `درجة مخاطرة ${riskScore} مع تحصيل ${collected.toLocaleString("en-US")} ج.م فقط من مبيعات ${salesAmount.toLocaleString("en-US")} ج.م`,
-        );
-      }
-      if (overdueMatch) {
-        reasons.push(
-          `متأخر في الكاش فلو منذ ${overdueMatch.dueDate} بمبلغ متبقٍ ${(Number(overdueMatch.remaining) || 0).toLocaleString("en-US")} ج.م`,
-        );
-      }
-      anomalies.push({
-        id: `stop_supply_${latestDate}_${slugKey(custName)}`,
-        section: "sales",
-        category: "stop_supply",
-        severity: "danger",
-        title: `تنبيه إيقاف/مراجعة توريد: ${custName}`,
-        message: `${reasons.join(" + ")}. الرصيد القائم ${(Number(c?.outstanding_amount) || 0).toLocaleString("en-US")} ج.م.`,
-        entityName: custName,
-        customerName: custName,
-        date: latestDate,
-        metricValue: Number(c?.outstanding_amount) || salesAmount,
-        baselineValue: collected,
-        unit: "ج.م",
-        route: overdueMatch ? "/cashflow" : "/dashboard",
-        meta: {
-          salesAmount,
-          collectedAmount: collected,
-          outstandingAmount: Number(c?.outstanding_amount) || 0,
-          riskScore,
-          overdueCashflow: overdueMatch
-            ? {
-                dueDate: overdueMatch.dueDate,
-                remaining: overdueMatch.remaining,
-                expectedAmount: overdueMatch.expectedAmount,
-              }
-            : null,
-        },
-      });
-    }
   }
 
   // Step (e2): VIP Churn (`warning`)
