@@ -17,6 +17,7 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
+  ThumbsDown,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -39,7 +40,16 @@ import {
   tryAutoUnlockVault,
   VaultError,
 } from "@/lib/agent/vault-crypto";
-import { savePricingConfig } from "@/lib/agent/settings-sync";
+import {
+  fetchLongMemory,
+  logRegressionProposal,
+  saveLongMemory,
+  savePricingConfig,
+} from "@/lib/agent/settings-sync";
+import {
+  addLongMemoryFact,
+  type LongMemoryFactKind,
+} from "@/lib/agent/long-memory";
 import {
   getActiveViewContext,
   refreshAgentSection,
@@ -226,6 +236,10 @@ export function AiAgentDrawer({
   const [aiOpinionLoadingId, setAiOpinionLoadingId] = useState<string | null>(
     null,
   );
+  // "الإجابة غلط" — teach the shared long-term memory a correction.
+  const [correctingId, setCorrectingId] = useState<string | null>(null);
+  const [correctionText, setCorrectionText] = useState("");
+  const [savingCorrection, setSavingCorrection] = useState(false);
   const [busyActionKey, setBusyActionKey] = useState<string | null>(null);
   const [printSheetTable, setPrintSheetTable] =
     useState<ExportTableSpec | null>(null);
@@ -536,6 +550,39 @@ export function AiAgentDrawer({
       toast.error("تعذر الحصول على رأي الـ AI حالياً");
     } finally {
       setAiOpinionLoadingId(null);
+    }
+  };
+
+  const handleSaveCorrection = async (msg: ChatMessage) => {
+    const text = correctionText.trim();
+    if (!text) {
+      toast.error("اكتب التصحيح أولاً");
+      return;
+    }
+    // "أ = ب" is a customer-alias fact; anything else is a correction.
+    const kind: LongMemoryFactKind =
+      text.includes("=") ? "customer-alias" : "correction";
+    setSavingCorrection(true);
+    try {
+      const current = await fetchLongMemory();
+      await saveLongMemory(
+        addLongMemoryFact(current, {
+          text,
+          kind,
+          source: `correction:${msg.question || msg.text}`.slice(0, 120),
+        }),
+      );
+      logRegressionProposal(msg.question || msg.text, text);
+      toast.success(
+        "تم حفظ التصحيح في الذاكرة المشتركة — سيستخدمه البوت من المرة القادمة",
+      );
+      setCorrectingId(null);
+      setCorrectionText("");
+      void refreshAgentSection();
+    } catch {
+      toast.error("تعذر حفظ التصحيح");
+    } finally {
+      setSavingCorrection(false);
     }
   };
 
@@ -1229,6 +1276,64 @@ export function AiAgentDrawer({
                                       )}
                                       <span>اسأل رأي AI</span>
                                     </button>
+                                  )}
+
+                                  {!isLlm && !isReadOnlyView && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setCorrectingId(
+                                          correctingId === msg.id ? null : msg.id,
+                                        );
+                                        setCorrectionText("");
+                                      }}
+                                      className="min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-card border border-border/40 hover:border-destructive text-foreground inline-flex items-center gap-1 cursor-pointer"
+                                      title="علّم البوت التصحيح — يُحفظ في الذاكرة المشتركة"
+                                    >
+                                      <ThumbsDown className="w-3.5 h-3.5 text-destructive" />
+                                      <span>الإجابة غلط</span>
+                                    </button>
+                                  )}
+
+                                  {correctingId === msg.id && (
+                                    <div className="w-full rounded-xl border border-border/40 bg-[var(--surface-elevated)] p-2 space-y-2">
+                                      <p className="text-[11px] font-bold text-muted-foreground">
+                                        اكتب التصحيح الصحيح. لاسم عميل استخدم
+                                        الصيغة: الاسم المختصر = الاسم الكامل
+                                        (مثال: الحمد = الحمد للاعلاف). يُحفظ في
+                                        الذاكرة المشتركة ويُقترح كسؤال اختبار.
+                                      </p>
+                                      <div className="flex gap-1.5">
+                                        <input
+                                          value={correctionText}
+                                          onChange={(e) =>
+                                            setCorrectionText(e.target.value)
+                                          }
+                                          placeholder="التصحيح الصحيح..."
+                                          className="flex-1 min-w-0 rounded-lg border border-border bg-card px-2 py-1.5 text-[11px] font-semibold text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                                        />
+                                        <button
+                                          type="button"
+                                          disabled={savingCorrection}
+                                          onClick={() =>
+                                            void handleSaveCorrection(msg)
+                                          }
+                                          className="min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-primary text-primary-foreground cursor-pointer disabled:opacity-50"
+                                        >
+                                          {savingCorrection ? "جاري الحفظ..." : "حفظ التصحيح"}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setCorrectingId(null);
+                                            setCorrectionText("");
+                                          }}
+                                          className="min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-card border border-border/40 text-foreground cursor-pointer"
+                                        >
+                                          إلغاء
+                                        </button>
+                                      </div>
+                                    </div>
                                   )}
 
                                   {navActions.map((navAct, nIdx) => (

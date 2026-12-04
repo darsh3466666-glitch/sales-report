@@ -38,6 +38,10 @@ import {
   getLocalFreellmTunnelUrl,
 } from "./settings-sync";
 import { normalizeArabicName } from "../treasury-matching";
+import {
+  formatFactsForLlm,
+  type LongMemoryFact,
+} from "./long-memory";
 
 /**
  * Point 6 — write/propose actions may only be triggered by the user's own
@@ -557,6 +561,8 @@ export interface CallLlmWithToolsParams {
   vault: LocalSecretsVault;
   readOnlyMode?: boolean;
   history?: AgentChatHistoryItem[];
+  /** At most 5 long-memory facts relevant to this question (never the whole store). */
+  facts?: LongMemoryFact[];
 }
 
 /**
@@ -606,15 +612,25 @@ export interface CallLlmWithToolsOutput {
 export async function callLlmWithTools(
   params: CallLlmWithToolsParams,
 ): Promise<CallLlmWithToolsOutput> {
-  const { prompt, digest, tools, toolContext, vault, readOnlyMode, history } =
-    params;
+  const {
+    prompt,
+    digest,
+    tools,
+    toolContext,
+    vault,
+    readOnlyMode,
+    history,
+    facts,
+  } = params;
   ensureVaultAndBudget(vault);
 
   const allowedTools = readOnlyMode
     ? tools.filter((t) => t.readOnly !== false)
     : tools;
   const toolByName = new Map(allowedTools.map((t) => [t.name, t]));
-  const systemPrompt = `${ANTI_HALLUCINATION_SYSTEM_PROMPT}\n\nملخص البيانات الحية المرجعي (JSON):\n${JSON.stringify(digest)}`;
+  const factsBlock =
+    facts?.length ? `\n\n${formatFactsForLlm(facts)}` : "";
+  const systemPrompt = `${ANTI_HALLUCINATION_SYSTEM_PROMPT}\n\nملخص البيانات الحية المرجعي (JSON):\n${JSON.stringify(digest)}${factsBlock}`;
   const normalizedHistory = normalizeLlmHistory(history);
 
   const { result } = await runWithCloudAutoFailover(vault, async (candidate) => {

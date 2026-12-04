@@ -48,15 +48,28 @@ import {
   type VaultStatus,
 } from "@/lib/agent/vault-crypto";
 import {
+  clearRegressionProposals,
   fetchFreellmTunnelUrl,
+  fetchLongMemory,
   fetchPricingConfig,
   getLocalFreellmTunnelUrl,
+  getLocalLongMemorySync,
   getLocalPricingConfig,
+  getLocalRegressionProposals,
+  saveLongMemory,
   savePricingConfig,
   subscribeFreellmTunnelUrl,
+  subscribeLongMemory,
   subscribePricingConfig,
   type FreellmTunnelInfo,
 } from "@/lib/agent/settings-sync";
+import {
+  addLongMemoryFact,
+  deleteLongMemoryFact,
+  type LongMemoryFact,
+  type LongMemoryFactKind,
+  type RegressionProposal,
+} from "@/lib/agent/long-memory";
 import { fetchTelegramChatId, sendTelegramAlert } from "@/lib/agent/llm-client";
 import {
   clearAgentQueryLog,
@@ -131,6 +144,29 @@ export function AgentSettingsTab() {
     readAgentQueryLog(),
   );
   const [showQueryLog, setShowQueryLog] = useState(false);
+
+  // 4. Unified shared long-term memory: ONE memory for everyone who opens
+  // the report (user decision 2026-12-04) — synced via ai_settings/long_memory.
+  const [facts, setFacts] = useState<LongMemoryFact[]>(() =>
+    getLocalLongMemorySync(),
+  );
+  const [showFacts, setShowFacts] = useState(false);
+  const [newFactText, setNewFactText] = useState("");
+  const [newFactKind, setNewFactKind] =
+    useState<LongMemoryFactKind>("correction");
+  const [savingFact, setSavingFact] = useState(false);
+  const [proposals, setProposals] = useState<RegressionProposal[]>(() =>
+    getLocalRegressionProposals(),
+  );
+
+  const kindLabel = (kind: LongMemoryFactKind) =>
+    kind === "customer-alias"
+      ? "اسم عميل"
+      : kind === "preference"
+        ? "تفضيل"
+        : kind === "price-note"
+          ? "ملاحظة سعر"
+          : "تصحيح";
   const [overrideMin, setOverrideMin] = useState("");
   const [overrideMax, setOverrideMax] = useState("");
   const [overrideWholesaleMin, setOverrideWholesaleMin] = useState("");
@@ -171,11 +207,54 @@ export function AgentSettingsTab() {
       .then(setTunnelInfo)
       .catch(() => {});
     const unsubTunnel = subscribeFreellmTunnelUrl(setTunnelInfo);
+    void fetchLongMemory()
+      .then(setFacts)
+      .catch(() => {});
+    const unsubMemory = subscribeLongMemory(setFacts);
     return () => {
       unsubPricing();
       unsubTunnel();
+      unsubMemory();
     };
   }, []);
+
+  const handleAddFact = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const text = newFactText.trim();
+    if (!text) {
+      toast.error("اكتب نص الحقيقة أولاً");
+      return;
+    }
+    if (newFactKind === "customer-alias" && !text.includes("=")) {
+      toast.error("اسم العميل يُكتب بصيغة: الاسم المختصر = الاسم الكامل");
+      return;
+    }
+    setSavingFact(true);
+    try {
+      const next = await saveLongMemory(
+        addLongMemoryFact(facts, { text, kind: newFactKind, source: "settings" }),
+      );
+      setFacts(next);
+      setNewFactText("");
+      toast.success("تم حفظ الحقيقة في الذاكرة المشتركة");
+      void refreshAgentSection();
+    } catch {
+      toast.error("تعذر حفظ الحقيقة");
+    } finally {
+      setSavingFact(false);
+    }
+  };
+
+  const handleDeleteFact = async (id: string) => {
+    try {
+      const next = await saveLongMemory(deleteLongMemoryFact(facts, id));
+      setFacts(next);
+      toast.success("تم حذف الحقيقة من الذاكرة المشتركة");
+      void refreshAgentSection();
+    } catch {
+      toast.error("تعذر حذف الحقيقة");
+    }
+  };
 
   const handleUnlockVault = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1574,6 +1653,134 @@ export function AgentSettingsTab() {
               ))}
             </div>
           ))}
+      </section>
+
+      {/* Section: Unified shared long-term memory — ONE memory for everyone */}
+      <section className="rounded-2xl border border-border/50 bg-card p-4 space-y-3 shadow-xs">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            <div className="p-2 rounded-xl bg-primary/15 text-primary">
+              <ListChecks className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm sm:text-base font-black text-foreground">
+                الذاكرة الطويلة المشتركة ({facts.length} حقيقة)
+              </h3>
+              <p className="text-[11px] font-semibold text-muted-foreground">
+                ذاكرة واحدة موحدة لكل من يفتح التقرير — أي تصحيح يُحفظ هنا
+                يتعلمه البوت عند الجميع. لا تحفظ أبداً أرقام بطاقات أو مفاتيح
+                أو كلمات سر.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowFacts((v) => !v)}
+            className="min-h-[38px] px-2.5 py-1 rounded-xl text-xs font-extrabold bg-card border border-border/50 hover:border-primary text-foreground inline-flex items-center gap-1 cursor-pointer"
+          >
+            {showFacts ? "إخفاء" : "عرض"}
+          </button>
+        </div>
+        {showFacts && (
+          <div className="space-y-3">
+            <form onSubmit={handleAddFact} className="flex gap-2 flex-wrap">
+              <input
+                value={newFactText}
+                onChange={(e) => setNewFactText(e.target.value)}
+                placeholder="مثال: الحمد = الحمد للاعلاف"
+                className="flex-1 min-w-[180px] rounded-xl border border-border/50 bg-background px-3 py-2 text-xs font-semibold text-foreground"
+              />
+              <select
+                value={newFactKind}
+                onChange={(e) =>
+                  setNewFactKind(e.target.value as LongMemoryFactKind)
+                }
+                className="rounded-xl border border-border/50 bg-background px-2 py-2 text-xs font-bold text-foreground"
+              >
+                <option value="customer-alias">اسم عميل</option>
+                <option value="correction">تصحيح</option>
+                <option value="preference">تفضيل</option>
+                <option value="price-note">ملاحظة سعر</option>
+              </select>
+              <button
+                type="submit"
+                disabled={savingFact}
+                className="min-h-[38px] px-3 py-1 rounded-xl text-xs font-extrabold bg-primary text-primary-foreground inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{savingFact ? "جاري الحفظ..." : "حفظ حقيقة"}</span>
+              </button>
+            </form>
+            {facts.length === 0 ? (
+              <p className="text-xs font-semibold text-muted-foreground">
+                لا توجد حقائق محفوظة بعد. علّم البوت من زر «الإجابة غلط» في
+                المحادثة، أو أضف حقيقة من هنا.
+              </p>
+            ) : (
+              <div className="space-y-1.5 max-h-72 overflow-y-auto">
+                {facts.map((fact) => (
+                  <div
+                    key={fact.id}
+                    className="rounded-xl border border-border/40 bg-[var(--surface-elevated)] px-3 py-2 text-[11px] font-semibold text-foreground flex items-start justify-between gap-2"
+                  >
+                    <div>
+                      <span className="font-black">{fact.text}</span>
+                      <div className="text-muted-foreground mt-0.5">
+                        {kindLabel(fact.kind)} •{" "}
+                        {new Date(fact.updatedAt).toLocaleString("en-GB", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          day: "2-digit",
+                          month: "2-digit",
+                        })}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteFact(fact.id)}
+                      className="shrink-0 rounded-lg border border-border/50 px-2 py-1 text-[11px] font-extrabold hover:border-destructive inline-flex items-center gap-1 cursor-pointer"
+                      title="حذف هذه الحقيقة من الذاكرة المشتركة"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>حذف</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {proposals.length > 0 && (
+              <div className="rounded-xl border border-border/40 bg-[var(--surface-elevated)] p-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h4 className="text-xs font-black text-foreground">
+                    مقترحات اختبار انحدار (من تصحيحات «الإجابة غلط») — محلية
+                    فقط، لا تُضاف للاختبارات تلقائياً
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearRegressionProposals();
+                      setProposals([]);
+                    }}
+                    className="rounded-lg border border-border/50 px-2 py-1 text-[11px] font-extrabold hover:border-destructive inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>مسح المقترحات</span>
+                  </button>
+                </div>
+                <div className="space-y-1 mt-2">
+                  {proposals.map((p, idx) => (
+                    <p
+                      key={`${p.ts}-${idx}`}
+                      className="text-[11px] font-semibold text-muted-foreground"
+                    >
+                      «{p.question}» ← {p.correction}
+                    </p>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </section>
     </div>
   );

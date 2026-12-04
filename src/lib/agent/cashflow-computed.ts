@@ -159,8 +159,13 @@ function getWeekWindow(refDate: string): { weekStart: string; weekEnd: string } 
 export function computeCashflowSummary(
   cf: any,
   weeklyGoalOverride?: number,
+  extraAliases?: Record<string, string>,
 ): ComputedCashflowSummary | null {
   if (!cf || typeof cf !== "object") return null;
+  // Learned aliases from the unified long-term memory, consulted before
+  // the static treasury aliases at every resolve/score call below.
+  const resolveAlias = (desc: string) =>
+    resolveTreasuryCustomerAlias(desc, extraAliases);
 
   const reportDate = String(cf.reportDate || cf.weekStart || "");
   const fallbackWeek = reportDate ? getWeekWindow(reportDate) : null;
@@ -270,7 +275,7 @@ export function computeCashflowSummary(
     const d = String(raw?.date || "").trim();
     if (d && weekStart && weekEnd && (d < weekStart || d > weekEnd)) continue;
     const normDesc = normalizeArabicName(
-      resolveTreasuryCustomerAlias(desc),
+      resolveAlias(desc),
     );
     // Strictly exclude non-customer internal transactions (النور نقدية ...)
     if (
@@ -310,7 +315,7 @@ export function computeCashflowSummary(
     const txDate = tx.date || reportDate || weekStart;
 
     const tier1Scored = tier1Customers
-      .map((c) => ({ cust: c, score: scoreTreasuryMatch(tx.description, c.customerName) }))
+      .map((c) => ({ cust: c, score: scoreTreasuryMatch(tx.description, c.customerName, extraAliases) }))
       .filter((item) => item.score > 0);
     const bestTier1Score = tier1Scored.reduce(
       (m, item) => Math.max(m, item.score),
@@ -321,7 +326,7 @@ export function computeCashflowSummary(
     const tier2Scored: Array<{ mc: any; score: number }> = [];
     for (const mc of masterListAll) {
       if (!mc?.customerName) continue;
-      const s = scoreTreasuryMatch(tx.description, mc.customerName);
+      const s = scoreTreasuryMatch(tx.description, mc.customerName, extraAliases);
       if (s > 0) {
         tier2Scored.push({ mc, score: s });
         if (s > bestTier2Score) bestTier2Score = s;
@@ -467,18 +472,18 @@ export function computeCashflowSummary(
     if (candidateCusts.length > 1) {
       prioritizedCandidates = [...candidateCusts].sort((a, b) => {
         const cleanDesc = cleanCustomerMatchingName(
-          resolveTreasuryCustomerAlias(tx.description),
+          resolveAlias(tx.description),
         );
         const cleanA = cleanCustomerMatchingName(a.customerName);
         const cleanB = cleanCustomerMatchingName(b.customerName);
         const aExact =
           cleanA === cleanDesc ||
-          a.customerName === resolveTreasuryCustomerAlias(tx.description)
+          a.customerName === resolveAlias(tx.description)
             ? 1
             : 0;
         const bExact =
           cleanB === cleanDesc ||
-          b.customerName === resolveTreasuryCustomerAlias(tx.description)
+          b.customerName === resolveAlias(tx.description)
             ? 1
             : 0;
         if (bExact !== aExact) return bExact - aExact;
@@ -568,7 +573,7 @@ export function computeCashflowSummary(
 
     // Tier 2: highest-scoring Master_Data match
     if (!matched) {
-      const resolvedTxDesc = resolveTreasuryCustomerAlias(tx.description);
+      const resolvedTxDesc = resolveAlias(tx.description);
       const normTxDesc = normalizeArabicName(resolvedTxDesc);
       let matchedMasterName = masterExactNormMap.get(normTxDesc) || "";
 

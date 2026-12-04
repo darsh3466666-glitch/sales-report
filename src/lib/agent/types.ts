@@ -353,6 +353,12 @@ export interface AgentToolContext {
   activeSection?: AgentSectionId;
   selectedReportDate?: string;
   history?: AgentChatHistoryItem[];
+  /**
+   * Unified shared long-term memory facts (read-only use: alias lookup
+   * and LLM context). Set by the data hub from the shared store; the
+   * eval harness passes it directly. Absent = no facts known.
+   */
+  longMemory?: import("./long-memory").LongMemoryFact[];
 }
 
 export interface AgentToolDefinition {

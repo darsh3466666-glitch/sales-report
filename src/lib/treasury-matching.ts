@@ -260,9 +260,15 @@ export const TREASURY_CUSTOMER_ALIASES: Record<string, string> = {
   "الخيرات": "مزرعه الخيرات",
 };
 
-export function resolveTreasuryCustomerAlias(desc: string): string {
+export function resolveTreasuryCustomerAlias(
+  desc: string,
+  extraAliases?: Record<string, string>,
+): string {
   if (!desc) return desc;
   const nd = normalizeArabicName(desc);
+  // Learned aliases from the unified long-term memory take precedence
+  // over the static map (they are newer, user-taught corrections).
+  if (extraAliases && extraAliases[nd]) return extraAliases[nd];
   return TREASURY_CUSTOMER_ALIASES[nd] || desc;
 }
 
@@ -274,11 +280,12 @@ export function resolveTreasuryCustomerAlias(desc: string): string {
  */
 export function scoreTreasuryMatch(
   desc: string,
-  customerName: string
+  customerName: string,
+  extraAliases?: Record<string, string>
 ): number {
   if (!desc || !customerName) return 0;
   const rawNd = normalizeArabicName(desc);
-  const resolvedDesc = resolveTreasuryCustomerAlias(desc);
+  const resolvedDesc = resolveTreasuryCustomerAlias(desc, extraAliases);
   const nd = normalizeArabicName(resolvedDesc);
   const nc = normalizeArabicName(customerName);
   if (!nd || !nc) return 0;

@@ -12,14 +12,18 @@ import type {
 import {
   fetchAlertAcks,
   fetchCashflowGoalOverride,
+  fetchLongMemory,
   fetchPricingConfig,
   getLocalAlertAcks,
   getLocalCashflowGoalOverride,
+  getLocalLongMemorySync,
   getLocalPricingConfig,
   subscribeAlertAcks,
   subscribeCashflowGoalOverride,
+  subscribeLongMemory,
   subscribePricingConfig,
 } from "./settings-sync";
+import type { LongMemoryFact } from "./long-memory";
 import {
   createAgentWorkerEngine,
   type WorkerRequestType,
@@ -68,6 +72,7 @@ let latestPricingConfig: PriceRangeConfig = getLocalPricingConfig();
 let latestAlertAcks: AlertAcksMap = getLocalAlertAcks();
 let latestCashflowGoalOverride: CashflowGoalOverride | null =
   getLocalCashflowGoalOverride();
+let latestLongMemory: LongMemoryFact[] = getLocalLongMemorySync();
 
 function resolveDefaultBaseUrl(explicit?: string): string {
   if (explicit && explicit.trim()) {
@@ -286,6 +291,7 @@ async function callWorker<T>(
         pricingConfig: latestPricingConfig,
         alertAcks: latestAlertAcks,
         cashflowGoalOverride: latestCashflowGoalOverride,
+        longMemory: latestLongMemory,
       });
       return callWorker<T>(type, payload);
     }
@@ -298,6 +304,7 @@ async function syncSettingsToWorker(): Promise<void> {
     pricingConfig: latestPricingConfig,
     alertAcks: latestAlertAcks,
     cashflowGoalOverride: latestCashflowGoalOverride,
+    longMemory: latestLongMemory,
     activeSection: latestViewContext.activeSection,
     selectedReportDate: latestViewContext.selectedReportDate,
   });
@@ -344,6 +351,11 @@ function bindMainThreadListeners(): void {
     latestCashflowGoalOverride = next;
     void syncSettingsToWorker();
   });
+
+  subscribeLongMemory((next) => {
+    latestLongMemory = next;
+    void syncSettingsToWorker();
+  });
 }
 
 async function ensureReady(): Promise<void> {
@@ -371,6 +383,7 @@ export function initAgentDataHub(options?: { baseUrl?: string }): void {
   latestPricingConfig = getLocalPricingConfig();
   latestAlertAcks = getLocalAlertAcks();
   latestCashflowGoalOverride = getLocalCashflowGoalOverride();
+  latestLongMemory = getLocalLongMemorySync();
   bindMainThreadListeners();
 
   initPromise = (async () => {
@@ -380,6 +393,7 @@ export function initAgentDataHub(options?: { baseUrl?: string }): void {
       pricingConfig: latestPricingConfig,
       alertAcks: latestAlertAcks,
       cashflowGoalOverride: latestCashflowGoalOverride,
+      longMemory: latestLongMemory,
       localSalesReports,
     });
     if (
@@ -396,14 +410,17 @@ export function initAgentDataHub(options?: { baseUrl?: string }): void {
     // Hydrate latest non-secret settings from Firestore in background (browser only)
     if (typeof window !== "undefined") {
       try {
-        const [remotePricing, remoteAcks, remoteGoal] = await Promise.all([
-          fetchPricingConfig(),
-          fetchAlertAcks(),
-          fetchCashflowGoalOverride(),
-        ]);
+        const [remotePricing, remoteAcks, remoteGoal, remoteMemory] =
+          await Promise.all([
+            fetchPricingConfig(),
+            fetchAlertAcks(),
+            fetchCashflowGoalOverride(),
+            fetchLongMemory(),
+          ]);
         latestPricingConfig = remotePricing;
         latestAlertAcks = remoteAcks;
         latestCashflowGoalOverride = remoteGoal;
+        latestLongMemory = remoteMemory;
         await syncSettingsToWorker();
       } catch {
         // Offline/local fallback already loaded
@@ -447,10 +464,12 @@ export async function refreshAgentSection(
   latestPricingConfig = getLocalPricingConfig();
   latestAlertAcks = getLocalAlertAcks();
   latestCashflowGoalOverride = getLocalCashflowGoalOverride();
+  latestLongMemory = getLocalLongMemorySync();
   await callWorker("updateSettings", {
     pricingConfig: latestPricingConfig,
     alertAcks: latestAlertAcks,
     cashflowGoalOverride: latestCashflowGoalOverride,
+    longMemory: latestLongMemory,
     activeSection: latestViewContext.activeSection,
     selectedReportDate: latestViewContext.selectedReportDate,
   });
@@ -505,6 +524,7 @@ export async function buildMainThreadToolContext(options?: {
     alertAcks: latestAlertAcks,
     readOnlyMode: Boolean(options?.readOnlyMode),
     baseUrl: currentBaseUrl,
+    ...(latestLongMemory.length ? { longMemory: latestLongMemory } : {}),
     ...(latestViewContext.activeSection
       ? { activeSection: latestViewContext.activeSection }
       : {}),

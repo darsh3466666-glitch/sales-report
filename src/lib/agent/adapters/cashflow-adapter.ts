@@ -12,6 +12,7 @@ import {
   computeCashflowSummary,
   type ComputedCashflowSummary,
 } from "../cashflow-computed";
+import { memoryAliasMap } from "../long-memory";
 
 function getCashflowGoal(context: AgentToolContext, cf: any): number {
   const override = context.datasets?.cashflowGoalOverride as
@@ -32,7 +33,7 @@ function getCashflowGoal(context: AgentToolContext, cf: any): number {
 // it once per dataset object (the matching loop is pure over the snapshot).
 const computedCache = new WeakMap<
   object,
-  { goal: number; summary: ComputedCashflowSummary | null }
+  { goal: number; aliasKey: string; summary: ComputedCashflowSummary | null }
 >();
 
 export function getComputedCashflow(
@@ -41,10 +42,16 @@ export function getComputedCashflow(
   const cf = context.datasets?.cashflow as any;
   if (!cf || typeof cf !== "object") return null;
   const goal = getCashflowGoal(context, cf);
+  // Learned aliases from the unified long-term memory are part of the
+  // cache key: a newly saved alias must change the matching result.
+  const extraAliases = memoryAliasMap(context.longMemory);
+  const aliasKey = JSON.stringify(extraAliases);
   const cached = computedCache.get(cf);
-  if (cached && cached.goal === goal) return cached.summary;
-  const summary = computeCashflowSummary(cf, goal);
-  computedCache.set(cf, { goal, summary });
+  if (cached && cached.goal === goal && cached.aliasKey === aliasKey) {
+    return cached.summary;
+  }
+  const summary = computeCashflowSummary(cf, goal, extraAliases);
+  computedCache.set(cf, { goal, aliasKey, summary });
   return summary;
 }
 
@@ -377,12 +384,22 @@ const getCashflowOverdueTool: AgentToolDefinition = {
   readOnly: true,
   parameters: {
     type: "object",
-    properties: {},
+    properties: {
+      minRemaining: {
+        type: "number",
+        description:
+          "اختياري: عرض المتأخرين الذين يبلغ المتبقي عليهم هذا المبلغ فأكثر فقط.",
+      },
+    },
   },
-  execute(_args, context): AgentQueryResult {
+  execute(args, context): AgentQueryResult {
     const anomalies = scanCashflowAnomalies(context);
     const cf = context.datasets?.cashflow as any;
-    const overdue = anomalies.filter((a) => a.id.startsWith("cf_overdue_"));
+    const minRemaining =
+      Number(args?.minRemaining) > 0 ? Number(args.minRemaining) : 0;
+    const overdue = anomalies
+      .filter((a) => a.id.startsWith("cf_overdue_"))
+      .filter((a) => (Number(a.metricValue) || 0) >= minRemaining);
 
     const names = overdue
       .map(
@@ -393,8 +410,12 @@ const getCashflowOverdueTool: AgentToolDefinition = {
 
     return {
       answer: overdue.length
-        ? `يوجد ${overdue.length} عميل متأخر عن موعد الاستحقاق في الكاش فلو: ${names}.`
-        : "لا يوجد عملاء متأخرون عن السداد في دورة الكاش فلو الحالية.",
+        ? minRemaining > 0
+          ? `يوجد ${overdue.length} عميل متأخر يبلغ المتبقي عليه ${Math.round(minRemaining).toLocaleString("en-US")} ج.م فأكثر في الكاش فلو: ${names}.`
+          : `يوجد ${overdue.length} عميل متأخر عن موعد الاستحقاق في الكاش فلو: ${names}.`
+        : minRemaining > 0
+          ? `لا يوجد عملاء متأخرون يبلغ المتبقي عليهم ${Math.round(minRemaining).toLocaleString("en-US")} ج.م فأكثر في دورة الكاش فلو الحالية.`
+          : "لا يوجد عملاء متأخرون عن السداد في دورة الكاش فلو الحالية.",
       source: "deterministic",
       section: "cashflow",
       anomalies,

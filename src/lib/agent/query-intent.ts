@@ -93,8 +93,11 @@ export function isExplicitSourceDbIntent(
 }
 
 export function isAdvisoryQuery(norm: string): boolean {
+  // "ليه" must be a standalone word: plain includes() also matches it
+  // inside "عليهم" ("المتأخرين اللي عليهم...") and would wrongly escalate
+  // a deterministic overdue question to the LLM (Q29).
+  if (hasArabicTerm(norm, ["ليه"])) return true;
   const advisoryTokens = [
-    "ليه",
     "لماذا",
     "ايه رايك",
     "ما رايك",

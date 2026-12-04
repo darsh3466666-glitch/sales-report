@@ -35,6 +35,7 @@ import {
 import { callLlmWithTools, LlmClientError } from "./llm-client";
 import { verifyLlmAnswerNumbers } from "./answer-verify";
 import { appendAgentQueryLog } from "./query-log";
+import { findRelevantFacts } from "./long-memory";
 
 export interface AskAgentOptions {
   forceAi?: boolean;
@@ -154,6 +155,12 @@ async function runAiPath(
     : allTools.filter((t) => t.name !== "query_source_db_sql");
 
   try {
+    // Unified long-term memory: at most 5 facts relevant to this
+    // question go to the LLM as context (never the whole store).
+    const relevantFacts = findRelevantFacts(
+      toolContext.longMemory,
+      prompt,
+    );
     const out = await callLlmWithTools({
       prompt,
       digest,
@@ -162,6 +169,7 @@ async function runAiPath(
       vault,
       readOnlyMode,
       history: options.history,
+      ...(relevantFacts.length ? { facts: relevantFacts } : {}),
     });
 
     // Point 5: verify every significant number in the LLM answer against

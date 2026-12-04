@@ -11,6 +11,7 @@ import {
   type CompactContextDigest,
   type PriceRangeConfig,
 } from "./types";
+import type { LongMemoryFact } from "./long-memory";
 import { getRegisteredAdapters } from "./registry";
 import { wireDefaultAdapters } from "./adapters";
 import { executeDeterministicQuery } from "./query-engine";
@@ -21,6 +22,7 @@ export interface WorkerInitPayload {
   pricingConfig?: PriceRangeConfig;
   alertAcks?: AlertAcksMap;
   cashflowGoalOverride?: CashflowGoalOverride | null;
+  longMemory?: LongMemoryFact[];
   localSalesReports?: unknown[];
 }
 
@@ -28,6 +30,8 @@ export interface WorkerSettingsPayload {
   pricingConfig?: PriceRangeConfig;
   alertAcks?: AlertAcksMap;
   cashflowGoalOverride?: CashflowGoalOverride | null;
+  /** Unified shared long-term memory facts (read-only use in the engine). */
+  longMemory?: LongMemoryFact[];
   activeSection?: AgentSectionId;
   selectedReportDate?: string;
 }
@@ -103,6 +107,7 @@ export function createAgentWorkerEngine(options?: {
   };
   let alertAcks: AlertAcksMap = {};
   let cashflowGoalOverride: CashflowGoalOverride | null = null;
+  let longMemory: LongMemoryFact[] = [];
   let localSalesReports: unknown[] = [];
   let activeSection: AgentSectionId | undefined;
   let selectedReportDate: string | undefined;
@@ -127,6 +132,7 @@ export function createAgentWorkerEngine(options?: {
       alertAcks,
       readOnlyMode,
       baseUrl,
+      ...(longMemory.length ? { longMemory } : {}),
       ...(activeSection ? { activeSection } : {}),
       ...(selectedReportDate ? { selectedReportDate } : {}),
       ...(history?.length ? { history } : {}),
@@ -235,6 +241,12 @@ export function createAgentWorkerEngine(options?: {
     ) {
       targets.push({ key: "cashflow", file: "cashflow_data.json" });
       targets.push({ key: "cashflowConfig", file: "cashflow_config.json" });
+      // Archived cashflow weeks for week-over-week comparison (Q26).
+      // The file is empty ([]) on the current snapshot, so the engine
+      // answers plainly that no previous cycle is stored until an
+      // archive exists (IndexedDB/Firestore archives feed the same key
+      // in the cashflow page; the worker only reads the static file).
+      targets.push({ key: "cashflowHistory", file: "cashflow_history.json" });
     }
     if (!section || section === "inventory") {
       targets.push({ key: "inventory", file: "inventory_data.json" });
@@ -283,6 +295,9 @@ export function createAgentWorkerEngine(options?: {
     if (payload?.cashflowGoalOverride !== undefined) {
       cashflowGoalOverride = payload.cashflowGoalOverride;
     }
+    if (Array.isArray(payload?.longMemory)) {
+      longMemory = payload.longMemory;
+    }
     if (Array.isArray(payload?.localSalesReports)) {
       localSalesReports = payload.localSalesReports;
     }
@@ -300,6 +315,9 @@ export function createAgentWorkerEngine(options?: {
     }
     if (payload?.cashflowGoalOverride !== undefined) {
       cashflowGoalOverride = payload.cashflowGoalOverride;
+    }
+    if (Array.isArray(payload?.longMemory)) {
+      longMemory = payload.longMemory;
     }
     if (payload && "activeSection" in payload) {
       activeSection = payload.activeSection;

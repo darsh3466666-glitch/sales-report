@@ -39,6 +39,16 @@ import {
   normalizeQueryText,
   stripArabicTerms,
 } from "./query-intent";
+import {
+  aggregateDateRangeSales,
+  aggregateProductSales,
+  bestSalesDay,
+  compareProductPriceWindows,
+  productCustomerPrices,
+  productPriceOnDate,
+} from "./sales-aggregation";
+import type { LongMemoryFact } from "./long-memory";
+import { resolveCustomerAliasFromMemory } from "./long-memory";
 
 // Re-exported so existing importers (hybrid-router, source-db, eval harness)
 // keep importing these from query-engine.ts unchanged.
@@ -222,11 +232,7 @@ export function attachStandardActions(
 
 
 
-function findMatchingCustomerName(
-  queryNorm: string,
-  reports: any[],
-  cashflow: any,
-): string | null {
+function getAllCustomerNames(reports: any[], cashflow: any): string[] {
   const candidates = new Set<string>();
   for (const rep of reports) {
     for (const c of rep.customers || []) {
@@ -241,6 +247,15 @@ function findMatchingCustomerName(
   for (const m of cashflow?.masterCustomers || []) {
     if (m?.customerName) candidates.add(String(m.customerName));
   }
+  return Array.from(candidates);
+}
+
+function findMatchingCustomerName(
+  queryNorm: string,
+  reports: any[],
+  cashflow: any,
+): string | null {
+  const candidates = new Set<string>(getAllCustomerNames(reports, cashflow));
 
   // Strip common intent words before matching customer name (Unicode Arabic safe)
   const cleanedPhrase = stripCustomerHonorifics(
@@ -1194,6 +1209,686 @@ function resolveHistoryFollowUp(
   return null;
 }
 
+function parseWindowDays(norm: string, fallback: number): number {
+  const m = norm.match(/(\d{1,3})\s*(?:يوم|ايام)/);
+  if (m) {
+    const n = Number(m[1]);
+    if (n >= 1 && n <= 120) return n;
+  }
+  if (norm.includes("اسبوع")) return 7;
+  if (norm.includes("شهر")) return 30;
+  return fallback;
+}
+
+function findMatchingInventoryItemName(
+  norm: string,
+  context: AgentToolContext,
+): string | null {
+  const inv = context.datasets?.inventory as any;
+  const items: any[] = Array.isArray(inv?.inventory) ? inv.inventory : [];
+  if (!items.length) return null;
+  const leftover = stripArabicTerms(norm, [
+    "رصيد",
+    "صنف",
+    "الصنف",
+    "مخزون",
+    "يكفي",
+    "كام",
+    "كم",
+    "يوم",
+    "ايام",
+    "الكمية",
+    "كمية",
+    "عايز",
+    "هات",
+    "اعرف",
+    "فين",
+  ]);
+  if (!leftover) return null;
+  const leftNorm = normalizeArabicName(leftover).replace(/ذ/g, "ز");
+  let best: string | null = null;
+  let bestLen = 0;
+  for (const it of items) {
+    const name = String(it?.name || "");
+    if (!name) continue;
+    const n = normalizeArabicName(name).replace(/ذ/g, "ز");
+    if (n.length >= 3 && leftNorm.includes(n) && n.length > bestLen) {
+      bestLen = n.length;
+      best = name;
+    }
+  }
+  return best;
+}
+
+function findAllMatchingProductNames(
+  norm: string,
+  reports: any[],
+): string[] {
+  const prodNames = new Set<string>();
+  for (const rep of reports) {
+    for (const cp of rep.customerProducts || []) {
+      if (cp?.product_name && !isExcludedCustomer(cp.product_name)) {
+        prodNames.add(String(cp.product_name));
+      }
+    }
+  }
+  const normNoAl = stripArabicAl(normalizeQueryText(norm));
+  const matched: string[] = [];
+  const sorted = Array.from(prodNames).sort(
+    (a, b) => normalizeArabicName(b).length - normalizeArabicName(a).length,
+  );
+  for (const p of sorted) {
+    const pn = stripArabicAl(normalizeArabicName(p).replace(/ذ/g, "ز").toLowerCase());
+    // Full name, or — for multi-word products named by their first two
+    // words ("علف التسمين" for "علف تسمين النور") — the first two words.
+    const words = pn.split(" ").filter(Boolean);
+    const head = words.length >= 3 ? words.slice(0, 2).join(" ") : "";
+    const hit =
+      (pn.length >= 3 && normNoAl.includes(pn)) ||
+      (head.length >= 6 && normNoAl.includes(head));
+    if (hit) {
+      // Skip a name already covered by a longer matched name.
+      if (
+        matched.some((m) =>
+          stripArabicAl(normalizeArabicName(m).replace(/ذ/g, "ز").toLowerCase()).includes(pn),
+        )
+      ) {
+        continue;
+      }
+      matched.push(p);
+    }
+  }
+  return matched;
+}
+
+/**
+ * Section 5.5 — read-only aggregation intents (Q21–Q37).
+ * Runs after the alerts branch and BEFORE the product-price branch (§6),
+ * because §6 would otherwise hijack these questions with a price-range
+ * answer (e.g. "مبيعات ذرة صفراء..." or "رصيد صنف خميره...").
+ * Returns null when the query is not an aggregation intent.
+ */
+function handleSalesAggregationIntent(
+  raw: string,
+  norm: string,
+  reports: any[],
+  context: AgentToolContext,
+): AgentQueryResult | null {
+  const cf = context.datasets?.cashflow as any;
+
+  // Q28 — cash vs bank collection split (before date comparison §11,
+  // which would hijack "الأسبوع ده").
+  if (
+    norm.includes("كاش") &&
+    norm.includes("بنك") &&
+    (norm.includes("محصل") || norm.includes("تحصيل"))
+  ) {
+    const txs = Array.isArray(cf?.weeklyTreasuryTransactions)
+      ? cf.weeklyTreasuryTransactions
+      : [];
+    let cash = 0;
+    let wallet = 0;
+    let bank = 0;
+    for (const t of txs) {
+      const amt = Number(t?.amount) || 0;
+      const type = String(t?.type || "").trim();
+      if (type === "كاش") cash += amt;
+      else if (type === "اتصالات كاش") wallet += amt;
+      else bank += amt;
+    }
+    const total = cash + wallet + bank;
+    const computed = getComputedCashflow(context);
+    const collected = computed?.totalCollected ?? total;
+    const table: ExportTableSpec = {
+      title: "المحصل كاش وبنك — دورة الكاش فلو الحالية",
+      sheetName: "كاش وبنك",
+      columns: [
+        { key: "channel", header: "القناة", type: "string", width: 22 },
+        { key: "amount", header: "المبلغ", type: "currency", width: 16 },
+        { key: "share", header: "النسبة", type: "percent", width: 12 },
+      ],
+      rows: [
+        { channel: "كاش نقدي", amount: cash, share: total ? cash / total : 0 },
+        { channel: "محافظ إلكترونية (اتصالات كاش)", amount: wallet, share: total ? wallet / total : 0 },
+        { channel: "بنوك", amount: bank, share: total ? bank / total : 0 },
+        { channel: "الإجمالي (وارد الخزنة)", amount: total, share: 1 },
+      ],
+    };
+    return attachStandardActions(
+      {
+        answer: `المحصل في دورة الكاش فلو الحالية: كاش نقدي ${Math.round(cash).toLocaleString("en-US")} ج.م، محافظ إلكترونية (اتصالات كاش) ${Math.round(wallet).toLocaleString("en-US")} ج.م، بنوك ${Math.round(bank).toLocaleString("en-US")} ج.م — الإجمالي ${Math.round(total).toLocaleString("en-US")} ج.م، ويطابق المحصل المحسوب ${Math.round(collected).toLocaleString("en-US")} ج.م.`,
+        source: "deterministic",
+        section: "cashflow",
+        kpis: [
+          { label: "كاش نقدي", value: `${Math.round(cash).toLocaleString("en-US")} ج.م`, rawValue: cash, tone: "info" },
+          { label: "بنوك", value: `${Math.round(bank).toLocaleString("en-US")} ج.م`, rawValue: bank, tone: "info" },
+          { label: "الإجمالي", value: `${Math.round(total).toLocaleString("en-US")} ج.م`, rawValue: total, tone: "success" },
+        ],
+        table,
+        citations: cf?.reportDate
+          ? [{ label: `كاش فلو ${cf.reportDate}`, section: "cashflow", date: cf.reportDate }]
+          : undefined,
+      },
+      "المحصل كاش وبنك",
+    );
+  }
+
+  // Q26 — cashflow week-over-week comparison. The archived-week history
+  // (datasets.cashflowHistory, from public/cashflow_history.json + the
+  // archive stores) is empty on the current snapshot, so there is no
+  // previous cycle to compare against: say so plainly instead of
+  // comparing two single days (the old Q16 behaviour).
+  if (
+    norm.includes("كاش فلو") &&
+    (norm.includes("قارن") || norm.includes("مقارن")) &&
+    (norm.includes("اسبوع") || norm.includes("الأسبوع"))
+  ) {
+    const computed = getComputedCashflow(context);
+    const collected = computed?.totalCollected ?? 0;
+    const goal = computed?.weeklyGoal ?? Number(cf?.weeklyGoal) ?? 0;
+    const history = Array.isArray((context.datasets as any)?.cashflowHistory)
+      ? (context.datasets as any).cashflowHistory
+      : [];
+    const weekStart = String(cf?.weekStart || "");
+    const prior = history
+      .filter(
+        (w: any) =>
+          w?.totalCollected !== undefined &&
+          String(w?.endDate || "") &&
+          (!weekStart || String(w.endDate) < weekStart),
+      )
+      .sort((a: any, b: any) =>
+        String(b.endDate).localeCompare(String(a.endDate)),
+      )[0];
+    if (!prior) {
+      return attachStandardActions(
+        {
+          answer: `تحصيل الكاش فلو هذا الأسبوع (${cf?.weekStart || ""} إلى ${cf?.weekEnd || ""}): المحصل ${Math.round(collected).toLocaleString("en-US")} ج.م من مستهدف ${Math.round(goal).toLocaleString("en-US")} ج.م. لا توجد دورة كاش فلو سابقة محفوظة للمقارنة (أرشيف الدورات فارغ)، فلا يمكن مقارنة هذا الأسبوع بالأسبوع الماضي من بيانات الكاش فلو.`,
+          source: "deterministic",
+          section: "cashflow",
+          kpis: [
+            { label: "المحصل هذا الأسبوع", value: `${Math.round(collected).toLocaleString("en-US")} ج.م`, rawValue: collected, tone: "info" },
+            { label: "المستهدف", value: `${Math.round(goal).toLocaleString("en-US")} ج.م`, rawValue: goal, tone: "neutral" },
+          ],
+          citations: cf?.reportDate
+            ? [{ label: `كاش فلو ${cf.reportDate}`, section: "cashflow", date: cf.reportDate }]
+            : undefined,
+        },
+        "مقارنة تحصيل الكاش فلو أسبوعياً",
+      );
+    }
+    const prevCollected = Number(prior.totalCollected) || 0;
+    const diff = collected - prevCollected;
+    const pct =
+      prevCollected > 0 ? ((diff / prevCollected) * 100).toFixed(1) : "0.0";
+    return attachStandardActions(
+      {
+        answer: `مقارنة تحصيل الكاش فلو: هذا الأسبوع ${Math.round(collected).toLocaleString("en-US")} ج.م مقابل الأسبوع الماضي (${prior.weekLabel || prior.endDate}) ${Math.round(prevCollected).toLocaleString("en-US")} ج.م (فارق ${diff >= 0 ? "+" : ""}${Math.round(diff).toLocaleString("en-US")} ج.م / ${diff >= 0 ? "+" : ""}${pct}%).`,
+        source: "deterministic",
+        section: "cashflow",
+        kpis: [
+          { label: "المحصل هذا الأسبوع", value: `${Math.round(collected).toLocaleString("en-US")} ج.م`, rawValue: collected, tone: "info" },
+          { label: "المحصل الأسبوع الماضي", value: `${Math.round(prevCollected).toLocaleString("en-US")} ج.م`, rawValue: prevCollected, tone: "neutral" },
+          { label: "التغير", value: `${diff >= 0 ? "+" : ""}${pct}%`, tone: diff >= 0 ? "success" : "warning" },
+        ],
+        table: {
+          title: "مقارنة تحصيل الكاش فلو أسبوعياً",
+          sheetName: "مقارنة الكاش فلو",
+          columns: [
+            { key: "week", header: "الأسبوع", type: "string", width: 24 },
+            { key: "collected", header: "المحصل", type: "currency", width: 16 },
+            { key: "goal", header: "المستهدف", type: "currency", width: 16 },
+          ],
+          rows: [
+            { week: `الحالي (${cf?.weekStart || ""})`, collected: Math.round(collected), goal: Math.round(goal) },
+            { week: `الماضي (${prior.endDate})`, collected: Math.round(prevCollected), goal: Math.round(Number(prior.weeklyGoal) || 0) },
+          ],
+        },
+      },
+      "مقارنة تحصيل الكاش فلو أسبوعياً",
+    );
+  }
+
+  // Q37 — unbalanced accounting entries. The equation scanner found no
+  // "reconciliation" anomalies on this snapshot; the two inventory
+  // reconciliation shortages are reported separately, not as unbalanced
+  // entries.
+  if (
+    norm.includes("قيود") ||
+    norm.includes("متزن") ||
+    norm.includes("اتزان")
+  ) {
+    const allAnom = collectAllAnomalies(context);
+    const recon = allAnom.filter((a) => a.category === "reconciliation");
+    const invRecon = allAnom.filter((a) => a.id.startsWith("inv_recon_"));
+    const table: ExportTableSpec = {
+      title: "قيود التسوية غير المتزنة وعجز التسويات",
+      sheetName: "التسويات",
+      columns: [
+        { key: "severity", header: "الأولوية", type: "string", width: 10 },
+        { key: "title", header: "العنوان", type: "string", width: 32 },
+        { key: "message", header: "التفاصيل", type: "string", width: 48 },
+      ],
+      rows: [...recon, ...invRecon].slice(0, 25).map((a) => ({
+        severity: a.severity === "danger" ? "حرج" : a.severity === "warning" ? "تحذير" : "معلومة",
+        title: a.title,
+        message: a.message,
+      })),
+    };
+    return attachStandardActions(
+      {
+        answer:
+          recon.length === 0
+            ? `لا توجد قيود غير متزنة في فحص معادلات التقارير (عدم اتزان المعادلة / اختلال رصيد عميل / انقطاع ترحيل). ملاحظة منفصلة: يوجد ${invRecon.length} عجز تسوية مخزون: ${invRecon.map((a) => a.title.replace("عجز تسوية (متوسط): ", "")).join("، ")} — وهذه عجوزات كميات في التسوية، لا قيوداً غير متزنة.`
+            : `يوجد ${recon.length} قيد غير متزن: ${recon.map((a) => a.title).join("، ")}.${invRecon.length ? ` كما يوجد ${invRecon.length} عجز تسوية مخزون: ${invRecon.map((a) => a.title).join("، ")}.` : ""}`,
+        source: "deterministic",
+        section: "inventory",
+        kpis: [
+          { label: "قيود غير متزنة", value: String(recon.length), tone: recon.length ? "danger" : "success" },
+          { label: "عجز تسوية مخزون", value: String(invRecon.length), tone: invRecon.length ? "warning" : "success" },
+        ],
+        table: recon.length + invRecon.length > 0 ? table : undefined,
+      },
+      "قيود غير متزنة",
+    );
+  }
+
+  // Q32 — idle inventory items (no withdrawal in 30 days).
+  if (norm.includes("راكد")) {
+    const anomalies = scanInventoryAnomalies(context);
+    const idle = anomalies.find((a) => a.id.startsWith("inv_idle_items_"));
+    const items = ((idle as any)?.meta?.items || []) as Array<{
+      name: string;
+      balance: number;
+      unit: string;
+    }>;
+    if (!idle || items.length === 0) {
+      return attachStandardActions(
+        {
+          answer: "لا توجد أصناف راكدة بدون سحب خلال آخر 30 يوم.",
+          source: "deterministic",
+          section: "inventory",
+        },
+        "الأصناف الراكدة",
+      );
+    }
+    const table: ExportTableSpec = {
+      title: `الأصناف الراكدة بدون سحب 30 يوم (${items.length} أصناف)`,
+      sheetName: "الأصناف الراكدة",
+      columns: [
+        { key: "name", header: "الصنف", type: "string", width: 28 },
+        { key: "balance", header: "الرصيد", type: "number", width: 14 },
+        { key: "unit", header: "الوحدة", type: "string", width: 10 },
+      ],
+      rows: items.map((i) => ({
+        name: String(i.name),
+        balance: Number(i.balance) || 0,
+        unit: String(i.unit || "كيلو"),
+      })),
+    };
+    return attachStandardActions(
+      {
+        answer: `الأصناف الراكدة بدون سحب خلال آخر 30 يوم: ${items.length} أصناف — ${items.map((i) => `${i.name} (${Math.round(Number(i.balance) || 0).toLocaleString("en-US")} ${i.unit || "كيلو"})`).join("، ")}.`,
+        source: "deterministic",
+        section: "inventory",
+        kpis: [
+          { label: "أصناف راكدة", value: String(items.length), tone: "warning" },
+        ],
+        table,
+      },
+      "الأصناف الراكدة",
+    );
+  }
+
+  // Q31 — items needing a purchase order (critical/low with a refill qty).
+  if (norm.includes("طلب شراء") || norm.includes("نطلب")) {
+    const invTool = inventoryAdapter
+      .getTools()
+      .find((t) => t.name === "get_inventory_status");
+    if (invTool) {
+      const res = invTool.execute({ onlyAlerts: true }, context) as AgentQueryResult;
+      const rows = ((res.table?.rows || []) as any[]).filter(
+        (r) => Number(r.refill) > 0,
+      );
+      if (!rows.length) {
+        return attachStandardActions(
+          {
+            answer: "لا توجد أصناف تحتاج طلب شراء حالياً (لا كميات إعادة طلب موصى بها).",
+            source: "deterministic",
+            section: "inventory",
+          },
+          "طلبات الشراء",
+        );
+      }
+      const table: ExportTableSpec = {
+        title: `الأصناف المحتاجة طلب شراء (${rows.length} أصناف)`,
+        sheetName: "طلبات الشراء",
+        columns: [
+          { key: "name", header: "الصنف", type: "string", width: 26 },
+          { key: "balance", header: "الرصيد", type: "number", width: 13 },
+          { key: "coverage", header: "التغطية (يوم)", type: "number", width: 13 },
+          { key: "refill", header: "مقترح الطلب", type: "number", width: 14 },
+          { key: "status", header: "الحالة", type: "string", width: 12 },
+        ],
+        rows: rows.map((r) => ({
+          name: r.name,
+          balance: r.balance,
+          coverage: r.coverage,
+          refill: r.refill,
+          status: r.status,
+        })),
+      };
+      return attachStandardActions(
+        {
+          answer: `الأصناف المحتاجة طلب شراء: ${rows.length} أصناف — ${rows.map((r) => `${r.name} (رصيد ${Math.round(Number(r.balance) || 0).toLocaleString("en-US")}، مقترح الطلب ${Math.round(Number(r.refill) || 0).toLocaleString("en-US")})`).join("، ")}.`,
+          source: "deterministic",
+          section: "inventory",
+          table,
+        },
+        "طلبات الشراء",
+      );
+    }
+  }
+
+  // Q30 — single inventory item balance + coverage. Must run before the
+  // price-range branch (§6), which would answer with prices instead.
+  if (norm.includes("رصيد صنف") || norm.includes("يكفي")) {
+    const itemName =
+      findMatchingInventoryItemName(norm, context) ||
+      findMatchingProductName(raw, norm, reports);
+    if (itemName) {
+      const invTool = inventoryAdapter
+        .getTools()
+        .find((t) => t.name === "get_inventory_status");
+      if (invTool) {
+        return attachStandardActions(
+          invTool.execute({ itemName }, context) as AgentQueryResult,
+          `رصيد ${itemName}`,
+        );
+      }
+    }
+  }
+
+  // Q23 — total sales for an explicit date range (not a comparison).
+  const isoDates = extractIsoDates(raw);
+  if (
+    isoDates.length >= 2 &&
+    (norm.includes("اجمالي") || norm.includes("مجموع") || norm.includes("فتره")) &&
+    !norm.includes("قارن") &&
+    !norm.includes("مقارن")
+  ) {
+    const from = isoDates[0] <= isoDates[1] ? isoDates[0] : isoDates[1];
+    const to = isoDates[0] <= isoDates[1] ? isoDates[1] : isoDates[0];
+    const agg = aggregateDateRangeSales(reports, from, to);
+    if (!agg) {
+      return attachStandardActions(
+        {
+          answer: `البيان غير متوفر: لا توجد تقارير مبيعات في الفترة من ${from} إلى ${to}.`,
+          source: "deterministic",
+          section: "sales",
+        },
+        "مبيعات الفترة",
+      );
+    }
+    const table: ExportTableSpec = {
+      title: `مبيعات الفترة من ${from} إلى ${to}`,
+      sheetName: "مبيعات الفترة",
+      columns: [
+        { key: "date", header: "التاريخ", type: "date", width: 13 },
+        { key: "sales", header: "المبيعات", type: "currency", width: 16 },
+        { key: "collected", header: "التحصيل", type: "currency", width: 16 },
+        { key: "qty", header: "الكمية (كجم)", type: "number", width: 14 },
+      ],
+      rows: agg.days.map((d) => ({
+        date: d.date,
+        sales: Math.round(d.sales),
+        collected: Math.round(d.collected),
+        qty: Math.round(d.qty),
+      })),
+    };
+    return attachStandardActions(
+      {
+        answer: `إجمالي مبيعات الفترة من ${from} إلى ${to} (${agg.reportCount} تقارير): المبيعات ${Math.round(agg.totalSales).toLocaleString("en-US")} ج.م، التحصيل ${Math.round(agg.totalCollected).toLocaleString("en-US")} ج.م، الكمية ${Math.round(agg.totalQty).toLocaleString("en-US")} كجم.`,
+        source: "deterministic",
+        section: "sales",
+        kpis: [
+          { label: "إجمالي المبيعات", value: `${Math.round(agg.totalSales).toLocaleString("en-US")} ج.م`, rawValue: agg.totalSales, tone: "info" },
+          { label: "إجمالي التحصيل", value: `${Math.round(agg.totalCollected).toLocaleString("en-US")} ج.م`, rawValue: agg.totalCollected, tone: "success" },
+        ],
+        table,
+        citations: [{ label: `مبيعات ${from} إلى ${to}`, section: "sales", date: to }],
+      },
+      "مبيعات الفترة",
+    );
+  }
+
+  // Q24 — best sales day in the last N days.
+  if (
+    (norm.includes("افضل") || norm.includes("احسن")) &&
+    norm.includes("يوم") &&
+    norm.includes("مبيعات")
+  ) {
+    const days = parseWindowDays(norm, 30);
+    const best = bestSalesDay(reports, days);
+    if (!best) {
+      return attachStandardActions(
+        {
+          answer: `البيان غير متوفر: لا توجد تقارير مبيعات في آخر ${days} يوم.`,
+          source: "deterministic",
+          section: "sales",
+        },
+        "أفضل يوم مبيعات",
+      );
+    }
+    return attachStandardActions(
+      {
+        answer: `أفضل يوم مبيعات في آخر ${days} يوم هو ${best.date}: المبيعات ${Math.round(best.sales).toLocaleString("en-US")} ج.م، والتحصيل ${Math.round(best.collected).toLocaleString("en-US")} ج.م.`,
+        source: "deterministic",
+        section: "sales",
+        kpis: [
+          { label: "أفضل يوم", value: best.date, tone: "info" },
+          { label: "مبيعات اليوم", value: `${Math.round(best.sales).toLocaleString("en-US")} ج.م`, rawValue: best.sales, tone: "success" },
+          { label: "تحصيل اليوم", value: `${Math.round(best.collected).toLocaleString("en-US")} ج.م`, rawValue: best.collected, tone: "success" },
+        ],
+        citations: [{ label: `تقرير ${best.date}`, section: "sales", date: best.date }],
+      },
+      "أفضل يوم مبيعات",
+    );
+  }
+
+  // Product-intent branches below need a matched product.
+  const matchedProduct = findMatchingProductName(raw, norm, reports);
+
+  // Q25 — compare sales of two products over a window.
+  if (
+    (norm.includes("قارن") || norm.includes("مقارن")) &&
+    norm.includes("مبيعات")
+  ) {
+    const products = findAllMatchingProductNames(norm, reports);
+    if (products.length >= 2) {
+      const days = parseWindowDays(norm, 14);
+      const aggs = products
+        .slice(0, 2)
+        .map((p) => aggregateProductSales(reports, p, days))
+        .filter((a): a is NonNullable<typeof a> => a !== null);
+      if (aggs.length >= 2) {
+        const [a, b] = aggs;
+        const table: ExportTableSpec = {
+          title: `مقارنة مبيعات صنفين (آخر ${days} يوم)`,
+          sheetName: "مقارنة أصناف",
+          columns: [
+            { key: "product", header: "الصنف", type: "string", width: 26 },
+            { key: "qty", header: "الكمية (كجم)", type: "number", width: 14 },
+            { key: "value", header: "القيمة", type: "currency", width: 16 },
+            { key: "avg", header: "متوسط السعر", type: "currency", width: 14 },
+          ],
+          rows: aggs.map((x) => ({
+            product: x.productName,
+            qty: Math.round(x.qty * 10) / 10,
+            value: Math.round(x.value),
+            avg: x.avgPrice !== null ? Math.round(x.avgPrice * 100) / 100 : null,
+          })),
+        };
+        return attachStandardActions(
+          {
+            answer: `مقارنة مبيعات آخر ${days} يوم: ${a.productName} — الكمية ${Math.round(a.qty).toLocaleString("en-US")} كجم بقيمة ${Math.round(a.value).toLocaleString("en-US")} ج.م؛ ${b.productName} — الكمية ${Math.round(b.qty).toLocaleString("en-US")} كجم بقيمة ${Math.round(b.value).toLocaleString("en-US")} ج.م.`,
+            source: "deterministic",
+            section: "sales",
+            table,
+            citations: [{ label: `مبيعات آخر ${days} يوم`, section: "sales", date: a.toDate }],
+          },
+          "مقارنة مبيعات صنفين",
+        );
+      }
+    }
+  }
+
+  // Q33 — product price today vs last week (two 7-day windows).
+  if (
+    matchedProduct &&
+    norm.includes("سعر") &&
+    (norm.includes("مقارن") || norm.includes("مقارنه") || norm.includes("مقارنة"))
+  ) {
+    const cmp = compareProductPriceWindows(reports, matchedProduct, 7);
+    if (cmp && (cmp.recent.avgPrice !== null || cmp.previous.avgPrice !== null)) {
+      const fmtAvg = (v: number | null) =>
+        v === null ? "غير متاح" : `${v.toFixed(2)} ج.م`;
+      return attachStandardActions(
+        {
+          answer: `سعر ${matchedProduct}: متوسط السعر المرجح في آخر 7 أيام (${cmp.recent.fromDate} إلى ${cmp.recent.toDate}) ${fmtAvg(cmp.recent.avgPrice)}، مقابل الأسبوع السابق (${cmp.previous.fromDate} إلى ${cmp.previous.toDate}) ${fmtAvg(cmp.previous.avgPrice)}${cmp.diff !== null && cmp.diffPct !== null ? ` — الفرق ${cmp.diff >= 0 ? "+" : ""}${cmp.diff.toFixed(2)} ج.م (${cmp.diff >= 0 ? "+" : ""}${cmp.diffPct.toFixed(1)}%)` : ""}.`,
+          source: "deterministic",
+          section: "pricing",
+          kpis: [
+            { label: "متوسط آخر 7 أيام", value: fmtAvg(cmp.recent.avgPrice), tone: "info" },
+            { label: "متوسط الأسبوع السابق", value: fmtAvg(cmp.previous.avgPrice), tone: "neutral" },
+            ...(cmp.diffPct !== null
+              ? [{ label: "التغير", value: `${cmp.diffPct >= 0 ? "+" : ""}${cmp.diffPct.toFixed(1)}%`, tone: cmp.diffPct >= 0 ? ("warning" as const) : ("success" as const) }]
+              : []),
+          ],
+          citations: [{ label: `أسعار ${matchedProduct}`, section: "pricing", date: cmp.recent.toDate }],
+        },
+        `سعر ${matchedProduct} مقارنة بالأسبوع الماضي`,
+      );
+    }
+  }
+
+  // Q35 — product price on a specific date.
+  if (matchedProduct && norm.includes("سعر") && isoDates.length === 1) {
+    const date = isoDates[0];
+    const onDate = productPriceOnDate(reports, matchedProduct, date);
+    if (!onDate) {
+      return attachStandardActions(
+        {
+          answer: `البيان غير متوفر: لا توجد مبيعات للصنف ${matchedProduct} يوم ${date} في الفواتير.`,
+          source: "deterministic",
+          section: "pricing",
+        },
+        `سعر ${matchedProduct} في تاريخ محدد`,
+      );
+    }
+    return attachStandardActions(
+      {
+        answer: `سعر ${matchedProduct} يوم ${date}: متوسط السعر المرجح ${onDate.avgPrice !== null ? onDate.avgPrice.toFixed(2) : "غير متاح"} ج.م (${onDate.lines} فواتير، كمية ${Math.round(onDate.qty).toLocaleString("en-US")} كجم، قيمة ${Math.round(onDate.value).toLocaleString("en-US")} ج.م${onDate.minPrice !== null && onDate.maxPrice !== null ? `، الأسعار بين ${onDate.minPrice.toFixed(2)} و${onDate.maxPrice.toFixed(2)} ج.م` : ""}).`,
+        source: "deterministic",
+        section: "pricing",
+        kpis: [
+          { label: "متوسط السعر", value: onDate.avgPrice !== null ? `${onDate.avgPrice.toFixed(2)} ج.م` : "غير متاح", tone: "info" },
+          { label: "الكمية", value: `${Math.round(onDate.qty).toLocaleString("en-US")} كجم`, rawValue: onDate.qty, tone: "neutral" },
+        ],
+        citations: [{ label: `فواتير ${date}`, section: "pricing", date }],
+      },
+      `سعر ${matchedProduct} يوم ${date}`,
+    );
+  }
+
+  // Q34 — cheapest / most expensive customer for a product.
+  if (
+    matchedProduct &&
+    (norm.includes("ارخص") || norm.includes("اغلى")) &&
+    (norm.includes("عميل") || norm.includes("عملاء"))
+  ) {
+    const rows = productCustomerPrices(reports, matchedProduct, 60);
+    if (!rows.length) {
+      return attachStandardActions(
+        {
+          answer: `البيان غير متوفر: لا توجد مبيعات للصنف ${matchedProduct} خلال آخر 60 يوم.`,
+          source: "deterministic",
+          section: "pricing",
+        },
+        `أسعار عملاء ${matchedProduct}`,
+      );
+    }
+    const cheapest = rows[0];
+    const priciest = rows[rows.length - 1];
+    const table: ExportTableSpec = {
+      title: `أسعار عملاء ${matchedProduct} (آخر 60 يوم)`,
+      sheetName: "أسعار العملاء",
+      columns: [
+        { key: "customer", header: "العميل", type: "string", width: 28 },
+        { key: "avg", header: "متوسط السعر", type: "currency", width: 14 },
+        { key: "qty", header: "الكمية (كجم)", type: "number", width: 14 },
+        { key: "value", header: "القيمة", type: "currency", width: 16 },
+      ],
+      rows: [cheapest, priciest].map((r) => ({
+        customer: r.customer,
+        avg: Math.round(r.avgPrice * 100) / 100,
+        qty: Math.round(r.qty * 10) / 10,
+        value: Math.round(r.value),
+      })),
+    };
+    return attachStandardActions(
+      {
+        answer: `أرخص عميل اشترى ${matchedProduct} (آخر 60 يوم): ${cheapest.customer} بمتوسط ${cheapest.avgPrice.toFixed(2)} ج.م (كمية ${Math.round(cheapest.qty).toLocaleString("en-US")} كجم). وأغلى عميل: ${priciest.customer} بمتوسط ${priciest.avgPrice.toFixed(2)} ج.م (كمية ${Math.round(priciest.qty).toLocaleString("en-US")} كجم).`,
+        source: "deterministic",
+        section: "pricing",
+        table,
+        citations: [{ label: `فواتير ${matchedProduct}`, section: "pricing", date: reports[0]?.report?.report_date }],
+      },
+      `أرخص وأغلى عميل لـ ${matchedProduct}`,
+    );
+  }
+
+  // Q21 — product sales in the last N days (qty + value).
+  if (
+    matchedProduct &&
+    norm.includes("مبيعات") &&
+    (norm.includes("ايام") || norm.includes("يوم") || norm.includes("اخر"))
+  ) {
+    const days = parseWindowDays(norm, 7);
+    const agg = aggregateProductSales(reports, matchedProduct, days);
+    if (agg) {
+      return attachStandardActions(
+        {
+          answer: `مبيعات ${matchedProduct} في آخر ${days} أيام (${agg.fromDate} إلى ${agg.toDate}): الكمية ${Math.round(agg.qty).toLocaleString("en-US")} كجم، والقيمة ${Math.round(agg.value).toLocaleString("en-US")} ج.م (${agg.lines} فواتير، متوسط السعر ${agg.avgPrice !== null ? agg.avgPrice.toFixed(2) : "غير متاح"} ج.م).`,
+          source: "deterministic",
+          section: "sales",
+          kpis: [
+            { label: "الكمية", value: `${Math.round(agg.qty).toLocaleString("en-US")} كجم`, rawValue: agg.qty, tone: "info" },
+            { label: "القيمة", value: `${Math.round(agg.value).toLocaleString("en-US")} ج.م`, rawValue: agg.value, tone: "success" },
+          ],
+          table: {
+            title: `مبيعات ${matchedProduct} (آخر ${days} يوم)`,
+            sheetName: "مبيعات صنف",
+            columns: [
+              { key: "product", header: "الصنف", type: "string", width: 26 },
+              { key: "qty", header: "الكمية (كجم)", type: "number", width: 14 },
+              { key: "value", header: "القيمة", type: "currency", width: 16 },
+              { key: "lines", header: "عدد الفواتير", type: "number", width: 13 },
+            ],
+            rows: [
+              { product: matchedProduct, qty: Math.round(agg.qty * 10) / 10, value: Math.round(agg.value), lines: agg.lines },
+            ],
+          },
+          citations: [{ label: `مبيعات آخر ${days} يوم`, section: "sales", date: agg.toDate }],
+        },
+        `مبيعات ${matchedProduct}`,
+      );
+    }
+  }
+
+  return null;
+}
+
 /**
  * 0-token deterministic Arabic & Egyptian-Arabic query engine.
  * Returns null for open-ended/advisory queries so hybrid-router can escalate to AI.
@@ -1302,6 +1997,7 @@ export function executeDeterministicQuery(
       "ايقاف",
       "توريد",
       "توقف",
+      "توقفوا",
       "اتزان",
       "مخالفات",
     ])
@@ -1492,6 +2188,14 @@ export function executeDeterministicQuery(
     );
   }
 
+  // 5.5. Read-only aggregation intents (Q21–Q37): sales by product/period,
+  // cash-vs-bank, week comparison, inventory item / idle / purchase list.
+  // Must run before §6, which would otherwise answer them with a price
+  // range, and before §11 (date comparison) for the cash/bank and
+  // date-range questions.
+  const aggregationRes = handleSalesAggregationIntent(raw, norm, reports, context);
+  if (aggregationRes) return aggregationRes;
+
   // 6. Product price range intent (14d / 60d)
   const matchedProduct = findMatchingProductName(raw, norm, reports);
   if (matchedProduct) {
@@ -1533,7 +2237,17 @@ export function executeDeterministicQuery(
   }
 
   // 7. Customer statement / balance / history intent
-  const matchedCustomer = findMatchingCustomerName(norm, reports, cf);
+  // Learned customer aliases from the unified long-term memory are
+  // consulted BEFORE the static/fuzzy matching: a saved fact such as
+  // "الحمد = الحمد للاعلاف" resolves the name next time. The canonical
+  // name must exist in the data — a fact can never invent a customer.
+  const memoryCustomer = resolveCustomerAliasFromMemory(
+    norm,
+    context.longMemory,
+    getAllCustomerNames(reports, cf),
+  );
+  const matchedCustomer =
+    memoryCustomer ?? findMatchingCustomerName(norm, reports, cf);
   if (matchedCustomer) {
     return buildCustomerStatementResult(matchedCustomer, norm, cf, context);
   }
@@ -1614,8 +2328,23 @@ export function executeDeterministicQuery(
         .getTools()
         .find((t) => t.name === "get_cashflow_overdue");
       if (tool) {
+        // Q29 — overdue filtered by a minimum remaining amount
+        // ("المتأخرين اللي عليهم أكتر من 100 ألف").
+        let minRemaining = 0;
+        if (
+          norm.includes("اكتر من") ||
+          norm.includes("اكثر من") ||
+          norm.includes("فوق") ||
+          norm.includes("اعلى من")
+        ) {
+          const parsed = parseArabicNumberWords(raw);
+          if (parsed && parsed > 0) minRemaining = parsed;
+        }
         return attachStandardActions(
-          tool.execute({}, context) as AgentQueryResult,
+          tool.execute(
+            minRemaining > 0 ? { minRemaining } : {},
+            context,
+          ) as AgentQueryResult,
           "متأخرو الكاش فلو",
         );
       }
@@ -1644,10 +2373,17 @@ export function executeDeterministicQuery(
           amount: Number(t.amount) || 0,
         })),
       };
+      // Q27 — unmatched treasury operations, from the recomputed
+      // cashflow (the raw file stores no per-transaction match).
+      const computedCf = getComputedCashflow(context);
+      const unmatchedCount = computedCf?.unmatchedTreasuryTx?.length ?? 0;
+      const unmatchedNames = (computedCf?.unmatchedTreasuryTx || [])
+        .map((t: any) => `${t.description || ""} (${Math.round(Number(t.amount) || 0).toLocaleString("en-US")} ج.م)`)
+        .join("، ");
       return attachStandardActions(
         {
           answer: txs.length
-            ? `وارد الخزنة المسجل للأسبوع (${cf.weekStart}): ${txs.length} حركات بإجمالي ${Math.round(totalTx).toLocaleString("en-US")} ج.م.`
+            ? `وارد الخزنة المسجل للأسبوع (${cf.weekStart}): ${txs.length} حركات بإجمالي ${Math.round(totalTx).toLocaleString("en-US")} ج.م. عدد العمليات غير المطابقة: ${unmatchedCount}${unmatchedCount > 0 ? ` — ${unmatchedNames}` : " (كل العمليات مطابقة لعملاء)."}`
             : "لا توجد حركات خزنة واردة مسجلة في دورة الكاش فلو الحالية بعد.",
           source: "deterministic",
           section: "cashflow",

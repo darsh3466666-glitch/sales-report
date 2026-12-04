@@ -16,12 +16,28 @@ import {
   type PriceRangeConfig,
   type ProductPriceOverride,
 } from "./types";
+import {
+  decryptHistoryText,
+  encryptHistoryText,
+} from "./vault-crypto";
+import {
+  mergeLongMemory,
+  normalizeLongMemory,
+  normalizeRegressionProposal,
+  normalizeRegressionProposals,
+  type LongMemoryFact,
+  type RegressionProposal,
+} from "./long-memory";
 
 /**
  * Zero-login Firestore + localStorage sync strictly for NON-SECRET settings:
  * - ai_settings/pricing_config
  * - ai_settings/alert_acks
  * - ai_settings/cashflow_goal_override
+ * - ai_settings/long_memory (ONE unified shared memory for everyone who
+ *   opens the report — user decision 2026-12-04; NOT per-user. Firestore
+ *   currently has no Auth, so anyone with the report link can read/write
+ *   this doc, exactly like the other ai_settings/* docs.)
  */
 
 export const AI_SETTINGS_COLLECTION = "ai_settings";
@@ -31,12 +47,15 @@ export const AI_SETTINGS_DOCS = {
   ALERT_ACKS: "alert_acks",
   CASHFLOW_GOAL_OVERRIDE: "cashflow_goal_override",
   FREELM_TUNNEL: "freellm_tunnel",
+  LONG_MEMORY: "long_memory",
 } as const;
 
 const LS_PRICING_CONFIG_KEY = "gt_ai_pricing_config_v1";
 const LS_ALERT_ACKS_KEY = "gt_ai_alert_acks_v1";
 const LS_CASHFLOW_GOAL_KEY = "gt_ai_cashflow_goal_override_v1";
 const LS_FREELM_TUNNEL_KEY = "gt_ai_freellm_tunnel_v1";
+const LS_LONG_MEMORY_KEY = "gt_ai_long_memory_v1";
+const LS_REGRESSION_PROPOSALS_KEY = "gt_ai_regression_proposals_v1";
 
 const FORBIDDEN_SECRET_KEYS = new Set([
   "key_vault",
@@ -637,6 +656,175 @@ export function subscribeCashflowGoalOverride(
     unsubSnapshot();
     window.removeEventListener("storage", onStorage);
   };
+}
+
+// ---- Unified shared long-term memory (ai_settings/long_memory) ----
+// Local cache is ENCRYPTED with the same device-bound history crypto
+// (vault-crypto.ts) so casual inspection of localStorage cannot read the
+// facts; the shared Firestore doc itself stores the normalized facts as
+// plain JSON, like every other ai_settings/* doc (facts must never
+// contain secrets — normalizeLongMemory drops secret-shaped text).
+// Merge rule: per-fact last-write-wins by updatedAt (mergeLongMemory),
+// so two devices adding different facts do not wipe each other out.
+
+export function getLocalLongMemorySync(): LongMemoryFact[] {
+  const raw = safeReadLocal(LS_LONG_MEMORY_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    // Encrypted envelope needs async decryption; sync callers get the
+    // plaintext fallback only (empty until hydrated by loadLocalLongMemory).
+    if (parsed && typeof parsed === "object" && (parsed as any).enc === 1) {
+      return [];
+    }
+    return normalizeLongMemory(parsed);
+  } catch {
+    return [];
+  }
+}
+
+export async function loadLocalLongMemory(): Promise<LongMemoryFact[]> {
+  const raw = safeReadLocal(LS_LONG_MEMORY_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && (parsed as any).enc === 1) {
+      const decrypted = await decryptHistoryText(String((parsed as any).data || ""));
+      if (!decrypted) return [];
+      return normalizeLongMemory(JSON.parse(decrypted));
+    }
+    return normalizeLongMemory(parsed);
+  } catch {
+    return [];
+  }
+}
+
+async function saveLocalLongMemory(facts: LongMemoryFact[]): Promise<void> {
+  const payload = JSON.stringify(normalizeLongMemory(facts));
+  try {
+    const encrypted = await encryptHistoryText(payload);
+    if (encrypted) {
+      safeWriteLocal(
+        LS_LONG_MEMORY_KEY,
+        JSON.stringify({ enc: 1, data: encrypted }),
+      );
+      return;
+    }
+  } catch {
+    // fall through to plaintext fallback (same as chat history save)
+  }
+  safeWriteLocal(LS_LONG_MEMORY_KEY, payload);
+}
+
+export async function fetchLongMemory(): Promise<LongMemoryFact[]> {
+  const local = await loadLocalLongMemory();
+  if (typeof window === "undefined") return local;
+  try {
+    const snap = await fetchSettingDocServerFirst(AI_SETTINGS_DOCS.LONG_MEMORY);
+    if (snap.exists()) {
+      const remote = normalizeLongMemory(snap.data());
+      const merged = mergeLongMemory(local, remote);
+      if (JSON.stringify(merged) !== JSON.stringify(local)) {
+        await saveLocalLongMemory(merged);
+      }
+      return merged;
+    }
+  } catch (err) {
+    console.warn("Could not fetch ai_settings/long_memory:", err);
+  }
+  return local;
+}
+
+export async function saveLongMemory(
+  facts: LongMemoryFact[],
+): Promise<LongMemoryFact[]> {
+  const normalized = normalizeLongMemory(facts);
+  await saveLocalLongMemory(normalized);
+  if (typeof window !== "undefined") {
+    try {
+      const ref = doc(db, AI_SETTINGS_COLLECTION, AI_SETTINGS_DOCS.LONG_MEMORY);
+      await Promise.race([
+        setDoc(ref, {
+          facts: stripSecretKeysDeep(normalized),
+          updatedAt: new Date().toISOString(),
+        }),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("Firestore save timeout")), 4000),
+        ),
+      ]);
+    } catch (err) {
+      console.warn("Could not sync ai_settings/long_memory:", err);
+    }
+  }
+  return normalized;
+}
+
+export function subscribeLongMemory(
+  cb: (facts: LongMemoryFact[]) => void,
+): () => void {
+  if (typeof window === "undefined") return () => {};
+  const ref = doc(db, AI_SETTINGS_COLLECTION, AI_SETTINGS_DOCS.LONG_MEMORY);
+  const unsubSnapshot = onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        cb([]);
+        return;
+      }
+      void (async () => {
+        const local = await loadLocalLongMemory();
+        const merged = mergeLongMemory(local, normalizeLongMemory(snap.data()));
+        await saveLocalLongMemory(merged);
+        cb(merged);
+      })();
+    },
+    (err) => {
+      console.warn("long_memory listener warning:", err);
+    },
+  );
+
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === LS_LONG_MEMORY_KEY) {
+      void loadLocalLongMemory().then(cb);
+    }
+  };
+  window.addEventListener("storage", onStorage);
+
+  return () => {
+    unsubSnapshot();
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+// ---- Regression-test proposals (LOCAL ONLY — never synced, never auto-edits test files) ----
+
+export function getLocalRegressionProposals(): RegressionProposal[] {
+  const raw = safeReadLocal(LS_REGRESSION_PROPOSALS_KEY);
+  if (!raw) return [];
+  try {
+    return normalizeRegressionProposals(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+export function logRegressionProposal(
+  question: string,
+  correction: string,
+): RegressionProposal[] {
+  const proposal = normalizeRegressionProposal({
+    question,
+    correction,
+    ts: new Date().toISOString(),
+  });
+  if (!proposal) return getLocalRegressionProposals();
+  const next = [proposal, ...getLocalRegressionProposals()].slice(0, 50);
+  safeWriteLocal(LS_REGRESSION_PROPOSALS_KEY, JSON.stringify(next));
+  return next;
+}
+
+export function clearRegressionProposals(): void {
+  safeRemoveLocal(LS_REGRESSION_PROPOSALS_KEY);
 }
 
 export interface FreellmTunnelInfo {
