@@ -220,56 +220,14 @@ export function scanInventoryAnomalies(
     }
   }
 
-  // 3. Reconciliation shortages (strictly separating kg/feed vs bags/pieces!)
-  for (const rec of data.reconItems) {
-    if (!rec?.name) continue;
-    if (
-      rec.status !== "عجز" &&
-      !(
-        Number(rec.diff) > 0 &&
-        String(rec.shortage_level || "").length > 0 &&
-        rec.raw_diff < 0
-      )
-    ) {
-      continue;
-    }
-    const level = String(rec.shortage_level || "");
-    if (level !== "moderate") continue;
-
-    const isBags = isBagOrPieceUnit(rec);
-    const diff = Number(rec.diff) || 0;
-    const kgPerTon = Number(rec.kg_per_ton) || 0;
-    const unitLabel = isBags
-      ? String(rec.unit || "قطعة")
-      : String(rec.unit || "كيلو");
-
-    anomalies.push({
-      id: `inv_recon_${dateTag}_${slug(rec.name)}`,
-      section: "inventory",
-      category: "inventory",
-      severity: "warning",
-      title: `عجز تسوية (متوسط): ${rec.name}`,
-      message: isBags
-        ? `عجز ${diff.toLocaleString("en-US")} ${unitLabel} (شكائر/مستلزمات — لا يُجمع مع عجز الخامات بالكيلو). آخر تسوية: ${String(rec.last_tasweya_date || "").slice(0, 10)}.`
-        : `عجز ${diff.toLocaleString("en-US")} ${unitLabel} بمعدل ${kgPerTon.toFixed(2)} كجم/طن (الحد الآمن ${rec.threshold_safe ?? 0} / المرتفع ${rec.threshold_high ?? 0}).`,
-      entityName: String(rec.name),
-      productName: String(rec.name),
-      date: String(rec.last_tasweya_date || dateTag).slice(0, 10),
-      metricValue: isBags ? diff : kgPerTon,
-      baselineValue: isBags
-        ? undefined
-        : Number(rec.threshold_high) || undefined,
-      unit: isBags ? unitLabel : "كجم/طن",
-      route: "/inventory",
-      meta: {
-        isBags,
-        diff,
-        kgPerTon,
-        shortagePct: rec.shortage_pct,
-        currentStockBalance: rec.current_stock_balance,
-      },
-    });
-  }
+  // 3. Reconciliation shortages — REMOVED ENTIRELY (user decision
+  // 2026-12-04). High-deficit shortages were already removed on
+  // 2026-12-03 (only "moderate" was emitted); now the moderate ones
+  // are removed too, so NO reconciliation shortage alert is emitted
+  // in the report or on Telegram. The raw reconciliation data is still
+  // available to the get_inventory_reconciliations tool / Q&A — only
+  // the alert emission was deleted. Do not re-add it without the
+  // user's go-ahead.
 
   // 4. Purchase/invoice price drift > 10%
   for (const invItem of data.invoiceItems) {

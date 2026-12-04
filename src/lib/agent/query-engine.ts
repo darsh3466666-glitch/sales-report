@@ -1449,10 +1449,11 @@ function handleSalesAggregationIntent(
     );
   }
 
-  // Q37 — unbalanced accounting entries. The equation scanner found no
-  // "reconciliation" anomalies on this snapshot; the two inventory
-  // reconciliation shortages are reported separately, not as unbalanced
-  // entries.
+  // Q37 — unbalanced accounting entries. Inventory reconciliation
+  // shortage alerts were removed entirely (user decision 2026-12-04:
+  // high-deficit removed 2026-12-03, moderate removed 2026-12-04), so
+  // invRecon is always empty now; the branch below is kept only so the
+  // answer stays correct if that ever changes.
   if (
     norm.includes("قيود") ||
     norm.includes("متزن") ||
@@ -1479,7 +1480,9 @@ function handleSalesAggregationIntent(
       {
         answer:
           recon.length === 0
-            ? `لا توجد قيود غير متزنة في فحص معادلات التقارير (عدم اتزان المعادلة / اختلال رصيد عميل / انقطاع ترحيل). ملاحظة منفصلة: يوجد ${invRecon.length} عجز تسوية مخزون: ${invRecon.map((a) => a.title.replace("عجز تسوية (متوسط): ", "")).join("، ")} — وهذه عجوزات كميات في التسوية، لا قيوداً غير متزنة.`
+            ? invRecon.length === 0
+              ? "لا توجد قيود غير متزنة في فحص معادلات التقارير (عدم اتزان المعادلة / اختلال رصيد عميل / انقطاع ترحيل)، ولا يوجد عجز تسوية مخزون ظاهر كتنبيه."
+              : `لا توجد قيود غير متزنة في فحص معادلات التقارير (عدم اتزان المعادلة / اختلال رصيد عميل / انقطاع ترحيل). ملاحظة منفصلة: يوجد ${invRecon.length} عجز تسوية مخزون: ${invRecon.map((a) => a.title.replace("عجز تسوية (متوسط): ", "")).join("، ")} — وهذه عجوزات كميات في التسوية، لا قيوداً غير متزنة.`
             : `يوجد ${recon.length} قيد غير متزن: ${recon.map((a) => a.title).join("، ")}.${invRecon.length ? ` كما يوجد ${invRecon.length} عجز تسوية مخزون: ${invRecon.map((a) => a.title).join("، ")}.` : ""}`,
         source: "deterministic",
         section: "inventory",

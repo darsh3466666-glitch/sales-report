@@ -385,6 +385,9 @@ function normalizeVaultPayload(
     cloudKeys,
     telegramBotToken: String(input.telegramBotToken ?? "").trim(),
     telegramChatId: String(input.telegramChatId ?? "").trim(),
+    telegramManagementChatId: String(
+      input.telegramManagementChatId ?? "",
+    ).trim(),
     dailyTokenCap:
       typeof input.dailyTokenCap === "number" &&
       Number.isFinite(input.dailyTokenCap) &&

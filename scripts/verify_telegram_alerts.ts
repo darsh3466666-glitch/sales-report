@@ -1,0 +1,643 @@
+#!/usr/bin/env tsx
+/**
+ * verify_telegram_alerts.ts — verification for the locked Telegram design.
+ *
+ * Run:  npx tsx scripts/verify_telegram_alerts.ts
+ * Exit 0 = all checks pass. Prints PASS/FAIL per check.
+ *
+ * Checks:
+ *  1. VIP selector on public/sales_data.json (today = latest report date
+ *     2026-12-03): includes the stopped VIPs, excludes large-sales
+ *     customers with bad collection.
+ *  2. Due-today selector on public/cashflow_data.json: exactly the 5
+ *     customers due 2026-12-03, total required 2,172,815.
+ *  3. Priority ordering (compareAlertsByPriority, user decision
+ *     2026-12-04): pricing (0) before inventory (1) before vip_churn (2)
+ *     before rest (3); danger before warning; |deviation%| desc.
+ *  4. Sent-log dedup: an alert ID already sent is never sent again; VIP
+ *     stoppages are keyed per customer + last-purchase date (once per
+ *     stoppage — CONFIRMED 2026-12-04, no daily repeat; a VIP who buys
+ *     again and later stops again is a NEW stoppage and re-alerts).
+ *  5. Alerts summary format: danger+warning only, top-5 detail, grouped
+ *     counts; inventory critical/low included, near-lead and idle (info)
+ *     excluded, NO reconciliation shortage alerts at all (moderate removed
+ *     2026-12-04, high-deficit already gone).
+ *  6. Engine end-to-end (same engine the watcher script uses): no
+ *     stop_supply ids, no inv_recon_ ids, summary counts on the sample
+ *     (danger 7, warning 47).
+ *
+ * NOTE on the VIP "required" numbers (read before changing the test):
+ * The brief quoted required 137,350 for الحج جاب الله and 107,130 for
+ * الحاج / ابراهيم ابو سريع. Those are NOT their current balances — they
+ * are the outstanding_amount on their FIRST purchase rows (2026-08-13 and
+ * 2026-07-19). Both customers have since paid in full: جاب الله's last
+ * row (2026-10-01, collection only) has outstanding 0 and his cashflow
+ * master currentBalance is 0; ابراهيم's last row (2026-10-03) has
+ * outstanding 130 and master currentBalance 130. The test therefore
+ * asserts the CORRECT current balances (0 / 130) and the inclusion of
+ * both customers, and prints the evidence. Likewise "last purchase" is
+ * the last row with sales > 0 (جاب الله 2026-09-26, gap 68d; ابراهيم
+ * 2026-07-20, gap 136d) — the brief's dates (2026-10-01 / 2026-10-03)
+ * are last APPEARANCES including collection-only rows. Inclusion (>= 60d)
+ * holds under either definition.
+ *
+ * NOTE on ايمن منصور's required amount (corrected by the user 2026-12-04):
+ * 255,750 was his outstanding_amount on 2026-08-30 — a COLLECTION-ONLY row
+ * (sales 0, collected 50,000, prev_balance 305,750) under the exact name
+ * 'ايمن منصور البحيرة(ياسر عبدالصمد)'. He then paid 50,000 on 2026-10-24
+ * under the ALIAS spelling 'الحاج /ايمن منصور - البحيرة' (sales 0,
+ * collected 50,000, prev_balance 205,750, outstanding 155,750), and that
+ * alias's cashflow masterCustomers entry has currentBalance 155,750, due
+ * 2026-12-02, notes 'الاربعاء 2/12/2026 تصفية'. Correct required =
+ * 155,750, NOT 255,750. The master lookup (resolveMasterBalance) uses
+ * flexible name matching to resolve the alias; the collection ratio is
+ * still computed on the PER-SPELLING history (merging the two spellings
+ * gives collected 150,000 vs sales 118,500 = 126% > 100%, because he is
+ * also paying old prev_balance debt, and would wrongly exclude him).
+ * The alias-resolution guard is also tested: 'محمد خالد قرني(صالح مسعود)'
+ * must NOT resolve to 'محمد خالد (الغمري)' (different person, score 72
+ * but الغمري is not in his name), and 'محمد حماد قرني' must NOT resolve
+ * to 'سامي قرني' (score 68, سامي is not in his name).
+ *
+ * NOTE on VIP ordering (corrected by the user 2026-12-04, overrides BOTH
+ * earlier orderings — required-amount ordering, then sales-then-absence):
+ * historical sales volume desc, then collection ratio desc, then absence
+ * duration desc as a further tie-break only. The higher the sales and the
+ * stronger the collection, the higher the priority — so the user can call
+ * them back to win them back. Required amount plays NO part in the VIP
+ * sort: VIP and collection customers are two different things. VIP is
+ * about a good customer who stopped buying (future sales lost), NOT about
+ * the money he owes; collection (due-today) is about money owed now, and
+ * required amount correctly orders THAT list only. On the sample this
+ * still gives جاب الله (195,850, 100%) first, ايمن (118,500, 84.4%)
+ * second, ابراهيم (109,250, 97.9%) third — note ايمن outranks ابراهيم
+ * despite a LOWER collection ratio (sales dominates), and جاب الله
+ * outranks ايمن despite a required amount of 0 vs 155,750 (required
+ * does not order the list). Due-today ordering is UNCHANGED (required desc).
+ */
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+import {
+  buildDueTodayTableSpec,
+  buildVipTableSpec,
+  compareVipStoppedCustomers,
+  dailySentKey,
+  filterNewAlertIds,
+  filterNewVipStopped,
+  formatAlertsSummaryText,
+  isDailySendWindow,
+  resolveMasterBalance,
+  selectDueTodayCustomers,
+  selectVipStoppedCustomers,
+  vipStoppageKey,
+} from "../src/lib/agent/telegram-selectors";
+import {
+  compareAlertsByPriority,
+  type AgentAnomaly,
+} from "../src/lib/agent/types";
+import { createAgentWorkerEngine } from "../src/lib/agent/data-worker";
+import {
+  buildDailySummaryText,
+  getDailySummaryContributors,
+  registerDailySummaryContributor,
+  resetDailySummaryContributors,
+} from "../src/lib/agent/daily-summary";
+import type { CompactContextDigest } from "../src/lib/agent/types";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const rootDir = path.resolve(__dirname, "..");
+
+let failures = 0;
+function check(name: string, cond: boolean, detail = ""): void {
+  if (cond) {
+    console.log(`PASS  ${name}${detail ? ` — ${detail}` : ""}`);
+  } else {
+    failures += 1;
+    console.log(`FAIL  ${name}${detail ? ` — ${detail}` : ""}`);
+  }
+}
+
+const salesReports = JSON.parse(
+  fs.readFileSync(path.join(rootDir, "public", "sales_data.json"), "utf8"),
+) as unknown[];
+const cashflow = JSON.parse(
+  fs.readFileSync(path.join(rootDir, "public", "cashflow_data.json"), "utf8"),
+) as unknown;
+
+const TODAY = "2026-12-03";
+
+/* ---- 1. VIP selector ---- */
+const vip = selectVipStoppedCustomers(
+  { salesReports, cashflow },
+  TODAY,
+);
+const vipNames = vip.map((v) => v.customerName);
+check(
+  "VIP includes الحج جاب الله (قصر الباسل)",
+  vipNames.includes("الحج جاب الله (قصر الباسل)"),
+);
+check(
+  "VIP includes الحاج / ابراهيم ابو سريع",
+  vipNames.includes("الحاج / ابراهيم ابو سريع"),
+);
+check(
+  "VIP includes ايمن منصور البحيرة(ياسر عبدالصمد)",
+  vipNames.includes("ايمن منصور البحيرة(ياسر عبدالصمد)"),
+  "third stopped VIP by the same rule (sales 118,500, collection 84%)",
+);
+for (const bad of [
+  "مجدي احمد محمد (دوار)",
+  "امير رياض(احمد فرحات) ريست الفيوم",
+  "حازم برغوت (ياسر عبد الصمد)",
+  "محمد حمدين الغنام(ياسر عبد الصمد)",
+  "عمرو صلاح الكومي (ياسر عبد الصمد)",
+]) {
+  check(`VIP excludes poor-collection ${bad}`, !vipNames.includes(bad));
+}
+const gaballah = vip.find((v) => v.customerName === "الحج جاب الله (قصر الباسل)");
+check(
+  "VIP جاب الله: sales 195,850, collection 100%, last purchase 2026-09-26, gap 68d",
+  Boolean(
+    gaballah &&
+      Math.round(gaballah.totalSales) === 195850 &&
+      Math.abs(gaballah.collectionRatio - 1) < 0.001 &&
+      gaballah.lastPurchaseDate === "2026-09-26" &&
+      gaballah.daysStopped === 68,
+  ),
+  gaballah ? JSON.stringify(gaballah) : "not found",
+);
+const ibrahim = vip.find((v) => v.customerName === "الحاج / ابراهيم ابو سريع");
+check(
+  "VIP ابراهيم: sales 109,250, collection 98%, last purchase 2026-07-20, gap 136d",
+  Boolean(
+    ibrahim &&
+      Math.round(ibrahim.totalSales) === 109250 &&
+      Math.abs(ibrahim.collectionRatio - 0.979) < 0.005 &&
+      ibrahim.lastPurchaseDate === "2026-07-20" &&
+      ibrahim.daysStopped === 136,
+  ),
+  ibrahim ? JSON.stringify(ibrahim) : "not found",
+);
+check(
+  "VIP required = CURRENT balance (جاب الله 0, ابراهيم 130, ايمن 155,750) — see NOTE above",
+  Boolean(
+    gaballah && gaballah.requiredAmount === 0 &&
+      ibrahim && ibrahim.requiredAmount === 130 &&
+      vip.find((v) => v.customerName === "ايمن منصور البحيرة(ياسر عبدالصمد)")?.requiredAmount === 155750,
+  ),
+  `requireds: ${vip.map((v) => `${v.customerName}=${v.requiredAmount}`).join(" | ")}`,
+);
+check(
+  "VIP sorted by historical sales desc, then collection desc, then absence desc (جاب الله, ايمن, ابراهيم)",
+  vip.map((v) => v.customerName).join(" | ") ===
+    "الحج جاب الله (قصر الباسل) | ايمن منصور البحيرة(ياسر عبدالصمد) | الحاج / ابراهيم ابو سريع",
+  vip.map((v) => `${v.customerName} sales=${Math.round(v.totalSales)} coll=${Math.round(v.collectionRatio * 100)}% gap=${v.daysStopped}d req=${v.requiredAmount}`).join(" | "),
+);
+check(
+  "VIP: sales dominates collection — ايمن (84.4%) outranks ابراهيم (97.9%) on higher sales",
+  vip.findIndex((v) => v.customerName === "ايمن منصور البحيرة(ياسر عبدالصمد)") <
+    vip.findIndex((v) => v.customerName === "الحاج / ابراهيم ابو سريع"),
+  `ايمن sales=118,500 coll=84.4% vs ابراهيم sales=109,250 coll=97.9%`,
+);
+check(
+  "VIP: required amount does NOT order the list — جاب الله (required 0) ranks first, ايمن (required 155,750) second",
+  vip[0]?.customerName === "الحج جاب الله (قصر الباسل)" &&
+    vip[0]?.requiredAmount === 0 &&
+    vip[1]?.customerName === "ايمن منصور البحيرة(ياسر عبدالصمد)" &&
+    vip[1]?.requiredAmount === 155750,
+  `order: ${vip.map((v) => `${v.customerName}=${v.requiredAmount}`).join(" | ")}`,
+);
+// Synthetic comparator checks: the sort rule itself, independent of the sample.
+const mkVip = (over: Partial<import("../src/lib/agent/telegram-selectors").VipStoppedCustomer>) => ({
+  customerName: "test",
+  totalSales: 100000,
+  totalCollected: 90000,
+  collectionRatio: 0.9,
+  lastPurchaseDate: "2026-09-01",
+  daysStopped: 70,
+  requiredAmount: 0,
+  lastOutstanding: 0,
+  ...over,
+});
+check(
+  "VIP comparator: equal sales → higher collection ratio first",
+  compareVipStoppedCustomers(mkVip({ customerName: "A", collectionRatio: 0.85 }), mkVip({ customerName: "B", collectionRatio: 0.95 })) > 0,
+);
+check(
+  "VIP comparator: equal sales + collection → longer absence first",
+  compareVipStoppedCustomers(mkVip({ customerName: "A", daysStopped: 70 }), mkVip({ customerName: "B", daysStopped: 120 })) > 0,
+);
+check(
+  "VIP comparator: required amount NEVER breaks a tie (same sales/collection/absence, different required → 0)",
+  compareVipStoppedCustomers(mkVip({ customerName: "A", requiredAmount: 0 }), mkVip({ customerName: "B", requiredAmount: 999999 })) === 0,
+);
+/* ---- 1b. Master-balance alias resolution (regression) ---- */
+check(
+  "resolveMasterBalance: exact matches still work (جاب الله 0, ابراهيم 130)",
+  resolveMasterBalance("الحج جاب الله (قصر الباسل)", cashflow) === 0 &&
+    resolveMasterBalance("الحاج / ابراهيم ابو سريع", cashflow) === 130,
+);
+check(
+  "resolveMasterBalance: alias ايمن → 155,750 (paid 50,000 on 2026-10-24 under alias spelling)",
+  resolveMasterBalance("ايمن منصور البحيرة(ياسر عبدالصمد)", cashflow) === 155750,
+  `got ${resolveMasterBalance("ايمن منصور البحيرة(ياسر عبدالصمد)", cashflow)}`,
+);
+check(
+  "resolveMasterBalance: محمد خالد قرني does NOT resolve to محمد خالد (الغمري) — wrong branch guard",
+  resolveMasterBalance("محمد خالد قرني(صالح مسعود)", cashflow) === undefined,
+  `got ${resolveMasterBalance("محمد خالد قرني(صالح مسعود)", cashflow)}`,
+);
+check(
+  "resolveMasterBalance: محمد حماد قرني does NOT resolve to سامي قرني — wrong first-name guard",
+  resolveMasterBalance("محمد حماد قرني (اسعد نصيف)", cashflow) === undefined,
+  `got ${resolveMasterBalance("محمد حماد قرني (اسعد نصيف)", cashflow)}`,
+);
+check(
+  "resolveMasterBalance: unknown customer → undefined (fallback to last outstanding)",
+  resolveMasterBalance("عميل غير موجود إطلاقاً", cashflow) === undefined,
+);
+/* ---- 1c. Computer-priority send window (pure gate) ---- */
+check(
+  "Send window: desktop 10:05 sends immediately",
+  isDailySendWindow(new Date(2026, 11, 4, 10, 5), true),
+);
+check(
+  "Send window: desktop 10:00 sends immediately",
+  isDailySendWindow(new Date(2026, 11, 4, 10, 0), true),
+);
+check(
+  "Send window: desktop 09:59 does NOT send (before 10)",
+  !isDailySendWindow(new Date(2026, 11, 4, 9, 59), true),
+);
+check(
+  "Send window: mobile 10:05 does NOT send (waits for computer)",
+  !isDailySendWindow(new Date(2026, 11, 4, 10, 5), false),
+);
+check(
+  "Send window: mobile 10:14 does NOT send yet",
+  !isDailySendWindow(new Date(2026, 11, 4, 10, 14), false),
+);
+check(
+  "Send window: mobile 10:15 sends (computer had its chance)",
+  isDailySendWindow(new Date(2026, 11, 4, 10, 15), false),
+);
+const vipTable = buildVipTableSpec(vip, TODAY);
+check("VIP table spec has 3 rows + totals", vipTable.rows.length === 3);
+
+/* ---- 2. Due-today selector ---- */
+const due = selectDueTodayCustomers(cashflow, TODAY);
+const dueNames = due.customers.map((c) => c.customerName);
+check(
+  "Due-today returns exactly 5 customers",
+  due.customers.length === 5 && due.overflowCount === 0,
+  dueNames.join(" | "),
+);
+for (const name of [
+  "مجدي محمد عبد العال",
+  "احمد فرحات عبد الحميد (منشأة دمو)",
+  "محمد سيد (مصطفي الصعيدي)",
+  "جمعه محمد حسن (الحطي)",
+  "جمعه محمد (مصطفى الصعيدي)",
+]) {
+  check(`Due-today includes ${name}`, dueNames.includes(name));
+}
+check(
+  "Due-today total required = 2,172,815",
+  Math.round(due.totalRequired) === 2172815,
+  `got ${Math.round(due.totalRequired)}`,
+);
+check(
+  "Due-today sorted by required desc (مجدي first, 1,723,185)",
+  due.customers[0]?.customerName === "مجدي محمد عبد العال" &&
+    Math.round(due.customers[0]?.requiredAmount ?? 0) === 1723185,
+);
+check(
+  "Due-today keeps notes verbatim (مجدي note)",
+  (due.customers[0]?.notes || "").includes("3/12/2026"),
+);
+const dueTable = buildDueTodayTableSpec(due, TODAY);
+check("Due-today table spec has 5 rows", dueTable.rows.length === 5);
+check(
+  "Due-today empty day returns no customers",
+  selectDueTodayCustomers(cashflow, "2026-12-25").customers.length === 0,
+);
+
+/* ---- 3. Priority ordering ---- */
+function anom(
+  partial: Partial<AgentAnomaly> & { id: string },
+): AgentAnomaly {
+  return {
+    section: "sales",
+    category: "price_deviation",
+    severity: "warning",
+    title: partial.id,
+    message: "",
+    ...partial,
+  } as AgentAnomaly;
+}
+const ordered = [
+  anom({ id: "cashflow-info", section: "cashflow", category: "cashflow", severity: "info" }),
+  anom({ id: "vip-danger", section: "sales", category: "vip_churn", severity: "danger", deviationPct: 0 }),
+  anom({ id: "pricing-warning-10", section: "pricing", category: "price_deviation", severity: "warning", deviationPct: 10 }),
+  anom({ id: "pricing-danger-5", section: "pricing", category: "price_deviation", severity: "danger", deviationPct: 5 }),
+  anom({ id: "pricing-warning-25", section: "pricing", category: "price_deviation", severity: "warning", deviationPct: 25 }),
+  anom({ id: "inventory-warning", section: "inventory", category: "inventory", severity: "warning" }),
+  anom({ id: "inventory-danger", section: "inventory", category: "inventory", severity: "danger" }),
+].sort(compareAlertsByPriority);
+check(
+  "Priority: pricing > inventory > vip_churn > rest (danger first, |dev| desc within rank)",
+  ordered.map((a) => a.id).join(",") ===
+    "pricing-danger-5,pricing-warning-25,pricing-warning-10,inventory-danger,inventory-warning,vip-danger,cashflow-info",
+  ordered.map((a) => a.id).join(","),
+);
+
+/* ---- 4. Sent-log dedup ---- */
+const sentIds = new Set(["price_dev_2026-12-03_x", "vip_churn_2026-12-03_y"]);
+check(
+  "filterNewAlertIds drops already-sent IDs",
+  JSON.stringify(
+    filterNewAlertIds(
+      ["price_dev_2026-12-03_x", "price_dev_2026-12-03_new"],
+      sentIds,
+    ),
+  ) === JSON.stringify(["price_dev_2026-12-03_new"]),
+);
+check(
+  "filterNewAlertIds second pass is empty (no resend)",
+  filterNewAlertIds(
+    ["price_dev_2026-12-03_new"],
+    new Set([...sentIds, "price_dev_2026-12-03_new"]),
+  ).length === 0,
+);
+check(
+  "dailySentKey due:2026-12-04",
+  dailySentKey("due", "2026-12-04") === "due:2026-12-04",
+);
+check(
+  "vipStoppageKey is per customer + last-purchase date",
+  vipStoppageKey("الحج جاب الله (قصر الباسل)", "2026-09-26") ===
+    "vip:الحج_جاب_الله_قصر_الباسل:2026-09-26" &&
+    vipStoppageKey("الحاج / ابراهيم ابو سريع", "2026-07-20") ===
+      "vip:الحاج_ابراهيم_ابو_سريع:2026-07-20",
+  vipStoppageKey("الحج جاب الله (قصر الباسل)", "2026-09-26"),
+);
+check(
+  "filterNewVipStopped: 2 of 3 stoppages already sent → only 1 new",
+  (() => {
+    const sent = new Set([
+      vipStoppageKey("الحج جاب الله (قصر الباسل)", "2026-09-26"),
+      vipStoppageKey("الحاج / ابراهيم ابو سريع", "2026-07-20"),
+    ]);
+    const fresh = filterNewVipStopped(vip, sent);
+    return (
+      fresh.length === 1 &&
+      fresh[0]?.customerName === "ايمن منصور البحيرة(ياسر عبدالصمد)"
+    );
+  })(),
+);
+check(
+  "filterNewVipStopped: all stoppages sent → no message (unchanged list not resent)",
+  filterNewVipStopped(
+    vip,
+    new Set(
+      vip.map((v) => vipStoppageKey(v.customerName, v.lastPurchaseDate)),
+    ),
+  ).length === 0,
+);
+/* Re-stoppage after buying again (CONFIRMED repeat policy, 2026-12-04):
+ * a VIP stops (alerted once), buys again (leaves the stopped list), then
+ * stops again for 60+ days → NEW stoppage key → alerted again. */
+{
+  const cust = "عميل اختبار إعادة توقف";
+  const row = (date: string, sales: number, collected: number) => ({
+    report: { report_date: date },
+    customers: [
+      {
+        customer_name: cust,
+        sales_amount: sales,
+        collected_amount: collected,
+        outstanding_amount: 0,
+      },
+    ],
+  });
+  const firstStop = selectVipStoppedCustomers(
+    { salesReports: [row("2026-08-01", 150000, 150000)] },
+    "2026-12-03",
+  );
+  const firstKey =
+    firstStop.length === 1
+      ? vipStoppageKey(firstStop[0]!.customerName, firstStop[0]!.lastPurchaseDate)
+      : "";
+  check(
+    "Re-stoppage: first stoppage detected (gap 124d)",
+    firstStop.length === 1 && firstStop[0]?.lastPurchaseDate === "2026-08-01",
+    firstStop.length ? JSON.stringify(firstStop[0]) : "none",
+  );
+  const afterBuy = selectVipStoppedCustomers(
+    {
+      salesReports: [
+        row("2026-08-01", 150000, 150000),
+        row("2026-11-01", 50000, 50000),
+      ],
+    },
+    "2026-12-03",
+  );
+  check(
+    "Re-stoppage: after buying again (2026-11-01) he is NOT stopped (gap 32d)",
+    afterBuy.length === 0,
+  );
+  const secondStop = selectVipStoppedCustomers(
+    {
+      salesReports: [
+        row("2026-08-01", 150000, 150000),
+        row("2026-11-01", 50000, 50000),
+      ],
+    },
+    "2027-01-05",
+  );
+  check(
+    "Re-stoppage: stopped again 65d after the new purchase",
+    secondStop.length === 1 &&
+      secondStop[0]?.lastPurchaseDate === "2026-11-01",
+    secondStop.length ? JSON.stringify(secondStop[0]) : "none",
+  );
+  check(
+    "Re-stoppage: old key does NOT suppress the new stoppage",
+    secondStop.length === 1 &&
+      filterNewVipStopped(secondStop, new Set([firstKey])).length === 1,
+  );
+  check(
+    "Re-stoppage: new key sent → suppressed afterwards",
+    secondStop.length === 1 &&
+      filterNewVipStopped(
+        secondStop,
+        new Set([
+          firstKey,
+          vipStoppageKey(
+            secondStop[0]!.customerName,
+            secondStop[0]!.lastPurchaseDate,
+          ),
+        ]),
+      ).length === 0,
+  );
+}
+
+/* ---- 5. Alerts summary format (synthetic) ---- */
+const synth: AgentAnomaly[] = [
+  anom({ id: "inv_crit", section: "inventory", category: "inventory", severity: "danger", title: "مخزون حرج: خميره" }),
+  anom({ id: "inv_low", section: "inventory", category: "inventory", severity: "warning", title: "مخزون منخفض: ذره صفراء" }),
+  anom({ id: "inv_near", section: "inventory", category: "inventory", severity: "info", title: "قرب حد التوريد: كسب النور (3.4 يوم)" }),
+  anom({ id: "inv_idle", section: "inventory", category: "inventory", severity: "info", title: "أصناف راكدة بدون سحب 30 يوم (8 أصناف)" }),
+  anom({ id: "pd1", section: "pricing", category: "price_deviation", severity: "danger", title: "انحراف سعر: صنف أ", deviationPct: 25 }),
+];
+const summary = formatAlertsSummaryText(synth, TODAY);
+check("Summary header has danger 2 / warning 1", summary.includes("خطر: 2 | تحذير: 1"), summary.split("\n")[1]);
+check("Summary includes critical stock", summary.includes("مخزون حرج: خميره"));
+check("Summary includes low stock", summary.includes("مخزون منخفض: ذره صفراء"));
+check("Summary has NO recon shortage text", !summary.includes("عجز تسوية"));
+check("Summary EXCLUDES near-lead (info)", !summary.includes("قرب حد التوريد"));
+check("Summary EXCLUDES idle (info)", !summary.includes("أصناف راكدة"));
+
+/* ---- 6. Engine end-to-end ---- */
+const engine = createAgentWorkerEngine({
+  fetchJson: async (filename: string) =>
+    JSON.parse(
+      fs.readFileSync(path.join(rootDir, "public", filename), "utf8"),
+    ),
+});
+await engine.init();
+const allAnomalies = (await engine.getAnomalies()) as AgentAnomaly[];
+check(
+  "Engine emits NO stop_supply alerts",
+  !allAnomalies.some((a) => a.category === "stop_supply"),
+);
+check(
+  "Engine emits NO reconciliation shortage alerts at all (no inv_recon_ ids)",
+  !allAnomalies.some((a) => a.id.startsWith("inv_recon_")) &&
+    !allAnomalies.some((a) => a.title.includes("عجز تسوية")),
+);
+const dangerWarning = allAnomalies.filter(
+  (a) => a.severity === "danger" || a.severity === "warning",
+);
+check(
+  "Engine sample: 7 danger + 47 warning (was 49 before moderate recon removal)",
+  dangerWarning.filter((a) => a.severity === "danger").length === 7 &&
+    dangerWarning.filter((a) => a.severity === "warning").length === 47,
+  `danger=${dangerWarning.filter((a) => a.severity === "danger").length} warning=${dangerWarning.filter((a) => a.severity === "warning").length}`,
+);
+check(
+  "Engine inventory in summary is 16 (3 critical + 4 low + 9 price drift)",
+  dangerWarning.filter((a) => a.category === "inventory").length === 16,
+  `inventory danger+warning=${dangerWarning.filter((a) => a.category === "inventory").length}`,
+);
+const infoAnomalies = allAnomalies.filter((a) => a.severity === "info");
+check(
+  "Engine info alerts (near-lead + idle) are excluded by the summary filter",
+  infoAnomalies.length > 0 &&
+    infoAnomalies.every(
+      (a) =>
+        a.title.includes("قرب حد التوريد") ||
+        a.title.includes("أصناف راكدة") ||
+        a.severity === "info",
+    ) &&
+    !formatAlertsSummaryText(allAnomalies, TODAY).includes("قرب حد التوريد") &&
+    !formatAlertsSummaryText(allAnomalies, TODAY).includes("أصناف راكدة"),
+  `info titles: ${infoAnomalies.map((a) => a.title).join(" | ")}`,
+);
+
+/* ---- 7. Daily summary (4th message) — deterministic, no alerts ---- */
+{
+  const digest = (await engine.getDigest()) as CompactContextDigest;
+  const datasets = await engine.getDatasets();
+  const summaryText = buildDailySummaryText(digest, datasets);
+  check(
+    "Daily summary covers sales / cashflow / inventory in order",
+    summaryText.indexOf("— المبيعات —") > 0 &&
+      summaryText.indexOf("— الكاش فلو —") >
+        summaryText.indexOf("— المبيعات —") &&
+      summaryText.indexOf("— المخزون —") >
+        summaryText.indexOf("— الكاش فلو —"),
+  );
+  check(
+    "Daily summary has the sample numbers (sales 432,760 / collected 234,105)",
+    summaryText.includes("432,760") && summaryText.includes("234,105"),
+  );
+  check(
+    "Daily summary has invoice count (12) and customer count (7)",
+    summaryText.includes("عدد الفواتير: 12") &&
+      summaryText.includes("عدد العملاء: 7"),
+  );
+  check(
+    "Daily summary has top debtors (مزرعه الخيرات 1,216,178)",
+    summaryText.includes("مزرعه الخيرات") && summaryText.includes("1,216,178"),
+  );
+  check(
+    "Daily summary has cashflow numbers (goal 4,000,000 / collected 1,111,145 / remaining 2,888,855)",
+    summaryText.includes("4,000,000") &&
+      summaryText.includes("1,111,145") &&
+      summaryText.includes("2,888,855"),
+  );
+  check(
+    "Daily summary has treasury reconciliation (in 1,111,145 / diff 0)",
+    summaryText.includes("الخزينة — الوارد: 1,111,145") &&
+      summaryText.includes("الفرق مع المحصل: 0"),
+  );
+  check(
+    "Daily summary collected is % of goal (27.8%)",
+    summaryText.includes("27.8% من المستهدف"),
+  );
+  check(
+    "Daily summary inventory is COUNTS only (critical 3, low 4)",
+    summaryText.includes("أصناف حرجة: 3") &&
+      summaryText.includes("أصناف منخفضة: 4"),
+  );
+  const forbiddenAlertBits = [
+    "مخزون حرج:",
+    "انحراف سعر",
+    "قرب حد التوريد",
+    "أصناف راكدة",
+    "عجز تسوية",
+    "تنبيه",
+    "خطر",
+    "تحذير",
+  ];
+  check(
+    "Daily summary contains NO alert details",
+    forbiddenAlertBits.every((bit) => !summaryText.includes(bit)),
+    `checked: ${forbiddenAlertBits.join("، ")}`,
+  );
+  check(
+    "Daily summary is deterministic (same digest → same text)",
+    buildDailySummaryText(digest, datasets) === summaryText,
+  );
+  check(
+    "Daily summary fits in one Telegram message (< 4000 chars)",
+    summaryText.length < 4000,
+    `${summaryText.length} chars`,
+  );
+  check(
+    "Daily summary registry starts with 3 sections",
+    getDailySummaryContributors().length === 3,
+  );
+  registerDailySummaryContributor(() => ({
+    id: "treasury-test",
+    title: "الخزينة",
+    lines: ["وارد: 1,111,145 ج.م"],
+  }));
+  const extended = buildDailySummaryText(digest);
+  check(
+    "Extensibility: a new section registers without touching the builder",
+    extended.includes("— الخزينة —") && extended.includes("وارد: 1,111,145"),
+  );
+  resetDailySummaryContributors();
+  check(
+    "Registry reset restores the 3 default sections",
+    getDailySummaryContributors().length === 3 &&
+      !buildDailySummaryText(digest).includes("— الخزينة —"),
+  );
+}
+
+console.log(failures === 0 ? "\nALL CHECKS PASSED" : `\n${failures} CHECK(S) FAILED`);
+process.exit(failures === 0 ? 0 : 1);

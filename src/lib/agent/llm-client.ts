@@ -954,44 +954,54 @@ export async function fetchTelegramChatId(botToken: string): Promise<{
 }
 
 /**
- * Sends a Telegram alert using application/x-www-form-urlencoded (URLSearchParams)
- * to avoid static-SPA CORS preflight errors on GitHub Pages.
+ * All Telegram recipients from the vault: the user's own Chat ID first,
+ * then management's Chat ID (if entered). Deduped, in order.
+ * Automatic messages go to BOTH (user decision 2026-12-04).
  */
-export async function sendTelegramAlert(
+export function getTelegramChatIds(
+  vault: LocalSecretsVault | null | undefined,
+): string[] {
+  const ids: string[] = [];
+  for (const raw of [
+    vault?.telegramChatId,
+    vault?.telegramManagementChatId,
+  ]) {
+    const id = String(raw || "").trim();
+    if (id && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+
+export interface TelegramSendResult {
+  ok: boolean;
+  error?: string;
+  /** Chat IDs the message actually reached. */
+  sentTo?: string[];
+  failed?: Array<{ chatId: string; error: string }>;
+}
+
+function telegramChatError(
+  errData: string,
+  status: number,
+): string {
+  const lower = errData.toLowerCase();
+  if (lower.includes("bots can't send messages to bots")) {
+    return "خطأ 403: Chat ID يخص بوتاً وليس حساباً شخصياً. أرسل /start للبوت في تيليجرام ثم اضغط «جلب Chat ID تلقائياً».";
+  }
+  if (lower.includes("chat not found") || lower.includes("bot was blocked")) {
+    return "تعذر الوصول للمحادثة: افتح البوت في تيليجرام واضغط Start (/start) أولاً وتأكد من صحة Chat ID.";
+  }
+  return redactApiKeys(
+    `فشل إرسال تيليجرام (${status}): ${errData.slice(0, 160)}`,
+  );
+}
+
+async function postTelegramMessage(
+  token: string,
+  chatId: string,
   text: string,
-  vault: LocalSecretsVault,
 ): Promise<{ ok: boolean; error?: string }> {
-  const token = String(vault?.telegramBotToken || "").trim();
-  const chatId = String(vault?.telegramChatId || "").trim();
-  if (!token || !chatId) {
-    return {
-      ok: false,
-      error:
-        "يرجى إدخال رمز بوت تيليجرام (Bot Token) ومعرف المحادثة (Chat ID) أولاً.",
-    };
-  }
-
-  const botId = token.split(":")[0]?.trim();
-  if (botId && chatId === botId) {
-    return {
-      ok: false,
-      error:
-        "الرقم المدخل في Chat ID هو معرف البوت نفسه وليس حسابك! أرسل /start للبوت في تيليجرام ثم اضغط زر «جلب Chat ID تلقائياً».",
-    };
-  }
-
-  const cleanText = String(text || "")
-    .trim()
-    .slice(0, 4000);
-  if (!cleanText) {
-    return { ok: false, error: "نص التنبيه فارغ." };
-  }
-
-  const body = new URLSearchParams({
-    chat_id: chatId,
-    text: cleanText,
-  });
-
+  const body = new URLSearchParams({ chat_id: chatId, text });
   try {
     const res = await fetch(
       `https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`,
@@ -1006,31 +1016,156 @@ export async function sendTelegramAlert(
     );
     if (!res.ok) {
       const errData = await res.text().catch(() => "");
-      const lower = errData.toLowerCase();
-      if (lower.includes("bots can't send messages to bots")) {
-        return {
-          ok: false,
-          error:
-            "خطأ 403: Chat ID يخص بوتاً وليس حسابك الشخصي. أرسل /start للبوت في تيليجرام ثم اضغط «جلب Chat ID تلقائياً».",
-        };
-      }
-      if (lower.includes("chat not found") || lower.includes("bot was blocked")) {
-        return {
-          ok: false,
-          error:
-            "تعذر الوصول للمحادثة: افتح البوت في تيليجرام واضغط Start (/start) أولاً وتأكد من صحة Chat ID.",
-        };
-      }
-      return {
-        ok: false,
-        error: redactApiKeys(
-          `فشل إرسال تيليجرام (${res.status}): ${errData.slice(0, 160)}`,
-        ),
-      };
+      return { ok: false, error: telegramChatError(errData, res.status) };
     }
     return { ok: true };
   } catch (err) {
-    const classified = classifyError(err);
-    return { ok: false, error: classified.message };
+    return { ok: false, error: classifyError(err).message };
   }
+}
+
+async function postTelegramPhoto(
+  token: string,
+  chatId: string,
+  image: Blob,
+  caption: string,
+): Promise<{ ok: boolean; error?: string }> {
+  // FormData with no custom headers is a CORS-simple request, same as the
+  // URLSearchParams sendMessage above — no preflight on GitHub Pages.
+  const form = new FormData();
+  form.append("chat_id", chatId);
+  form.append("photo", image, "telegram-table.png");
+  form.append("caption", caption);
+  try {
+    const res = await fetch(
+      `https://api.telegram.org/bot${encodeURIComponent(token)}/sendPhoto`,
+      {
+        method: "POST",
+        body: form,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      },
+    );
+    if (!res.ok) {
+      const errData = await res.text().catch(() => "");
+      return { ok: false, error: telegramChatError(errData, res.status) };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: classifyError(err).message };
+  }
+}
+
+/**
+ * Sends a Telegram alert using application/x-www-form-urlencoded (URLSearchParams)
+ * to avoid static-SPA CORS preflight errors on GitHub Pages.
+ *
+ * Sends to ALL configured recipients (user + management). `onlyChatId`
+ * restricts the send to one recipient (used by the per-recipient test
+ * buttons in settings). Returns ok only when every targeted recipient
+ * received the message; `sentTo`/`failed` say which did.
+ */
+export async function sendTelegramAlert(
+  text: string,
+  vault: LocalSecretsVault,
+  options?: { onlyChatId?: string },
+): Promise<TelegramSendResult> {
+  const token = String(vault?.telegramBotToken || "").trim();
+  const chatIds = options?.onlyChatId
+    ? [String(options.onlyChatId).trim()].filter(Boolean)
+    : getTelegramChatIds(vault);
+  if (!token || chatIds.length === 0) {
+    return {
+      ok: false,
+      error:
+        "يرجى إدخال رمز بوت تيليجرام (Bot Token) ومعرف المحادثة (Chat ID) أولاً.",
+    };
+  }
+
+  const botId = token.split(":")[0]?.trim();
+  const cleanText = String(text || "")
+    .trim()
+    .slice(0, 4000);
+  if (!cleanText) {
+    return { ok: false, error: "نص التنبيه فارغ." };
+  }
+
+  const sentTo: string[] = [];
+  const failed: Array<{ chatId: string; error: string }> = [];
+  for (const chatId of chatIds) {
+    if (botId && chatId === botId) {
+      failed.push({
+        chatId,
+        error:
+          "الرقم المدخل في Chat ID هو معرف البوت نفسه وليس حسابك! أرسل /start للبوت في تيليجرام ثم اضغط زر «جلب Chat ID تلقائياً».",
+      });
+      continue;
+    }
+    const res = await postTelegramMessage(token, chatId, cleanText);
+    if (res.ok) sentTo.push(chatId);
+    else failed.push({ chatId, error: res.error || "فشل الإرسال" });
+  }
+
+  if (failed.length === 0) return { ok: true, sentTo };
+  return {
+    ok: false,
+    sentTo: sentTo.length ? sentTo : undefined,
+    failed,
+    error: failed.map((f) => `${f.chatId}: ${f.error}`).join(" | "),
+  };
+}
+
+/**
+ * Sends a table image (PNG) via Telegram sendPhoto to ALL configured
+ * recipients (user + management), with a short caption (max 1024 chars).
+ * Used by the VIP and due-today daily messages only — the alerts summary
+ * stays text-only (user decision 2026-12-04).
+ */
+export async function sendTelegramPhoto(
+  image: Blob,
+  caption: string,
+  vault: LocalSecretsVault,
+  options?: { onlyChatId?: string },
+): Promise<TelegramSendResult> {
+  const token = String(vault?.telegramBotToken || "").trim();
+  const chatIds = options?.onlyChatId
+    ? [String(options.onlyChatId).trim()].filter(Boolean)
+    : getTelegramChatIds(vault);
+  if (!token || chatIds.length === 0) {
+    return {
+      ok: false,
+      error:
+        "يرجى إدخال رمز بوت تيليجرام (Bot Token) ومعرف المحادثة (Chat ID) أولاً.",
+    };
+  }
+  if (!image || image.size === 0) {
+    return { ok: false, error: "صورة الجدول فارغة." };
+  }
+
+  const botId = token.split(":")[0]?.trim();
+  const cleanCaption = String(caption || "")
+    .trim()
+    .slice(0, 1024);
+
+  const sentTo: string[] = [];
+  const failed: Array<{ chatId: string; error: string }> = [];
+  for (const chatId of chatIds) {
+    if (botId && chatId === botId) {
+      failed.push({
+        chatId,
+        error: "الرقم المدخل في Chat ID هو معرف البوت نفسه وليس حساباً شخصياً.",
+      });
+      continue;
+    }
+    const res = await postTelegramPhoto(token, chatId, image, cleanCaption);
+    if (res.ok) sentTo.push(chatId);
+    else failed.push({ chatId, error: res.error || "فشل إرسال الصورة" });
+  }
+
+  if (failed.length === 0) return { ok: true, sentTo };
+  return {
+    ok: false,
+    sentTo: sentTo.length ? sentTo : undefined,
+    failed,
+    error: failed.map((f) => `${f.chatId}: ${f.error}`).join(" | "),
+  };
 }

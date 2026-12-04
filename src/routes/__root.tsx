@@ -16,6 +16,7 @@ import {
 import { Toaster } from "@/components/ui/sonner";
 import { toast } from "sonner";
 import { initAgentDataHub } from "@/lib/agent/data-hub";
+import { maybeSendDailyTelegramMessages } from "@/lib/agent/telegram-daily-sender";
 import { AiAgentDock } from "@/components/agent/AiAgentDock";
 
 function NotFoundComponent() {
@@ -285,6 +286,10 @@ function RootComponent() {
 
   useEffect(() => {
     initAgentDataHub({ baseUrl: import.meta.env.BASE_URL });
+    // Daily Telegram messages (VIP stopped + due-today, 10:00 AM rule):
+    // sent by the report/bot itself on first opening after 10 AM.
+    // Runs in the background, silently; see telegram-daily-sender.ts.
+    void maybeSendDailyTelegramMessages();
   }, []);
 
   return (

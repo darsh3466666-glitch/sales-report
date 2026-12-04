@@ -149,6 +149,14 @@ export interface LocalSecretsVault {
   cloudKeys?: CloudKeyEntry[];
   telegramBotToken: string;
   telegramChatId: string;
+  /**
+   * Second recipient for the automatic Telegram messages: management's own
+   * personal Telegram account (user decision 2026-12-04). The user enters
+   * this Chat ID himself in the bot settings Telegram section; automatic
+   * messages go to BOTH telegramChatId and telegramManagementChatId.
+   * Stored in the same encrypted device vault as telegramChatId.
+   */
+  telegramManagementChatId: string;
   dailyTokenCap: number;
   updatedAt?: string;
 }
@@ -398,10 +406,14 @@ const ALERT_SEVERITY_RANK: Record<AlertSeverity, number> = {
 };
 
 /**
- * Priority rank for alerts:
+ * Priority rank for alerts (user decision 2026-12-04 — inventory moved up):
  * 0 = Pricing (`unit_error`, `price_deviation`, `market_shift`, or `section === "pricing"`)
- * 1 = VIP Churn (`vip_churn`)
- * 2 = All other operational/cashflow/inventory alerts
+ * 1 = Inventory shortages (`section === "inventory"` or `category === "inventory"`)
+ * 2 = VIP Churn (`vip_churn`)
+ * 3 = All other operational/cashflow alerts
+ * Used by BOTH the report ordering (AlertsTab, data-worker) and the
+ * Telegram alerts summary ordering (formatAlertsSummaryText) — one
+ * comparator, one order everywhere.
  */
 export function getAlertPriorityRank(anomaly: AgentAnomaly): number {
   if (
@@ -412,15 +424,22 @@ export function getAlertPriorityRank(anomaly: AgentAnomaly): number {
   ) {
     return 0;
   }
-  if (anomaly.category === "vip_churn") {
+  if (
+    anomaly.section === "inventory" ||
+    anomaly.category === "inventory"
+  ) {
     return 1;
   }
-  return 2;
+  if (anomaly.category === "vip_churn") {
+    return 2;
+  }
+  return 3;
 }
 
 /**
- * Shared alert comparator: Pricing first -> VIP Churn second -> all others,
- * then severity (`danger` -> `warning` -> `info`) and magnitude descending.
+ * Shared alert comparator: Pricing first -> Inventory second -> VIP Churn
+ * third -> all others, then severity (`danger` -> `warning` -> `info`)
+ * and magnitude descending.
  */
 export function compareAlertsByPriority(
   a: AgentAnomaly,

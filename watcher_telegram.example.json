@@ -1,0 +1,5 @@
+{
+  "telegram_bot_token": "PASTE_BOT_TOKEN_HERE",
+  "telegram_chat_id": "PASTE_YOUR_CHAT_ID_HERE",
+  "telegram_management_chat_id": "PASTE_MANAGEMENT_CHAT_ID_HERE"
+}

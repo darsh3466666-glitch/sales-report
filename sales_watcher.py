@@ -24,6 +24,8 @@ import subprocess
 import sys
 import time
 import traceback
+import urllib.parse
+import urllib.request
 from datetime import datetime
 
 if sys.stdout is not None:
@@ -46,6 +48,14 @@ MTIMES_FILE = os.path.join(REPO_DIR, '.last_mtimes.json')
 HEARTBEAT_FILE = os.path.join(REPO_DIR, '.watcher_heartbeat')
 SYNC_SCRIPT = os.path.join(REPO_DIR, 'scripts', 'sync_reports.ts')
 INV_EXTRACT_SCRIPT = os.path.join(REPO_DIR, 'scripts', 'extract_inventory.py')
+# Telegram alerts summary (watcher only — see run_alerts_summary_step).
+# The bot token + Chat IDs live here, NOT in the phone browser vault: the
+# Python watcher cannot read the encrypted browser vault. This file is
+# gitignored — never commit a real token (see watcher_telegram.example.json).
+TELEGRAM_CONFIG_FILE = os.path.join(REPO_DIR, 'watcher_telegram.json')
+TELEGRAM_SENT_LOG_FILE = os.path.join(REPO_DIR, '.telegram_alerts_sent.json')
+ALERTS_COMPUTE_SCRIPT = os.path.join(
+    REPO_DIR, 'scripts', 'compute_alerts_for_watcher.ts')
 
 SALES_WATCHED_FILES = [
     r'D:\Mostafa Ibrahim\شيت تحصيل.xlsm',
@@ -329,7 +339,7 @@ def push_data_to_github():
     )
     if not diff_check.stdout.strip():
         log("No changes detected in data files to commit.")
-        return
+        return True
 
     now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     subprocess.run(
@@ -339,6 +349,7 @@ def push_data_to_github():
         creationflags=CREATE_NO_WINDOW,
         timeout=60,
     )
+    main_ok = True
     push_main = subprocess.run(
         ['git', 'push', 'origin', 'main'],
         cwd=REPO_DIR,
@@ -360,14 +371,22 @@ def push_data_to_github():
         if rebase_res.returncode != 0:
             log(f"git pull --rebase failed, aborting rebase to keep repo clean: {rebase_res.stderr.strip()}")
             subprocess.run(['git', 'rebase', '--abort'], cwd=REPO_DIR, capture_output=True, creationflags=CREATE_NO_WINDOW)
+            main_ok = False
         else:
-            subprocess.run(
+            retry_push = subprocess.run(
                 ['git', 'push', 'origin', 'main'],
                 cwd=REPO_DIR,
                 capture_output=True,
+                text=True,
                 creationflags=CREATE_NO_WINDOW,
                 timeout=60,
             )
+            if retry_push.returncode != 0:
+                log(f"git push origin main failed after rebase: {(retry_push.stderr or '').strip()}")
+                main_ok = False
+    if not main_ok:
+        log("Skipping gh-pages push because the main push failed.")
+        return False
 
     # Push dist to gh-pages branch instantaneously (< 1 second) via direct tree commit
     log("Updating gh-pages branch (fast tree-commit)...")
@@ -410,10 +429,259 @@ def push_data_to_github():
         )
         if push_res.returncode == 0:
             log("GitHub Pages updated successfully in < 1s!")
-        else:
-            log(f"GitHub Pages push error: {push_res.stderr}")
+            return True
+        log(f"GitHub Pages push error: {push_res.stderr}")
+        return False
     except Exception as gpe:
         log(f"Fast gh-pages push warning: {gpe}")
+        return False
+
+
+def load_watcher_telegram_config():
+    """Bot token + Chat IDs for the watcher-sent alerts summary.
+
+    Read from watcher_telegram.json (gitignored, never commit a real token).
+    The phone browser vault token CANNOT be used here — the Python watcher
+    cannot read the encrypted browser vault. Returns None (and logs why)
+    when the file is missing or incomplete; the watcher keeps running
+    without Telegram in that case.
+    """
+    if not os.path.exists(TELEGRAM_CONFIG_FILE):
+        return None
+    try:
+        with open(TELEGRAM_CONFIG_FILE, 'r', encoding='utf-8') as f:
+            cfg = json.load(f)
+    except Exception as e:
+        log(f"Watcher Telegram config unreadable ({TELEGRAM_CONFIG_FILE}): {e}")
+        return None
+    token = str(cfg.get('telegram_bot_token') or '').strip()
+    chat_ids = []
+    for key in ('telegram_chat_id', 'telegram_management_chat_id'):
+        cid = str(cfg.get(key) or '').strip()
+        if cid and cid not in chat_ids:
+            chat_ids.append(cid)
+    if not token or not chat_ids:
+        log("Watcher Telegram config incomplete: need telegram_bot_token and at least one chat id.")
+        return None
+    return {'token': token, 'chat_ids': chat_ids}
+
+
+def load_alert_sent_log():
+    """Alert IDs already sent, from .telegram_alerts_sent.json (gitignored)."""
+    if not os.path.exists(TELEGRAM_SENT_LOG_FILE):
+        return {}
+    try:
+        with open(TELEGRAM_SENT_LOG_FILE, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_alert_sent_log(sent):
+    try:
+        with open(TELEGRAM_SENT_LOG_FILE, 'w', encoding='utf-8') as f:
+            json.dump(sent, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        log(f"Warning saving Telegram sent log: {e}")
+
+
+def telegram_post_text(token, chat_id, text, dry_run=False):
+    """POST one sendMessage to the Telegram Bot API. Returns (ok, error)."""
+    if dry_run:
+        return True, None
+    url = (
+        "https://api.telegram.org/bot"
+        + urllib.parse.quote(token, safe='')
+        + "/sendMessage"
+    )
+    data = urllib.parse.urlencode(
+        {'chat_id': chat_id, 'text': text[:4000]}).encode('utf-8')
+    req = urllib.request.Request(url, data=data, method='POST')
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            payload = json.loads(resp.read().decode('utf-8', 'replace'))
+        if payload.get('ok'):
+            return True, None
+        return False, str(payload.get('description') or 'Telegram API error')
+    except Exception as e:
+        return False, str(e)
+
+
+def run_alerts_compute_script(args):
+    """Run scripts/compute_alerts_for_watcher.ts (npx tsx) and return the CompletedProcess."""
+    npx_cmd = 'npx.cmd' if os.name == 'nt' else 'npx'
+    cmd = [npx_cmd, 'tsx', ALERTS_COMPUTE_SCRIPT] + args
+    return subprocess.run(
+        cmd,
+        cwd=REPO_DIR,
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        shell=(os.name == 'nt'),
+        creationflags=CREATE_NO_WINDOW if os.name == 'nt' else 0,
+        timeout=180,
+    )
+
+
+def run_alerts_summary_step(dry_run=False):
+    """Send the grouped danger+warning alerts summary (WATCHER ONLY).
+
+    Trigger (enforced by run_once, not here): only after a complete
+    successful cycle — sales synced and NOT paused, inventory synced,
+    GitHub push succeeded. Never on the first file change, never on
+    browser open.
+
+    The alert list + message text come from the TypeScript engine
+    (scripts/compute_alerts_for_watcher.ts) — the rules are NOT duplicated
+    in Python. Inventory in the summary, by severity: critical stock =
+    danger, low stock = warning, moderate reconciliation shortage =
+    warning; near-lead and idle items are info and are excluded by the
+    danger+warning filter. High-deficit reconciliation is never emitted
+    (cancelled 2026-12-03).
+
+    Dedup: .telegram_alerts_sent.json keyed by alert ID — an alert already
+    sent is never sent again. A failed send is NOT marked, so the next
+    cycle retries it. Dry-run prints what would be sent and sends nothing.
+    Returns True when there was nothing to send or sending succeeded.
+    """
+    cfg = load_watcher_telegram_config()
+    if cfg is None:
+        log("Telegram alerts skipped: watcher_telegram.json is not configured (see watcher_telegram.example.json).")
+        return True
+
+    res = run_alerts_compute_script(['--json'])
+    if res.returncode != 0:
+        log(f"Telegram alerts: compute script failed: {(res.stderr or res.stdout or '').strip()[:500]}")
+        return False
+    try:
+        payload = json.loads(res.stdout)
+    except Exception as e:
+        log(f"Telegram alerts: could not parse compute script output: {e}")
+        return False
+
+    anomalies = payload.get('anomalies') or []
+    report_date = str(payload.get('reportDate') or '')
+    sent = load_alert_sent_log()
+    new_ids = [
+        a.get('id') for a in anomalies
+        if a.get('id') and a.get('id') not in sent
+    ]
+    if not new_ids:
+        log("Telegram alerts: no new danger/warning alerts to send.")
+        return True
+
+    fmt = run_alerts_compute_script(['--format', '--new-ids', ','.join(new_ids)])
+    if fmt.returncode != 0:
+        log(f"Telegram alerts: format step failed: {(fmt.stderr or fmt.stdout or '').strip()[:500]}")
+        return False
+    text = (fmt.stdout or '').strip()
+    if not text:
+        log("Telegram alerts: formatted message is empty, nothing to send.")
+        return True
+
+    if dry_run:
+        log(
+            "Telegram alerts DRY-RUN — would send to chat IDs "
+            f"{cfg['chat_ids']} for report {report_date} "
+            f"({len(new_ids)} new alerts):\n{text}"
+        )
+        return True
+
+    all_ok = True
+    for chat_id in cfg['chat_ids']:
+        ok, err = telegram_post_text(cfg['token'], chat_id, text)
+        if ok:
+            log(f"Telegram alerts sent to {chat_id} ({len(new_ids)} new alerts, report {report_date}).")
+        else:
+            log(f"Telegram alerts FAILED for {chat_id}: {err}")
+            all_ok = False
+    if not all_ok:
+        return False
+
+    now = datetime.now().isoformat(timespec='seconds')
+    for alert_id in new_ids:
+        sent[alert_id] = {'sentAt': now, 'reportDate': report_date}
+    save_alert_sent_log(sent)
+    return True
+
+
+DAILY_SUMMARY_COMPUTE_SCRIPT = os.path.join(
+    REPO_DIR, 'scripts', 'compute_daily_summary.ts')
+
+
+def run_daily_summary_step(dry_run=False):
+    """Send the 4th Telegram message: the daily summary (NO alerts).
+
+    Sender/timing CONFIRMED by the user 2026-12-04: the WATCHER, after the
+    day's report stabilises (complete successful cycle), like the alerts
+    summary. Called from run_once under the same trigger conditions.
+    --daily-summary-dry-run previews the message without sending.
+
+    The text comes from scripts/compute_daily_summary.ts (deterministic,
+    no LLM tokens, no alert details — inventory appears as counts only).
+    Dedup key in the shared sent log: daily_summary:<reportDate>.
+    Returns True when there was nothing to send or sending succeeded.
+    """
+    cfg = load_watcher_telegram_config()
+    if cfg is None:
+        log("Daily summary skipped: watcher_telegram.json is not configured (see watcher_telegram.example.json).")
+        return True
+
+    npx_cmd = 'npx.cmd' if os.name == 'nt' else 'npx'
+    res = subprocess.run(
+        [npx_cmd, 'tsx', DAILY_SUMMARY_COMPUTE_SCRIPT],
+        cwd=REPO_DIR,
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        shell=(os.name == 'nt'),
+        creationflags=CREATE_NO_WINDOW if os.name == 'nt' else 0,
+        timeout=180,
+    )
+    if res.returncode != 0:
+        log(f"Daily summary: compute script failed: {(res.stderr or res.stdout or '').strip()[:500]}")
+        return False
+    text = (res.stdout or '').strip()
+    if not text:
+        log("Daily summary: computed text is empty, nothing to send.")
+        return True
+
+    # Report date is the first line: "ملخص اليوم — YYYY-MM-DD".
+    report_date = ""
+    first_line = text.splitlines()[0] if text.splitlines() else ""
+    if "—" in first_line:
+        report_date = first_line.rsplit("—", 1)[-1].strip()
+    sent = load_alert_sent_log()
+    key = f"daily_summary:{report_date}" if report_date else "daily_summary:unknown"
+    if key in sent:
+        log(f"Daily summary: already sent for {report_date}, skipping.")
+        return True
+
+    if dry_run:
+        log(
+            "Daily summary DRY-RUN — would send to chat IDs "
+            f"{cfg['chat_ids']} for report {report_date}:\n{text}"
+        )
+        return True
+
+    all_ok = True
+    for chat_id in cfg['chat_ids']:
+        ok, err = telegram_post_text(cfg['token'], chat_id, text)
+        if ok:
+            log(f"Daily summary sent to {chat_id} (report {report_date}).")
+        else:
+            log(f"Daily summary FAILED for {chat_id}: {err}")
+            all_ok = False
+    if not all_ok:
+        return False
+
+    sent[key] = {
+        'sentAt': datetime.now().isoformat(timespec='seconds'),
+        'reportDate': report_date,
+    }
+    save_alert_sent_log(sent)
+    return True
 
 
 def run_once(force=False):
@@ -462,10 +730,28 @@ def run_once(force=False):
         except Exception as sde:
             log(f"Source SQLite index warning: {sde}")
 
+        push_ok = False
         try:
-            push_data_to_github()
+            push_ok = bool(push_data_to_github())
         except Exception as ge:
             log(f"Git push warning: {ge}")
+            push_ok = False
+
+        # Alerts summary (WATCHER ONLY): only after a complete successful
+        # cycle — sales synced and NOT paused, inventory synced, GitHub
+        # push succeeded. Never on the first file change, never on browser
+        # open. A failure here never fails the cycle itself.
+        if sales_ok and not sales_paused and inv_ok and push_ok:
+            try:
+                run_alerts_summary_step(dry_run=False)
+            except Exception as ae:
+                log(f"Telegram alerts warning: {ae}")
+            # Daily summary (4th message, WATCHER, same trigger — user
+            # confirmed 2026-12-04). Separate message, no alerts in it.
+            try:
+                run_daily_summary_step(dry_run=False)
+            except Exception as de:
+                log(f"Daily summary warning: {de}")
 
         updated_mtimes = dict(last_mtimes)
         if sales_changed and sales_ok and not sales_paused:
@@ -509,5 +795,13 @@ if __name__ == '__main__':
         sys.exit(0 if run_once(force=True) else 1)
     elif len(sys.argv) > 1 and sys.argv[1] == '--check':
         sys.exit(0 if run_once(force=False) else 1)
+    elif len(sys.argv) > 1 and sys.argv[1] == '--telegram-dry-run':
+        # Prints what the alerts summary would send, without calling
+        # Telegram and without writing the sent log.
+        sys.exit(0 if run_alerts_summary_step(dry_run=True) else 1)
+    elif len(sys.argv) > 1 and sys.argv[1] == '--daily-summary-dry-run':
+        # Prints what the daily summary would send. Sender/timing NOT
+        # finalised yet — this only previews the message.
+        sys.exit(0 if run_daily_summary_step(dry_run=True) else 1)
     else:
         run_loop(20)

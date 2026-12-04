@@ -15,3 +15,6 @@ __pycache__/
 *.pyc
 graphify-out/
 .source_index/
+
+watcher_telegram.json
+.telegram_alerts_sent.json

@@ -117,11 +117,15 @@ export function AgentSettingsTab() {
   const [tgTokenInput, setTgTokenInput] = useState("");
   const [showTgToken, setShowTgToken] = useState(false);
   const [tgChatId, setTgChatId] = useState("");
+  // Management's own personal Telegram Chat ID (separate recipient for the
+  // automatic messages, user decision 2026-12-04). Empty = user only.
+  const [tgMgmtChatId, setTgMgmtChatId] = useState("");
   const [dailyTokenCap, setDailyTokenCap] = useState(DEFAULT_DAILY_TOKEN_CAP);
   const [pinInput, setPinInput] = useState("");
   const [unlockPinInput, setUnlockPinInput] = useState("");
   const [savingVault, setSavingVault] = useState(false);
   const [testingTelegram, setTestingTelegram] = useState(false);
+  const [testingTelegramMgmt, setTestingTelegramMgmt] = useState(false);
   const [fetchingChatId, setFetchingChatId] = useState(false);
   const [tokenUsage, setTokenUsage] = useState(() => getDailyTokenUsage());
 
@@ -188,6 +192,7 @@ export function AgentSettingsTab() {
       setModel(firstCloud?.model || v.model || "auto");
       setBaseUrl(firstCloud?.baseUrl ?? v.baseUrl ?? "");
       setTgChatId(v.telegramChatId || "");
+      setTgMgmtChatId(v.telegramManagementChatId || "");
       setDailyTokenCap(v.dailyTokenCap ?? DEFAULT_DAILY_TOKEN_CAP);
     }
     // NEVER pre-populate apiKeyInput or tgTokenInput with plaintext!
@@ -308,6 +313,7 @@ export function AgentSettingsTab() {
             telegramBotToken:
               tgTokenInput.trim() || unlockedVault?.telegramBotToken || "",
             telegramChatId: tgChatId.trim(),
+            telegramManagementChatId: tgMgmtChatId.trim(),
             dailyTokenCap: Math.max(0, Number(dailyTokenCap) || 0),
           },
           pinOpt,
@@ -328,17 +334,37 @@ export function AgentSettingsTab() {
             telegramBotToken:
               tgTokenInput.trim() || unlockedVault?.telegramBotToken || "",
             telegramChatId: tgChatId.trim(),
+            telegramManagementChatId: tgMgmtChatId.trim(),
             dailyTokenCap: Math.max(0, Number(dailyTokenCap) || 0),
           },
           pinOpt,
         );
       }
 
+      // Management Chat ID: on FIRST entry (or a change) send a test message
+      // to management immediately, exactly like the user's own Chat ID did
+      // when he first entered it (user decision 2026-12-04).
+      const prevMgmtChatId = unlockedVault?.telegramManagementChatId || "";
+      const nextMgmtChatId = tgMgmtChatId.trim();
       syncFromUnlockedVault(saved);
       setDetectedLabel(null);
       setPinInput("");
       notifyVaultChanged();
       toast.success("تم حفظ الموجه السحابي والخزنة المشفرة محلياً");
+      if (nextMgmtChatId && nextMgmtChatId !== prevMgmtChatId) {
+        const testRes = await sendTelegramAlert(
+          "🔔 رسالة اختبار للإدارة من المساعد المالي الذكي — شركة النور للأعلاف",
+          saved,
+          { onlyChatId: nextMgmtChatId },
+        );
+        if (testRes.ok) {
+          toast.success("تم إرسال رسالة اختبار إلى تليجرام الإدارة");
+        } else {
+          toast.error(
+            testRes.error || "تعذر إرسال رسالة الاختبار إلى الإدارة",
+          );
+        }
+      }
     } catch (err) {
       toast.error(
         err instanceof VaultError ? err.message : "تعذر حفظ إعدادات الخزنة",
@@ -425,6 +451,7 @@ export function AgentSettingsTab() {
     setBaseUrl("");
     setDetectedLabel(null);
     setTgChatId("");
+    setTgMgmtChatId("");
     setDailyTokenCap(DEFAULT_DAILY_TOKEN_CAP);
     notifyVaultChanged();
     toast.success("تم مسح الخزنة المحلية بالكامل");
@@ -472,6 +499,8 @@ export function AgentSettingsTab() {
         baseUrl,
         telegramBotToken: botToken,
         telegramChatId: chatId,
+        telegramManagementChatId:
+          unlockedVault?.telegramManagementChatId || "",
         dailyTokenCap,
       };
       const res = await sendTelegramAlert(
@@ -487,6 +516,43 @@ export function AgentSettingsTab() {
       toast.error("تعذر الاتصال بواجهة تليجرام");
     } finally {
       setTestingTelegram(false);
+    }
+  };
+
+  const handleTestTelegramMgmt = async () => {
+    const botToken =
+      tgTokenInput.trim() || unlockedVault?.telegramBotToken || "";
+    const chatId =
+      tgMgmtChatId.trim() || unlockedVault?.telegramManagementChatId || "";
+    if (!botToken || !chatId) {
+      toast.error("أدخل Telegram Bot Token و Chat ID للإدارة أولاً");
+      return;
+    }
+    setTestingTelegramMgmt(true);
+    try {
+      const res = await sendTelegramAlert(
+        "🔔 رسالة اختبار للإدارة من المساعد المالي الذكي — شركة النور للأعلاف",
+        {
+          provider,
+          apiKey: unlockedVault?.apiKey || "",
+          model,
+          baseUrl,
+          telegramBotToken: botToken,
+          telegramChatId: "",
+          telegramManagementChatId: chatId,
+          dailyTokenCap,
+        },
+        { onlyChatId: chatId },
+      );
+      if (res.ok) {
+        toast.success("تم إرسال رسالة الاختبار إلى تليجرام الإدارة بنجاح");
+      } else {
+        toast.error(res.error || "فشل اختبار تليجرام للإدارة");
+      }
+    } catch {
+      toast.error("تعذر الاتصال بواجهة تيليجرام");
+    } finally {
+      setTestingTelegramMgmt(false);
     }
   };
 
@@ -974,6 +1040,19 @@ export function AgentSettingsTab() {
                     <Send className="w-3 h-3 text-sky-500" />
                     <span>{testingTelegram ? "جاري الاختبار..." : "اختبار تليجرام"}</span>
                   </button>
+                  <button
+                    type="button"
+                    disabled={testingTelegramMgmt}
+                    onClick={handleTestTelegramMgmt}
+                    className="min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-card border border-border/50 hover:border-sky-500 text-foreground inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    <Send className="w-3 h-3 text-sky-500" />
+                    <span>
+                      {testingTelegramMgmt
+                        ? "جاري الاختبار..."
+                        : "اختبار رسالة للإدارة"}
+                    </span>
+                  </button>
                 </div>
               </div>
 
@@ -1039,6 +1118,29 @@ export function AgentSettingsTab() {
                     className="w-full min-h-[38px] rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                   />
                 </div>
+              </div>
+
+              <div className="space-y-1">
+                <label
+                  htmlFor="agent-tg-mgmt-chat-id"
+                  className="block text-[11px] font-extrabold text-foreground"
+                >
+                  Telegram Chat ID للإدارة (اختياري — تُرسل له نفس الرسائل
+                  التلقائية على حسابه الشخصي)
+                </label>
+                <input
+                  id="agent-tg-mgmt-chat-id"
+                  type="text"
+                  dir="ltr"
+                  value={tgMgmtChatId}
+                  onChange={(e) => setTgMgmtChatId(e.target.value)}
+                  placeholder="اتركه فارغاً لو الرسائل ليك إنت بس"
+                  className="w-full min-h-[38px] rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  أول ما تدخل الـ Chat ID بتاع الإدارة وتدوس حفظ، هتتبعتله
+                  رسالة اختبار فوراً زي ما حصل مع الـ Chat ID بتاعك.
+                </p>
               </div>
             </div>
 
