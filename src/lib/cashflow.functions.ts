@@ -36,6 +36,18 @@ export interface TreasuryIncomingTx {
   date?: string;
   receipt?: string;
   matchedCustomer?: string;
+  /**
+   * Flexible-matching metadata (added with the flexible matcher).
+   * matchConfidence: best name-match score (0-100) for the assigned customer.
+   * matchSource: "exact" (>=85), "flexible" (partial/fuzzy rules), "evidence" (tie broken
+   *   by amount/due-date evidence), "cash" (generic cash customer).
+   * suggestedCustomer: set on UNMATCHED transactions when a single best candidate
+   *   exists but confidence is still too low to auto-assign — a suggestion for a
+   *   human to confirm, never a silent assignment.
+   */
+  matchConfidence?: number;
+  matchSource?: string;
+  suggestedCustomer?: string;
 }
 
 export interface CashFlowCustomer {
@@ -290,6 +302,106 @@ function wordsMatch(w1: string, w2: string, allowFuzzy = false): boolean {
   return false;
 }
 
+/**
+ * Flexible matching — known Arabic name parts, used to split fused compound
+ * tokens written without a space by the treasury clerk or in the master list
+ * (e.g. "عبدالغفورعلي" -> ["عبد", "الغفور", "علي"]).
+ * A token is only split when EVERY resulting part is a known part, so common
+ * tokens such as "محمد" or "احمد" are never broken apart.
+ */
+const FUSED_NAME_PARTS = new Set([
+  "عبد", "ابو", "ام", "بن",
+  "احمد", "محمد", "محمود", "حسن", "حسين", "سيد", "خالد", "مصطفي", "مصطفى",
+  "يوسف", "عمر", "عمرو", "علي", "طارق", "جمال", "عادل", "رضا", "هاني",
+  "حسام", "ايمن", "توفيق", "سامي", "سمير", "عمران", "صالح", "محسن", "كمال",
+  "وحيد", "خميس", "عثمان", "رجب", "مرسي", "فؤاد", "ناصر", "سالم", "سليم",
+  "مدحت", "شريف", "هشام", "وليد", "ياسر", "مجدي", "نبيل", "عصام", "اشرف",
+  "سعيد", "سعد", "منصور", "سلامه", "عطيه", "فايز", "فتحي", "ابراهيم",
+  "رمضان", "شعبان", "ربيع", "صلاح", "عدلي", "مراد", "جمعه", "حمد", "حميد",
+  "حامد", "بكر", "عيد", "تواب", "جابر",
+  "الغفور", "الرحمن", "التواب", "الله", "الباقي", "الحميد", "العزيز",
+  "اللطيف", "القادر", "الرؤوف", "المنعم", "الفضيل", "الهادي", "السلام",
+  "الكريم", "الوهاب", "الناصر", "السعود", "الفتاح", "العال", "الديب",
+  "النور", "الخير", "الدين", "الاسلام", "العظيم", "الجليل", "الحليم",
+  "العليم", "الرحيم", "الشريف", "الكبير", "عبود", "حمزه", "حمزة",
+]);
+
+export function splitFusedToken(token: string): string[] {
+  if (!token || token.length < 6) return [token];
+  if (FUSED_NAME_PARTS.has(token)) return [token];
+  // Dynamic-programming word break over the known parts.
+  const n = token.length;
+  const dp: (string[] | null)[] = new Array(n + 1).fill(null);
+  dp[0] = [];
+  for (let i = 1; i <= n; i++) {
+    for (let j = 0; j < i; j++) {
+      if (!dp[j]) continue;
+      const part = token.slice(j, i);
+      if (part.length < 2) continue;
+      // A part is valid if it is a known part, or a compound "عبد/ابو + known part".
+      const isKnown =
+        FUSED_NAME_PARTS.has(part) ||
+        ((part.startsWith("عبد") || part.startsWith("ابو")) &&
+          FUSED_NAME_PARTS.has(part.slice(3)));
+      if (isKnown) {
+        dp[i] = [...dp[j], part];
+        break;
+      }
+    }
+  }
+  // Only accept a split into 2+ parts (a single-part result is the token itself).
+  if (dp[n] && dp[n]!.length >= 2) return dp[n]!;
+  return [token];
+}
+
+export function expandFusedTokens(words: string[]): string[] {
+  const out: string[] = [];
+  for (const w of words) out.push(...splitFusedToken(w));
+  return out;
+}
+
+/**
+ * Flexible matching — secondary evidence from the transaction itself.
+ * Used only to break ties between name-score equals, never to invent a match
+ * out of nothing (a candidate still needs a positive name score).
+ * +15 amount equals expected / balance / remaining (or the sheet amount),
+ * +8  amount within 10% of expected / balance,
+ * +6  due date inside the active week,
+ * +3  due date within 7 days of the transaction date.
+ */
+export function treasuryEvidenceScore(
+  txAmount: number,
+  txDate: string | undefined,
+  cand: { expectedAmount?: number; currentBalance?: number; collectedFromSheet?: number; dueDate?: string },
+  weekStart: string,
+  weekEnd: string
+): number {
+  let s = 0;
+  const exp = Number(cand.expectedAmount) || 0;
+  const bal = Number(cand.currentBalance) || 0;
+  const sheet = Number(cand.collectedFromSheet) || 0;
+  const remaining = Math.max(0, exp - sheet);
+  const refs = [exp, bal, remaining, sheet].filter((v) => v > 0);
+  if (txAmount > 0 && refs.some((v) => Math.abs(v - txAmount) < 1)) {
+    s += 15;
+  } else if (
+    txAmount > 0 &&
+    refs.some((v) => Math.abs(v - txAmount) / v <= 0.1)
+  ) {
+    s += 8;
+  }
+  const due = String(cand.dueDate || "").slice(0, 10);
+  if (due) {
+    if (due >= weekStart && due <= weekEnd) s += 6;
+    if (txDate) {
+      const d = new Date(due).getTime();
+      const t = new Date(String(txDate).slice(0, 10)).getTime();
+      if (!isNaN(d) && !isNaN(t) && Math.abs(d - t) <= 7 * 86400000) s += 3;
+    }
+  }
+  return s;
+}
+
 export const TREASURY_CUSTOMER_ALIASES: Record<string, string> = {
   "احمد عدلي مصطفي": "اشرف عدلي مصطفي",
   "احمد عدلي": "اشرف عدلي مصطفي",
@@ -389,19 +501,21 @@ export function scoreTreasuryMatch(
         )
         .replace(/^[\.\/\\\-_]+/, "");
     }
-    return cleaned
-      .replace(/عيد\s*التواب/g, "عبدالتواب")
-      .replace(/عبد\s+/g, "عبد")
-      .replace(/ابو\s+/g, "ابو")
-      .replace(/بن\s+/g, "بن")
-      .replace(/[\.\/\\\s\-_()]+/g, " ")
-      .trim()
-      .split(" ")
-      .filter((w) => w.length >= 2);
+    return expandFusedTokens(
+      cleaned
+        .replace(/عيد\s*التواب/g, "عبدالتواب")
+        .replace(/عبد\s+/g, "عبد")
+        .replace(/ابو\s+/g, "ابو")
+        .replace(/بن\s+/g, "بن")
+        .replace(/[\.\/\\\s\-_()]+/g, " ")
+        .trim()
+        .split(" ")
+        .filter((w) => w.length >= 2)
+    );
   };
 
   const allDescWords = extractAllWords(resolvedDesc, true);
-  const ccWords = cc.split(" ").filter((w) => w.length >= 2);
+  const ccWords = expandFusedTokens(cc.split(" ").filter((w) => w.length >= 2));
 
   // 7a. Prefix matching on primary customer name (only when treasury clerk wrote no uncompared paren/dash tokens)
   // Exact in-order prefix ALWAYS outranks out-of-order / partial token matching.
@@ -456,10 +570,62 @@ export function scoreTreasuryMatch(
   }
 
   // 7c. Distinctive single entity or compound surname (strictly >= 4 chars & non-generic, primary name only — never parenthesized notes)
+  // FLEXIBLE: an EXACT token match outranks a stem-collapsed match. Previously both
+  // scored 45, so "الحمد" tied between "الحمد للاعلاف" (exact) and "حمدي عبد الحميد"
+  // (stem "حمد" only) and the Ambiguity Guard dropped the payment.
   if (allDescWords.length === 1 && allDescWords[0].length >= 4 && !GENERIC_SINGLE_NAMES.has(allDescWords[0])) {
+    if (allCustWords.some((w) => w === allDescWords[0])) {
+      return 70;
+    }
     if (ccWords.some((w) => wordsMatch(allDescWords[0], w, false))) {
       return 45;
     }
+  }
+
+  // 7d. FLEXIBLE weighted partial-token matching: an extra or misspelled word in
+  // the description NO LONGER zeroes the score (old rule 7b required ALL words
+  // to match). Rare/distinctive tokens weigh 3, common first names weigh 1.
+  // The first two name tokens matching exactly is strong identity evidence in
+  // Egyptian two-name usage, so it scores 72 even when a later token is a
+  // misspelling/variant (e.g. "محمد احمد الواشطي" vs "محمد احمد (الوسطى)").
+  // Fuzzy 1-edit/phonetic closeness (ش/س، ط/ت، ص/س) now counts for ANY token,
+  // not only tokens from position 3 onward.
+  if (allDescWords.length >= 2 && allCustWords.length >= 2) {
+    const tokenWeight = (w: string) =>
+      !GENERIC_SINGLE_NAMES.has(w) && w.length >= 4 ? 3 : 1;
+    const totalWeight = allDescWords.reduce((s, w) => s + tokenWeight(w), 0);
+    const used = new Set<number>();
+    let matchedWeight = 0;
+    let matchedCount = 0;
+    for (const dw of allDescWords) {
+      let bestIdx = -1;
+      let bestCredit = 0;
+      for (let idx = 0; idx < allCustWords.length; idx++) {
+        if (used.has(idx)) continue;
+        const cw = allCustWords[idx];
+        let credit = 0;
+        if (wordsMatch(dw, cw, false)) credit = 1;
+        else if (wordsMatch(dw, cw, true)) credit = 0.7;
+        if (credit > bestCredit) {
+          bestCredit = credit;
+          bestIdx = idx;
+        }
+      }
+      if (bestIdx >= 0 && bestCredit > 0) {
+        used.add(bestIdx);
+        matchedWeight += tokenWeight(dw) * bestCredit;
+        matchedCount++;
+      }
+    }
+    const coverage = totalWeight > 0 ? matchedWeight / totalWeight : 0;
+    const firstTwoExact =
+      wordsMatch(allDescWords[0], allCustWords[0], false) &&
+      // first two desc tokens match the first two cust tokens in order
+      (allCustWords.length >= 2 &&
+        wordsMatch(allDescWords[1], allCustWords[1], false));
+    if (firstTwoExact && matchedCount >= 2 && coverage >= 0.4) return 72;
+    if (coverage >= 0.75 && matchedCount >= 2) return 68;
+    if (coverage >= 0.6 && matchedCount >= 2) return 60;
   }
 
   const dWords = nd.split(" ").filter((w) => w.length >= 2);
@@ -2848,10 +3014,19 @@ export async function getLiveCashFlowData(options?: {
 
       const bestGlobalScore = Math.max(bestTier1Score, bestTier2Score);
 
-      // Ambiguity Guard: Never auto-assign a partial/weak match (score < 85) when 2+ distinct active debtors
-      // (or 2+ inactive accounts with no active debtor) tie at the best score without an exact sheet amount match.
+      // Ambiguity Guard (FLEXIBLE): a partial/weak match (score < 85) tied between
+      // 2+ distinct active debtors used to be dropped to unmatched — that is how
+      // real payments kept disappearing from "المحصل" while staying in "وارد الخزينة".
+      // Now the tie is broken with amount/due-date evidence first; only a tie that
+      // evidence CANNOT break stays unmatched, and it keeps the best candidate as
+      // a suggestion (tx.suggestedCustomer) for a human to confirm — never a
+      // silent assignment to a possibly wrong customer.
+      let guardWinnerNorm: string | null = null;
       if (bestGlobalScore > 0 && bestGlobalScore < 85) {
-        const tiedCandidates = new Map<string, { active: boolean; sheetMatch: boolean }>();
+        const tiedCandidates = new Map<
+          string,
+          { active: boolean; sheetMatch: boolean; evidence: number; name: string }
+        >();
         for (const item of tier1Scored) {
           if (item.score !== bestGlobalScore) continue;
           const normK = normalizeArabicName(item.cust.customerName);
@@ -2863,7 +3038,8 @@ export async function getLiveCashFlowData(options?: {
             meta?.isKhalis
           );
           const sheetMatch = Math.abs((item.cust.collectedFromSheet || 0) - tx.amount) < 1;
-          tiedCandidates.set(normK, { active, sheetMatch });
+          const evidence = treasuryEvidenceScore(tx.amount, txDate, item.cust, weekInfo.weekStart, weekInfo.weekEnd);
+          tiedCandidates.set(normK, { active, sheetMatch, evidence, name: item.cust.customerName });
         }
         for (const item of tier2Scored) {
           if (item.score !== bestGlobalScore) continue;
@@ -2876,14 +3052,36 @@ export async function getLiveCashFlowData(options?: {
             item.mc.isKhalis
           );
           const sheetMatch = Math.abs((Number(item.mc.collectedFromSheet) || 0) - tx.amount) < 1;
-          tiedCandidates.set(normK, { active, sheetMatch });
+          const evidence = treasuryEvidenceScore(
+            tx.amount,
+            txDate,
+            { ...item.mc, expectedAmount: Number(item.mc.currentBalance) || 0 },
+            weekInfo.weekStart,
+            weekInfo.weekEnd
+          );
+          tiedCandidates.set(normK, { active, sheetMatch, evidence, name: item.mc.customerName });
         }
 
         const hasUniqueSheetMatch = Array.from(tiedCandidates.values()).filter((v) => v.sheetMatch).length === 1;
         const activeCount = Array.from(tiedCandidates.values()).filter((v) => v.active).length;
         if (!hasUniqueSheetMatch && (activeCount >= 2 || (activeCount === 0 && tiedCandidates.size >= 2))) {
-          unmatchedTreasuryTx.push(tx);
-          continue;
+          const ranked = Array.from(tiedCandidates.entries())
+            .map(([key, v]) => ({ key, ...v }))
+            .sort((a, b) => b.evidence - a.evidence || Number(b.sheetMatch) - Number(a.sheetMatch));
+          const top = ranked[0];
+          const second = ranked[1];
+          if (top && second && top.evidence - second.evidence >= 5) {
+            // Evidence breaks the tie: restrict the assignment below to this winner.
+            guardWinnerNorm = top.key;
+          } else {
+            // Evidence cannot break the tie: keep the best candidate as a SUGGESTION
+            // on the unmatched transaction instead of silently assigning it.
+            tx.suggestedCustomer = top?.name;
+            tx.matchConfidence = bestGlobalScore;
+            tx.matchSource = "suggested";
+            unmatchedTreasuryTx.push(tx);
+            continue;
+          }
         }
       }
 
@@ -2893,6 +3091,14 @@ export async function getLiveCashFlowData(options?: {
         bestTier1Score > 0 && bestTier1Score >= bestTier2Score
           ? tier1Scored.filter((item) => item.score === bestTier1Score).map((item) => item.cust)
           : [];
+
+      // FLEXIBLE: if the Ambiguity Guard's evidence tiebreak picked a winner,
+      // restrict Tier 1 claiming to that winner only.
+      if (guardWinnerNorm) {
+        candidateCusts = candidateCusts.filter(
+          (c) => normalizeArabicName(c.customerName) === guardWinnerNorm
+        );
+      }
 
       if (bestTier1Score < 85 && candidateCusts.length > 0) {
         const tier1HasActive = candidateCusts.some((c) => {
@@ -2918,6 +3124,11 @@ export async function getLiveCashFlowData(options?: {
           const aExact = (cleanA === cleanDesc || a.customerName === resolveTreasuryCustomerAlias(tx.description)) ? 1 : 0;
           const bExact = (cleanB === cleanDesc || b.customerName === resolveTreasuryCustomerAlias(tx.description)) ? 1 : 0;
           if (bExact !== aExact) return bExact - aExact;
+
+          // FLEXIBLE: amount/due-date evidence outranks the remaining tiebreaks.
+          const aEv = treasuryEvidenceScore(tx.amount, txDate, a, weekInfo.weekStart, weekInfo.weekEnd);
+          const bEv = treasuryEvidenceScore(tx.amount, txDate, b, weekInfo.weekStart, weekInfo.weekEnd);
+          if (bEv !== aEv) return bEv - aEv;
 
           const aSheetMatch = Math.abs((a.collectedFromSheet || 0) - tx.amount) < 1 ? 1 : 0;
           const bSheetMatch = Math.abs((b.collectedFromSheet || 0) - tx.amount) < 1 ? 1 : 0;
@@ -2964,6 +3175,9 @@ export async function getLiveCashFlowData(options?: {
         cust.treasuryTransactions = cust.treasuryTransactions || [];
         cust.treasuryTransactions.push(tx);
         tx.matchedCustomer = cust.customerName;
+        tx.matchConfidence = bestGlobalScore;
+        tx.matchSource =
+          bestGlobalScore >= 85 ? "exact" : guardWinnerNorm ? "evidence" : "flexible";
         matched = true;
         break;
       }
@@ -2977,6 +3191,24 @@ export async function getLiveCashFlowData(options?: {
         if (!matchedMasterName && tier2Scored.length > 0) {
           const sortedTier2 = [...tier2Scored].sort((a, b) => {
             if (b.score !== a.score) return b.score - a.score;
+            // FLEXIBLE: amount/due-date evidence outranks balance when scores tie.
+            // A guard winner (evidence tiebreak) is preferred above all else.
+            if (guardWinnerNorm) {
+              const aW = normalizeArabicName(a.mc.customerName) === guardWinnerNorm ? 1 : 0;
+              const bW = normalizeArabicName(b.mc.customerName) === guardWinnerNorm ? 1 : 0;
+              if (bW !== aW) return bW - aW;
+            }
+            const aEv = treasuryEvidenceScore(
+              tx.amount, txDate,
+              { ...a.mc, expectedAmount: Number(a.mc.currentBalance) || 0 },
+              weekInfo.weekStart, weekInfo.weekEnd
+            );
+            const bEv = treasuryEvidenceScore(
+              tx.amount, txDate,
+              { ...b.mc, expectedAmount: Number(b.mc.currentBalance) || 0 },
+              weekInfo.weekStart, weekInfo.weekEnd
+            );
+            if (bEv !== aEv) return bEv - aEv;
             const aBal = Number(a.mc.currentBalance) || 0;
             const bBal = Number(b.mc.currentBalance) || 0;
             const aActive = isActiveDebtor(aBal, 0, a.mc.notes, a.mc.isKhalis) ? 1 : 0;
@@ -3018,6 +3250,9 @@ export async function getLiveCashFlowData(options?: {
               existingInBase.treasuryTransactions.push(tx);
             }
             tx.matchedCustomer = existingInBase.customerName;
+            tx.matchConfidence = bestGlobalScore;
+            tx.matchSource =
+              bestGlobalScore >= 85 ? "exact" : guardWinnerNorm ? "evidence" : "flexible";
             matched = true;
           } else {
             const custName = validCustName;
@@ -3075,6 +3310,9 @@ export async function getLiveCashFlowData(options?: {
 
             baseCustomers.push(newCust);
             tx.matchedCustomer = custName;
+            tx.matchConfidence = bestGlobalScore;
+            tx.matchSource =
+              bestGlobalScore >= 85 ? "exact" : guardWinnerNorm ? "evidence" : "flexible";
             matched = true;
           }
         } else {
@@ -3087,6 +3325,8 @@ export async function getLiveCashFlowData(options?: {
             cashCust.treasuryTransactions = cashCust.treasuryTransactions || [];
             cashCust.treasuryTransactions.push(tx);
             tx.matchedCustomer = cashCust.customerName;
+            tx.matchConfidence = bestGlobalScore;
+            tx.matchSource = "cash";
             matched = true;
           }
         }
