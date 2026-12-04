@@ -33,6 +33,8 @@ import {
   tryAutoUnlockVault,
 } from "./vault-crypto";
 import { callLlmWithTools, LlmClientError } from "./llm-client";
+import { verifyLlmAnswerNumbers } from "./answer-verify";
+import { appendAgentQueryLog } from "./query-log";
 
 export interface AskAgentOptions {
   forceAi?: boolean;
@@ -108,6 +110,18 @@ async function runAiPath(
     const reason = vaultStatus.isLocked
       ? "الخزنة المحلية مقفلة برمز PIN. افتح تبويب الإعدادات لإدخال الـ PIN أو استخدم الأسئلة الرقمية المباشرة مجاناً (0 توكنز)."
       : "لم يتم حفظ مفتاح AI API محلياً بعد. أضف المفتاح في الإعدادات (أو الصقه في المحادثة) لتفعيل التحليل الاستشاري.";
+    // A factual lookup (e.g. a customer statement) that reached here means
+    // the deterministic engine could not answer it and no AI is available:
+    // say so plainly instead of returning a generic digest summary (which
+    // contains an unrelated inventory line) as if it were the answer.
+    if (!isAdvisoryQuery(normalizeQueryText(prompt))) {
+      return {
+        answer: `${reason}\n\nلم أستطع إحضار الإجابة المطلوبة: البيانات المحلية غير متاحة أو لم يتم العثور على المطلوب، والتحليل بالذكاء الاصطناعي غير متاح حالياً.`,
+        source: "fallback",
+        section: options.section,
+        errorCode: "NO_KEY",
+      };
+    }
     const summary = buildDigestFallbackSummary(digest);
     return {
       answer: summary
@@ -150,17 +164,29 @@ async function runAiPath(
       history: options.history,
     });
 
+    // Point 5: verify every significant number in the LLM answer against
+    // the tool results/digest before display. Unverifiable numbers are
+    // flagged with a warning line, never silently dropped. Deterministic
+    // answers never pass through here.
+    const verified = verifyLlmAnswerNumbers(out.text, {
+      digest,
+      prompt,
+      table: out.table,
+      kpis: out.kpis,
+      anomalies: out.anomalies,
+    });
+
     const actions = sanitizeReadOnlyActions(out.actions, readOnlyMode);
     if (!actions.some((a) => a.type === "copy_whatsapp")) {
       actions.push({
         type: "copy_whatsapp",
         label: "نسخ لواتساب",
-        text: out.text,
+        text: verified.text,
       });
     }
 
     return {
-      answer: out.text,
+      answer: verified.text,
       source: "llm",
       section: options.section,
       table: out.table,
@@ -179,6 +205,16 @@ async function runAiPath(
             "NETWORK",
             err instanceof Error ? err.message : String(err),
           );
+    // Same rule as the no-key branch: a factual lookup must not be answered
+    // with a generic digest summary containing an unrelated inventory line.
+    if (!isAdvisoryQuery(normalizeQueryText(prompt))) {
+      return {
+        answer: classified.message,
+        source: "fallback",
+        section: options.section,
+        errorCode: classified.code,
+      };
+    }
     const summary = buildDigestFallbackSummary(digest);
     return {
       answer: summary
@@ -192,12 +228,48 @@ async function runAiPath(
 }
 
 /**
- * Primary hybrid router entry point:
+ * Inner router logic:
  * 1) Attempts 0-token deterministic execution inside the Web Worker unless forceAi is set.
  * 2) Attempts 0-token direct SQLite source search (/source-db/search) for factual/historical lookups.
  * 3) Escalates advisory/why/opinion/ambiguous queries (or forceAi) to LLM with compact digest & tools.
  */
+/**
+ * Primary hybrid router entry point (logging wrapper, point 7):
+ * records one local-only log entry per query (path, section, model, tokens,
+ * latency, error) and delegates to askAgentInner. The log never leaves the
+ * device and never affects the answer.
+ */
 export async function askAgent(
+  input: string,
+  options: AskAgentOptions = {},
+): Promise<AgentQueryResult> {
+  const started = Date.now();
+  try {
+    const result = await askAgentInner(input, options);
+    appendAgentQueryLog({
+      question: String(input || "").slice(0, 80),
+      path: String(result.source || "unknown"),
+      section:
+        typeof result.section === "string" ? result.section : undefined,
+      model: result.usedModel,
+      provider: result.usedProvider,
+      tokens: result.tokenUsage?.totalTokens,
+      latencyMs: Date.now() - started,
+      errorCode: result.errorCode,
+    });
+    return result;
+  } catch (err) {
+    appendAgentQueryLog({
+      question: String(input || "").slice(0, 80),
+      path: "error",
+      latencyMs: Date.now() - started,
+      errorCode: err instanceof Error ? err.message.slice(0, 80) : "error",
+    });
+    throw err;
+  }
+}
+
+async function askAgentInner(
   input: string,
   options: AskAgentOptions = {},
 ): Promise<AgentQueryResult> {

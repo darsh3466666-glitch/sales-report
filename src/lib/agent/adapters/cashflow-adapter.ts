@@ -8,6 +8,10 @@ import {
   type SectionAdapter,
 } from "../types";
 import { normalizeArabicName } from "../anomaly-engine";
+import {
+  computeCashflowSummary,
+  type ComputedCashflowSummary,
+} from "../cashflow-computed";
 
 function getCashflowGoal(context: AgentToolContext, cf: any): number {
   const override = context.datasets?.cashflowGoalOverride as
@@ -23,9 +27,38 @@ function getCashflowGoal(context: AgentToolContext, cf: any): number {
   return Number(cf?.weeklyGoal) || Number(cfg?.weeklyGoal) || 4_000_000;
 }
 
-function getEffectiveTotals(cf: any, weeklyGoal: number) {
-  const totalExpected = Number(cf?.totalExpected) || 0;
-  const totalCollected = Number(cf?.totalCollected) || 0;
+// The raw cashflow_data.json carries STALE totals (totalCollected = 7,105):
+// the real collection only exists after the treasury-matching loop. Recompute
+// it once per dataset object (the matching loop is pure over the snapshot).
+const computedCache = new WeakMap<
+  object,
+  { goal: number; summary: ComputedCashflowSummary | null }
+>();
+
+export function getComputedCashflow(
+  context: AgentToolContext,
+): ComputedCashflowSummary | null {
+  const cf = context.datasets?.cashflow as any;
+  if (!cf || typeof cf !== "object") return null;
+  const goal = getCashflowGoal(context, cf);
+  const cached = computedCache.get(cf);
+  if (cached && cached.goal === goal) return cached.summary;
+  const summary = computeCashflowSummary(cf, goal);
+  computedCache.set(cf, { goal, summary });
+  return summary;
+}
+
+function getEffectiveTotals(
+  cf: any,
+  weeklyGoal: number,
+  computed?: ComputedCashflowSummary | null,
+) {
+  // Prefer the recomputed (matched) totals; fall back to the raw file totals
+  // only if the matching computation is unavailable.
+  const totalExpected =
+    (computed?.totalExpected ?? Number(cf?.totalExpected)) || 0;
+  const totalCollected =
+    (computed?.totalCollected ?? Number(cf?.totalCollected)) || 0;
   const remainingToTarget = Math.max(0, weeklyGoal - totalCollected);
   const collectionRate = totalExpected > 0 ? totalCollected / totalExpected : 0;
   return { totalExpected, totalCollected, remainingToTarget, collectionRate };
@@ -38,11 +71,12 @@ export function buildCashflowDigest(
   if (!cf || typeof cf !== "object") return null;
 
   const weeklyGoal = getCashflowGoal(context, cf);
+  const computed = getComputedCashflow(context);
   const { totalExpected, totalCollected, remainingToTarget, collectionRate } =
-    getEffectiveTotals(cf, weeklyGoal);
+    getEffectiveTotals(cf, weeklyGoal, computed);
   const refDate = String(cf.reportDate || cf.weekStart || "");
-  const customers = Array.isArray(cf.customers) ? cf.customers : [];
-  const overdueCount = customers.filter(
+  const customers = computed?.customers ?? (Array.isArray(cf.customers) ? cf.customers : []);
+  const overdueCount = computed?.overdueCount ?? customers.filter(
     (c: any) =>
       c?.dueDate &&
       refDate &&
@@ -77,8 +111,34 @@ export function scanCashflowAnomalies(
     ? cf.masterCustomers
     : [];
   const weeklyGoal = getCashflowGoal(context, cf);
+  const computed = getComputedCashflow(context);
   const { totalExpected, totalCollected, remainingToTarget } =
-    getEffectiveTotals(cf, weeklyGoal);
+    getEffectiveTotals(cf, weeklyGoal, computed);
+
+  // 1. Overdue customers, computed from the matched cashflow summary
+  // (due date before the report date, still owing, <90% collected).
+  // These are the cf_overdue_* anomalies get_cashflow_overdue filters on.
+  const overdueList = computed?.overdue ?? [];
+  for (const o of overdueList) {
+    const slug = normalizeArabicName(o.customerName)
+      .replace(/\s+/g, "_")
+      .slice(0, 40);
+    anomalies.push({
+      id: `cf_overdue_${cf.weekStart || refDate}_${slug}`,
+      section: "cashflow",
+      category: "cashflow_overdue",
+      severity: "warning",
+      title: `عميل متأخر عن الاستحقاق: ${o.customerName}`,
+      message: `العميل ${o.customerName} متأخر عن موعد الاستحقاق ${o.dueDate}، والمتبقي عليه ${Math.round(o.remaining).toLocaleString("en-US")} ج.م من متوقع ${Math.round(o.expected).toLocaleString("en-US")} ج.م.`,
+      entityName: String(o.customerName),
+      customerName: String(o.customerName),
+      date: o.dueDate,
+      metricValue: o.remaining,
+      baselineValue: o.expected,
+      unit: "ج.م",
+      route: "/cashflow",
+    });
+  }
 
   // 2. Pinned override > live balance
   for (const c of customers) {
@@ -229,9 +289,13 @@ const getCashflowStatusTool: AgentToolDefinition = {
     }
 
     const weeklyGoal = getCashflowGoal(context, cf);
+    const computed = getComputedCashflow(context);
     const { totalExpected, totalCollected, remainingToTarget, collectionRate } =
-      getEffectiveTotals(cf, weeklyGoal);
-    const customers = Array.isArray(cf.customers) ? cf.customers : [];
+      getEffectiveTotals(cf, weeklyGoal, computed);
+    const customers =
+      computed?.customers ?? (Array.isArray(cf.customers) ? cf.customers : []);
+    const weekStart = computed?.weekStart || cf.weekStart;
+    const weekEnd = computed?.weekEnd || cf.weekEnd;
     const limit = Math.max(1, Math.min(60, Number(args.limit) || 15));
     const sorted = [...customers]
       .sort(
@@ -241,7 +305,7 @@ const getCashflowStatusTool: AgentToolDefinition = {
       .slice(0, limit);
 
     const table: ExportTableSpec = {
-      title: `جدول التدفقات النقدية (${cf.weekStart} إلى ${cf.weekEnd})`,
+      title: `جدول التدفقات النقدية (${weekStart} إلى ${weekEnd})`,
       subtitle: `المستهدف ${Math.round(weeklyGoal).toLocaleString("en-US")} ج.م | المحصل ${Math.round(totalCollected).toLocaleString("en-US")} ج.م`,
       sheetName: "الكاش فلو",
       columns: [
@@ -267,7 +331,7 @@ const getCashflowStatusTool: AgentToolDefinition = {
       weeklyGoal > 0 ? ((totalCollected / weeklyGoal) * 100).toFixed(1) : "0.0";
 
     return {
-      answer: `دورة الكاش فلو (${cf.weekStart} إلى ${cf.weekEnd}): المستهدف ${Math.round(weeklyGoal).toLocaleString("en-US")} ج.م، المتوقع تحصيله ${Math.round(totalExpected).toLocaleString("en-US")} ج.م، المحصل ${Math.round(totalCollected).toLocaleString("en-US")} ج.م (${goalPct}% من المستهدف و${pct}% من المتوقع)، المتبقي للمستهدف ${Math.round(remainingToTarget).toLocaleString("en-US")} ج.م.`,
+      answer: `دورة الكاش فلو (${weekStart} إلى ${weekEnd}): المستهدف ${Math.round(weeklyGoal).toLocaleString("en-US")} ج.م، المتوقع تحصيله ${Math.round(totalExpected).toLocaleString("en-US")} ج.م، المحصل ${Math.round(totalCollected).toLocaleString("en-US")} ج.م (${goalPct}% من المستهدف و${pct}% من المتوقع)، المتبقي للمستهدف ${Math.round(remainingToTarget).toLocaleString("en-US")} ج.م.`,
       source: "deterministic",
       section: "cashflow",
       kpis: [
@@ -320,9 +384,16 @@ const getCashflowOverdueTool: AgentToolDefinition = {
     const cf = context.datasets?.cashflow as any;
     const overdue = anomalies.filter((a) => a.id.startsWith("cf_overdue_"));
 
+    const names = overdue
+      .map(
+        (a) =>
+          `${a.customerName || a.entityName} (استحقاق ${a.date}، متبقٍ ${Math.round(Number(a.metricValue) || 0).toLocaleString("en-US")} ج.م)`,
+      )
+      .join("، ");
+
     return {
       answer: overdue.length
-        ? `يوجد ${overdue.length} عميل متأخر عن موعد الاستحقاق في الكاش فلو، وإجمالي تنبيهات الكاش فلو ${anomalies.length}.`
+        ? `يوجد ${overdue.length} عميل متأخر عن موعد الاستحقاق في الكاش فلو: ${names}.`
         : "لا يوجد عملاء متأخرون عن السداد في دورة الكاش فلو الحالية.",
       source: "deterministic",
       section: "cashflow",

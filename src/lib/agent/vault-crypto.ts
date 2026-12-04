@@ -515,6 +515,82 @@ async function decryptVaultWithPassphrase(
   return normalizeVaultPayload(parsed);
 }
 
+/**
+ * Chat-history encryption (point 3): the agent chat history contains real
+ * business numbers, so it must not sit as plaintext JSON in localStorage.
+ * These helpers encrypt arbitrary text with the same device-bound
+ * AES-256-GCM/PBKDF2 crypto as the vault's device mode (300k iterations).
+ * Honest limitation: the device passphrase seed itself lives (obfuscated) in
+ * localStorage, so this stops casual inspection of stored history, not a
+ * determined attacker with full device access. A PIN-keyed variant is not
+ * possible here because the PIN is never persisted. Returns null when
+ * WebCrypto is unavailable instead of throwing.
+ */
+export async function encryptHistoryText(
+  plaintext: string,
+): Promise<string | null> {
+  try {
+    const subtle = getSubtleCrypto();
+    const salt = getRandomBytes(SALT_BYTES);
+    const iv = getRandomBytes(IV_BYTES);
+    const key = await deriveAesKey(
+      getOrCreateDevicePassphrase(),
+      salt,
+      PBKDF2_ITERATIONS,
+      ["encrypt"],
+    );
+    const encryptedBuf = await subtle.encrypt(
+      { name: "AES-GCM", iv },
+      key,
+      new TextEncoder().encode(plaintext),
+    );
+    return JSON.stringify({
+      v: 1,
+      salt: bytesToBase64(salt),
+      iv: bytesToBase64(iv),
+      ct: bytesToBase64(new Uint8Array(encryptedBuf)),
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function decryptHistoryText(
+  ciphertext: string,
+): Promise<string | null> {
+  try {
+    const parsed = JSON.parse(ciphertext) as {
+      v?: number;
+      salt?: string;
+      iv?: string;
+      ct?: string;
+    };
+    if (
+      parsed?.v !== 1 ||
+      typeof parsed.salt !== "string" ||
+      typeof parsed.iv !== "string" ||
+      typeof parsed.ct !== "string"
+    ) {
+      return null;
+    }
+    const subtle = getSubtleCrypto();
+    const key = await deriveAesKey(
+      getOrCreateDevicePassphrase(),
+      base64ToBytes(parsed.salt),
+      PBKDF2_ITERATIONS,
+      ["decrypt"],
+    );
+    const decryptedBuf = await subtle.decrypt(
+      { name: "AES-GCM", iv: base64ToBytes(parsed.iv) },
+      key,
+      base64ToBytes(parsed.ct),
+    );
+    return new TextDecoder().decode(decryptedBuf);
+  } catch {
+    return null;
+  }
+}
+
 function readEnvelope(): EncryptedVaultEnvelope | null {
   const raw = readStore("local", VAULT_STORAGE_KEY);
   if (!raw) return null;

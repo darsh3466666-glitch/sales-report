@@ -6,6 +6,7 @@ import {
   EyeOff,
   Gauge,
   KeyRound,
+  ListChecks,
   Lock,
   Plus,
   RotateCcw,
@@ -57,6 +58,11 @@ import {
   type FreellmTunnelInfo,
 } from "@/lib/agent/settings-sync";
 import { fetchTelegramChatId, sendTelegramAlert } from "@/lib/agent/llm-client";
+import {
+  clearAgentQueryLog,
+  readAgentQueryLog,
+  type AgentQueryLogEntry,
+} from "@/lib/agent/query-log";
 import { refreshAgentSection } from "@/lib/agent/data-hub";
 import { TARGET_PRICING_PRODUCTS } from "@/components/dashboard/daily-pricing/pricing-types";
 import { fmtNumber } from "@/lib/formatters";
@@ -119,6 +125,12 @@ export function AgentSettingsTab() {
   const [overrideProduct, setOverrideProduct] = useState<string>(
     TARGET_PRICING_PRODUCTS[0],
   );
+
+  // 3. Local-only query log (point 7): last 100 bot queries, never synced.
+  const [queryLog, setQueryLog] = useState<AgentQueryLogEntry[]>(() =>
+    readAgentQueryLog(),
+  );
+  const [showQueryLog, setShowQueryLog] = useState(false);
   const [overrideMin, setOverrideMin] = useState("");
   const [overrideMax, setOverrideMax] = useState("");
   const [overrideWholesaleMin, setOverrideWholesaleMin] = useState("");
@@ -1480,6 +1492,88 @@ export function AgentSettingsTab() {
             {savingPricing ? "جاري المزامنة..." : "حفظ ومزامنة إعدادات التسعير"}
           </span>
         </button>
+      </section>
+
+      {/* Section: Local-only query log (point 7) — last 100 queries, on-device only */}
+      <section className="rounded-2xl border border-border/50 bg-card p-4 space-y-3 shadow-xs">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            <div className="p-2 rounded-xl bg-primary/15 text-primary">
+              <ListChecks className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm sm:text-base font-black text-foreground">
+                سجل استعلامات البوت (محلي فقط)
+              </h3>
+              <p className="text-[11px] font-semibold text-muted-foreground">
+                آخر {queryLog.length} استعلام — المسار والأداة والموديل والتوكنز
+                والزمن. محفوظ على الجهاز فقط ولا يُزامَن.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setQueryLog(readAgentQueryLog());
+                setShowQueryLog((v) => !v);
+              }}
+              className="min-h-[38px] px-2.5 py-1 rounded-xl text-xs font-extrabold bg-card border border-border/50 hover:border-primary text-foreground inline-flex items-center gap-1 cursor-pointer"
+            >
+              {showQueryLog ? "إخفاء" : "عرض"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                clearAgentQueryLog();
+                setQueryLog([]);
+                toast.success("تم مسح سجل الاستعلامات");
+              }}
+              className="min-h-[38px] px-2.5 py-1 rounded-xl text-xs font-extrabold bg-card border border-border/50 hover:border-destructive text-foreground inline-flex items-center gap-1 cursor-pointer"
+              title="مسح سجل الاستعلامات المحلي"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>مسح</span>
+            </button>
+          </div>
+        </div>
+        {showQueryLog &&
+          (queryLog.length === 0 ? (
+            <p className="text-xs font-semibold text-muted-foreground">
+              لا توجد استعلامات مسجلة بعد.
+            </p>
+          ) : (
+            <div className="space-y-1.5 max-h-72 overflow-y-auto">
+              {[...queryLog].reverse().map((entry, idx) => (
+                <div
+                  key={`${entry.ts}-${idx}`}
+                  className="rounded-xl border border-border/40 bg-[var(--surface-elevated)] px-3 py-2 text-[11px] font-semibold text-foreground"
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="font-black">{entry.question}</span>
+                    <span className="text-muted-foreground">
+                      {new Date(entry.ts).toLocaleString("en-GB", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        day: "2-digit",
+                        month: "2-digit",
+                      })}
+                    </span>
+                  </div>
+                  <div className="text-muted-foreground mt-0.5">
+                    المسار: {entry.path}
+                    {entry.section ? ` • القسم: ${entry.section}` : ""}
+                    {entry.model ? ` • الموديل: ${entry.model}` : ""}
+                    {entry.tokens !== undefined
+                      ? ` • التوكنز: ${entry.tokens}`
+                      : ""}
+                    {` • الزمن: ${entry.latencyMs}ms`}
+                    {entry.errorCode ? ` • خطأ: ${entry.errorCode}` : ""}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ))}
       </section>
     </div>
   );

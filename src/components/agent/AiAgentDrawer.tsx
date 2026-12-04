@@ -29,7 +29,9 @@ import type {
 } from "@/lib/agent/types";
 import {
   addOrUpdateCloudKey,
+  decryptHistoryText,
   detectAndExtractApiKey,
+  encryptHistoryText,
   getUnlockedVaultSync,
   getVaultStatus,
   hasAnyConfiguredAiKey,
@@ -92,11 +94,20 @@ const QUICK_PROMPTS = [
   "أعلى 10 عملاء مديونية",
 ];
 
+const HISTORY_ENCRYPTED_MARKER = '"enc":1';
+
+/**
+ * Synchronous load for the legacy plaintext format only. Encrypted history
+ * (marker `"enc":1`) is loaded asynchronously by loadEncryptedChatHistory()
+ * on mount, so an undecryptable or corrupt entry never crashes the drawer —
+ * it simply starts empty.
+ */
 function loadChatHistory(): ChatMessage[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(CHAT_HISTORY_KEY);
     if (!raw) return [];
+    if (raw.includes(HISTORY_ENCRYPTED_MARKER)) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed.slice(-MAX_CHAT_MESSAGES);
@@ -105,21 +116,58 @@ function loadChatHistory(): ChatMessage[] {
   }
 }
 
+async function loadEncryptedChatHistory(): Promise<ChatMessage[] | null> {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(CHAT_HISTORY_KEY);
+    if (!raw || !raw.includes(HISTORY_ENCRYPTED_MARKER)) return null;
+    const envelope = JSON.parse(raw) as { data?: string };
+    if (typeof envelope.data !== "string") return null;
+    const decrypted = await decryptHistoryText(envelope.data);
+    if (!decrypted) return null;
+    const parsed = JSON.parse(decrypted);
+    if (!Array.isArray(parsed)) return null;
+    return parsed.slice(-MAX_CHAT_MESSAGES);
+  } catch {
+    return null;
+  }
+}
+
 function saveChatHistory(messages: ChatMessage[]): void {
   if (typeof window === "undefined") return;
   const trimmed = messages.slice(-MAX_CHAT_MESSAGES);
-  try {
-    window.localStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(trimmed));
-  } catch {
+  const storePlain = (msgs: ChatMessage[]) => {
     try {
-      window.localStorage.setItem(
-        CHAT_HISTORY_KEY,
-        JSON.stringify(trimmed.slice(-10)),
-      );
+      window.localStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(msgs));
     } catch {
-      // Ignore storage quota errors
+      try {
+        window.localStorage.setItem(
+          CHAT_HISTORY_KEY,
+          JSON.stringify(msgs.slice(-10)),
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
     }
-  }
+  };
+  // Prefer AES-256-GCM device-keyed encryption; fall back to the legacy
+  // plaintext format when WebCrypto is unavailable (never lose history).
+  void encryptHistoryText(JSON.stringify(trimmed))
+    .then((encrypted) => {
+      if (!encrypted) {
+        storePlain(trimmed);
+        return;
+      }
+      try {
+        window.localStorage.setItem(
+          CHAT_HISTORY_KEY,
+          JSON.stringify({ enc: 1, data: encrypted }),
+        );
+      } catch {
+        storePlain(trimmed);
+      }
+    })
+    .catch(() => storePlain(trimmed));
 }
 
 function makeMessageId(): string {
@@ -167,6 +215,10 @@ export function AiAgentDrawer({
   const [messages, setMessages] = useState<ChatMessage[]>(() =>
     loadChatHistory(),
   );
+  // True once the async encrypted-history load has resolved. The save
+  // effect must wait for it, or it would overwrite stored history with the
+  // still-empty initial state before decryption finishes.
+  const [historyHydrated, setHistoryHydrated] = useState(false);
   const messagesRef = useRef<ChatMessage[]>(messages);
   messagesRef.current = messages;
   const [input, setInput] = useState("");
@@ -210,8 +262,21 @@ export function AiAgentDrawer({
   }, [refreshLocalKeyStatus]);
 
   useEffect(() => {
+    let cancelled = false;
+    void loadEncryptedChatHistory().then((msgs) => {
+      if (cancelled) return;
+      if (msgs) setMessages(msgs);
+      setHistoryHydrated(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!historyHydrated) return;
     saveChatHistory(messages);
-  }, [messages]);
+  }, [messages, historyHydrated]);
 
   useEffect(() => {
     if (!open) return;

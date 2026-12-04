@@ -19,7 +19,10 @@ import {
   salesAdapter,
   wireDefaultAdapters,
 } from "./adapters";
-import { scanCashflowAnomalies } from "./adapters/cashflow-adapter";
+import {
+  getComputedCashflow,
+  scanCashflowAnomalies,
+} from "./adapters/cashflow-adapter";
 import {
   isExcludedInventoryItem,
   scanInventoryAnomalies,
@@ -29,16 +32,24 @@ import {
   mapToTargetPricingProduct,
   normalizeRawProductName,
 } from "@/components/dashboard/daily-pricing/pricing-types";
+import {
+  hasArabicTerm,
+  isAdvisoryQuery,
+  isExplicitSourceDbIntent,
+  normalizeQueryText,
+  stripArabicTerms,
+} from "./query-intent";
 
-export function normalizeQueryText(input: string): string {
-  return normalizeArabicName(input)
-    .replace(/[؟?!.,،؛:]/g, " ")
-    .replace(/ذ/g, "ز")
-    .replace(/ظ/g, "ض")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase();
-}
+// Re-exported so existing importers (hybrid-router, source-db, eval harness)
+// keep importing these from query-engine.ts unchanged.
+export {
+  hasArabicTerm,
+  isAdvisoryQuery,
+  isExplicitSourceDbIntent,
+  normalizeQueryText,
+  stripArabicTerms,
+};
+
 
 function stripCustomerHonorifics(norm: string): string {
   return norm
@@ -206,134 +217,10 @@ export function attachStandardActions(
   return { ...result, actions };
 }
 
-const ARABIC_MONTH_TO_NUM: Record<string, string> = {
-  يناير: "01",
-  فبراير: "02",
-  مارس: "03",
-  ابريل: "04",
-  أبريل: "04",
-  مايو: "05",
-  يونيو: "06",
-  يونية: "06",
-  يوليو: "07",
-  يولية: "07",
-  اغسطس: "08",
-  أغسطس: "08",
-  سبتمبر: "09",
-  اكتوبر: "10",
-  أكتوبر: "10",
-  نوفمبر: "11",
-  ديسمبر: "12",
-};
 
-export function isExplicitSourceDbIntent(
-  norm: string,
-  reports: any[],
-): boolean {
-  const sourceKeywords = [
-    "اول السنه",
-    "بدايه السنه",
-    "من اول السنه",
-    "سعر قديم",
-    "اسعار قديمه",
-    "اسعار السنه",
-    "فاتوره قديمه",
-    "فواتير قديمه",
-    "الملفات المصدر",
-    "ملفات المصدر",
-    "ملف المصدر",
-    "في الاكسيل",
-    "من الاكسيل",
-    "شيت تحصيل",
-    "اخر فاتوره لعميل",
-    "تقرير حركه الاصناف",
-    "ابحث في المصدر",
-    "دور في المصدر",
-  ];
-  if (sourceKeywords.some((k) => norm.includes(k))) return true;
 
-  const isoMatch = norm.match(/\b(\d{4}-\d{2}(?:-\d{2})?)\b/);
-  if (isoMatch && Array.isArray(reports) && reports.length > 0) {
-    const token = isoMatch[1];
-    const existsInReports = reports.some((r) =>
-      String(r?.report?.report_date || "").startsWith(token),
-    );
-    if (!existsInReports) return true;
-  }
 
-  const currentYear = String(
-    reports?.[0]?.report?.report_date || new Date().toISOString(),
-  ).slice(0, 4);
-  for (const [mName, mNum] of Object.entries(ARABIC_MONTH_TO_NUM)) {
-    if (norm.includes(normalizeQueryText(mName))) {
-      const ym = `${currentYear}-${mNum}`;
-      const exists = (reports || []).some((r) =>
-        String(r?.report?.report_date || "").startsWith(ym),
-      );
-      if (!exists) return true;
-    }
-  }
 
-  return false;
-}
-
-export function isAdvisoryQuery(norm: string): boolean {
-  const advisoryTokens = [
-    "ليه",
-    "لماذا",
-    "ايه رايك",
-    "ما رايك",
-    "رايك",
-    "نصيحه",
-    "نصيحتك",
-    "اقترح",
-    "توصيه",
-    "توصيات",
-    "توقع",
-    "توقعات",
-    "خطه",
-    "استراتيجيه",
-    "اشرح",
-    "فسر",
-    "حلل",
-    "تحليل",
-    "كيف نحسن",
-    "ازاي نزود",
-    "نعمل ايه",
-    "اسباب",
-    "السبب",
-  ];
-  return advisoryTokens.some((tok) => norm.includes(tok));
-}
-
-function hasArabicTerm(norm: string, terms: string[]): boolean {
-  for (const term of terms) {
-    if (term.includes(" ")) {
-      if (norm.includes(term)) return true;
-      continue;
-    }
-    const esc = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const re = new RegExp(`(?:^|\\s)(?:[وبلكف]?(?:ال)?)?${esc}(?=\\s|$)`, "i");
-    if (re.test(norm)) return true;
-  }
-  return false;
-}
-
-function stripArabicTerms(norm: string, terms: string[]): string {
-  let out = norm;
-  for (const term of terms) {
-    const esc = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    if (term.includes(" ")) {
-      out = out.replace(new RegExp(`(?:^|\\s)${esc}(?=\\s|$)`, "gi"), " ");
-    } else {
-      out = out.replace(
-        new RegExp(`(?:^|\\s)(?:[وبلكف]?(?:ال)?)?${esc}(?=\\s|$)`, "gi"),
-        " ",
-      );
-    }
-  }
-  return out.replace(/\s+/g, " ").trim();
-}
 
 function findMatchingCustomerName(
   queryNorm: string,
@@ -406,14 +293,17 @@ function findMatchingCustomerName(
     }
   }
 
-  // Token overlap fallback (>= 2 meaningful tokens matching in order/set)
+  // Token overlap fallback (>= 2 meaningful tokens matching in order/set).
+  // High-confidence only: EVERY query token must hit the same customer, so a
+  // query about a non-existent customer ("محمد أحمد الوهمي") never returns a
+  // merely similar customer ("محمد احمد (الوسطى)") instead of "غير متوفر".
   if (!bestName && cleanedPhrase.length >= 4) {
     const qTokens = cleanedPhrase.split(" ").filter((t) => t.length >= 3);
     if (qTokens.length >= 2) {
       for (const cand of candidates) {
         const cNorm = normalizeArabicName(cand).replace(/ذ/g, "ز");
         const hits = qTokens.filter((qt) => cNorm.includes(qt)).length;
-        if (hits >= 2 && hits > bestScore) {
+        if (hits >= 2 && hits === qTokens.length && hits > bestScore) {
           bestScore = hits;
           bestName = cand;
         }
@@ -445,6 +335,55 @@ const PRODUCT_FILLER_TERMS = [
   "اسعار",
   "سعر",
 ];
+
+const PRODUCT_REQUEST_GENERIC_WORDS = [
+  "كام",
+  "كم",
+  "بكام",
+  "في",
+  "من",
+  "اصلا",
+  "مش",
+  "موجود",
+  "موجوده",
+  "غير",
+  "قبل",
+  "كده",
+  "ده",
+  "دي",
+  "ايه",
+  "عايز",
+  "هات",
+  "اعرف",
+  "وريني",
+  "هو",
+  "هي",
+  "فين",
+  "اليوم",
+  "دليل",
+  "قايمه",
+  "قائمه",
+  "كل",
+  "جميع",
+  "اخر",
+  "الفواتير",
+  "فواتير",
+  "بيع",
+  "شراء",
+];
+
+/**
+ * True when the query names a specific product (leftover tokens after
+ * stripping price/filler/generic words) — as opposed to a genuine list
+ * intent such as "اسعار اليوم" or "دليل الاسعار" (no leftover tokens).
+ */
+function hasSpecificProductRequest(norm: string): boolean {
+  const leftover = stripArabicTerms(norm, [
+    ...PRODUCT_FILLER_TERMS,
+    ...PRODUCT_REQUEST_GENERIC_WORDS,
+  ]);
+  return leftover.length > 0;
+}
 
 function findMatchingProductName(
   rawInput: string,
@@ -1075,9 +1014,14 @@ function handleGreetingOrHelp(
     });
   }
   if (cf) {
+    // Use the recomputed (matched) collection, not the stale raw total.
+    const computedCollected =
+      (getComputedCashflow(context)?.totalCollected ??
+        Number(cf.totalCollected)) ||
+      0;
     kpis.push({
       label: "محصل الكاش فلو",
-      value: `${Math.round(Number(cf.totalCollected) || 0).toLocaleString("en-US")} ج.م`,
+      value: `${Math.round(computedCollected).toLocaleString("en-US")} ج.م`,
       tone: "success" as const,
     });
   }
@@ -1366,7 +1310,16 @@ export function executeDeterministicQuery(
     let filtered = allAnom;
     let label = "جميع التنبيهات النشطة";
 
-    if (norm.includes("وحد") && !rangeBreach) {
+    // Unit-error-only view applies ONLY when the query asks about units
+    // alone. "تنبيهات الأسعار والوحدات" asks for both, so it must fall
+    // through to the price-alerts branch below (which includes unit errors).
+    if (
+      norm.includes("وحد") &&
+      !rangeBreach &&
+      !norm.includes("اسعار") &&
+      !norm.includes("سعر") &&
+      !norm.includes("انحراف")
+    ) {
       filtered = allAnom.filter((a) => a.category === "unit_error");
       label = "أخطاء الوحدات";
     } else if (
@@ -1541,8 +1494,10 @@ export function executeDeterministicQuery(
 
   // 6. Product price range intent (14d / 60d)
   const matchedProduct = findMatchingProductName(raw, norm, reports);
-  if (
-    matchedProduct ||
+  if (matchedProduct) {
+    const prodRes = buildProductPriceResult(matchedProduct, context);
+    if (prodRes) return prodRes;
+  } else if (
     hasArabicTerm(norm, [
       "سعر",
       "اسعار",
@@ -1553,8 +1508,28 @@ export function executeDeterministicQuery(
       "تسعير",
     ])
   ) {
-    const prodRes = buildProductPriceResult(matchedProduct || "", context);
-    if (prodRes) return prodRes;
+    // No product matched with confidence. If a customer is named, the
+    // customer statement (step 7) answers it — never hijack the question
+    // with the generic price table.
+    const maybeCustomer = findMatchingCustomerName(norm, reports, cf);
+    if (!maybeCustomer) {
+      if (hasSpecificProductRequest(norm)) {
+        // A specific product was asked about but no sales for it exist:
+        // say so plainly instead of returning an unrelated price table.
+        return attachStandardActions(
+          {
+            answer:
+              "البيان غير متوفر: لم يتم العثور على مبيعات للصنف المطلوب في الفواتير، فلا يمكن تحديد سعره. تأكد من اسم الصنف وحاول مرة أخرى.",
+            source: "deterministic",
+            section: "pricing",
+          },
+          "سعر صنف غير متوفر",
+        );
+      }
+      const prodRes = buildProductPriceResult("", context);
+      if (prodRes) return prodRes;
+    }
+    // else: fall through to the customer-statement branch (step 7).
   }
 
   // 7. Customer statement / balance / history intent
@@ -1629,6 +1604,9 @@ export function executeDeterministicQuery(
       "متاخرين",
       "دوره الاسبوع",
       "نقدي وبنك",
+      "cashflow",
+      "cash flow",
+      "collection rate",
     ])
   ) {
     if (norm.includes("متاخر")) {
@@ -1779,6 +1757,72 @@ export function executeDeterministicQuery(
         ? "بالتحصيل"
         : "بالمبيعات";
 
+    // Debt ranking uses cashflow balances (the live receivables), not the
+    // single-day report: "أعلى 10 عملاء مديونية" means who owes the most.
+    if (byDebt) {
+      const cfCusts = (cf?.customers || [])
+        .filter(
+          (c: any) => c?.customerName && (Number(c.currentBalance) || 0) > 0,
+        )
+        .sort(
+          (a: any, b: any) =>
+            (Number(b.currentBalance) || 0) -
+            (Number(a.currentBalance) || 0),
+        )
+        .slice(0, n);
+      if (cfCusts.length > 0) {
+        const cfTable: ExportTableSpec = {
+          title: `أكبر ${cfCusts.length} عملاء بالمديونية (كاش فلو ${cf.weekStart} إلى ${cf.weekEnd})`,
+          sheetName: `أعلى ${cfCusts.length} عملاء`,
+          columns: [
+            { key: "customer", header: "العميل", type: "string", width: 28 },
+            {
+              key: "balance",
+              header: "الرصيد الحالي",
+              type: "currency",
+              width: 16,
+            },
+            {
+              key: "expected",
+              header: "المتوقع",
+              type: "currency",
+              width: 15,
+            },
+            { key: "dueDate", header: "الاستحقاق", type: "date", width: 13 },
+            {
+              key: "remaining",
+              header: "المتبقي",
+              type: "currency",
+              width: 15,
+            },
+          ],
+          rows: cfCusts.map((c: any) => ({
+            customer: String(c.customerName),
+            balance: Number(c.currentBalance) || 0,
+            expected: Number(c.expectedAmount) || 0,
+            dueDate: String(c.dueDate || ""),
+            remaining: Number(c.remaining) || 0,
+          })),
+        };
+        return attachStandardActions(
+          {
+            answer: `أكبر ${cfCusts.length} عملاء بالمديونية (أرصدة الكاش فلو): ${cfCusts.map((c: any, idx: number) => `${idx + 1}) ${c.customerName} (${Math.round(Number(c.currentBalance) || 0).toLocaleString("en-US")} ج.م)`).join("، ")}.`,
+            source: "deterministic",
+            section: "cashflow",
+            table: cfTable,
+            citations: [
+              {
+                label: `كاش فلو ${cf.weekStart}`,
+                section: "cashflow",
+                date: cf.reportDate,
+              },
+            ],
+          },
+          `أكبر ${cfCusts.length} عملاء بالمديونية`,
+        );
+      }
+    }
+
     const custs = (latest.customers || [])
       .filter(
         (c: any) => c?.customer_name && !isExcludedCustomer(c.customer_name),
@@ -1870,6 +1914,21 @@ export function executeDeterministicQuery(
   // 13. Contextual follow-ups ("كمل", "عايز كشف حسابه كامل", "سعره", "تفاصيله", etc.)
   const followUpRes = resolveHistoryFollowUp(norm, reports, cf, context);
   if (followUpRes) return followUpRes;
+
+  // 14. A clear customer-statement intent with no matching customer: say so
+  // plainly instead of escalating to a generic answer (or the LLM) that
+  // might answer about a merely similar customer.
+  if (norm.includes("كشف حساب")) {
+    return attachStandardActions(
+      {
+        answer:
+          "البيان غير متوفر: لم يتم العثور على عميل بهذا الاسم في التقارير أو الكاش فلو. تأكد من الاسم وحاول مرة أخرى.",
+        source: "deterministic",
+        section: "sales",
+      },
+      "كشف حساب غير متوفر",
+    );
+  }
 
   return null;
 }
