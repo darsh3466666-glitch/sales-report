@@ -161,10 +161,16 @@ export function deleteLongMemoryFact(
  * slice (never the whole store).
  */
 export function findRelevantFacts(
-  facts: LongMemoryFact[],
+  facts: LongMemoryFact[] | undefined,
   query: string,
   limit = LONG_MEMORY_LLM_FACT_LIMIT,
 ): LongMemoryFact[] {
+  // Callers (hybrid-router) pass toolContext.longMemory, which is omitted
+  // entirely when the memory is empty — so `facts` is undefined, not [].
+  // Without this guard every AI/advisory question crashed here with
+  // "Cannot read properties of undefined (reading 'map')" before the LLM
+  // was ever reached (misreported as NETWORK, 0 tokens).
+  if (!facts?.length) return [];
   const qNorm = normalizeArabicName(query).replace(/ذ/g, "ز").toLowerCase();
   const qTokens = qNorm.split(/\s+/).filter((t) => t.length >= 3);
   const scored = facts.map((f) => {
