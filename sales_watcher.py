@@ -546,7 +546,7 @@ def save_alert_sent_log(sent):
 
 
 def telegram_post_text(token, chat_id, text, dry_run=False):
-    """POST one sendMessage to the Telegram Bot API. Returns (ok, error)."""
+    """POST one sendMessage to the Telegram Bot API with transient IPv4 retry. Returns (ok, error)."""
     if dry_run:
         return True, None
     url = (
@@ -556,15 +556,20 @@ def telegram_post_text(token, chat_id, text, dry_run=False):
     )
     data = urllib.parse.urlencode(
         {'chat_id': chat_id, 'text': text[:4000]}).encode('utf-8')
-    req = urllib.request.Request(url, data=data, method='POST')
-    try:
-        with urllib.request.urlopen(req, timeout=25) as resp:
-            payload = json.loads(resp.read().decode('utf-8', 'replace'))
-        if payload.get('ok'):
-            return True, None
-        return False, str(payload.get('description') or 'Telegram API error')
-    except Exception as e:
-        return False, str(e)
+    last_err = None
+    for attempt in range(3):
+        if attempt > 0:
+            time.sleep(1.5 * attempt)
+        req = urllib.request.Request(url, data=data, method='POST')
+        try:
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                payload = json.loads(resp.read().decode('utf-8', 'replace'))
+            if payload.get('ok'):
+                return True, None
+            return False, str(payload.get('description') or 'Telegram API error')
+        except Exception as e:
+            last_err = str(e)
+    return False, last_err
 
 
 def run_alerts_compute_script(args):

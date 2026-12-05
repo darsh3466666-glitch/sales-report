@@ -97,6 +97,8 @@ import {
   formatAlertsSummaryText,
   formatLateSummaryText,
   formatLateTextBlock,
+  formatVipSummaryText,
+  formatVipTextBlock,
   isDailySendWindow,
   LATE_DETAIL_CAP,
   lateCustomerFromAnomaly,
@@ -340,7 +342,17 @@ check(
   isDailySendWindow(new Date(2026, 11, 4, 10, 15), false),
 );
 const vipTable = buildVipTableSpec(vip, TODAY);
-check("VIP table spec has 20 rows + totals", vipTable.rows.length === 20);
+check(
+  "VIP table spec has 20 rows + totals and NO required column",
+  vipTable.rows.length === 20 &&
+    !vipTable.columns.some((c) => c.key === "required") &&
+    !(vipTable.subtitle ?? "").includes("المطلوب"),
+);
+check(
+  "VIP summary & text block omit المطلوب completely",
+  !formatVipSummaryText(vip, TODAY, vip.length).includes("المطلوب") &&
+    !formatVipTextBlock(vip, TODAY, vip.length).includes("المطلوب"),
+);
 
 /* ---- 2. Due-today selector ---- */
 const dueLiveSample = selectDueTodayCustomers(cashflow, TODAY);

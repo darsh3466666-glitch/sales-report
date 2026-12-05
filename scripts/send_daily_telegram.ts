@@ -14,10 +14,21 @@
  *   npx tsx scripts/send_daily_telegram.ts --dry-run
  *   npx tsx scripts/send_daily_telegram.ts --dry-run --date 2026-12-05
  */
+import dns from "node:dns";
 import fs from "fs";
+import net from "node:net";
 import path from "path";
 import { createAgentWorkerEngine } from "../src/lib/agent/data-worker";
-import { sendTelegramAlert } from "../src/lib/agent/llm-client";
+import {
+  getTelegramChatIds,
+  sendTelegramAlert,
+  type TelegramSendResult,
+} from "../src/lib/agent/llm-client";
+
+dns.setDefaultResultOrder("ipv4first");
+if (typeof net.setDefaultAutoSelectFamily === "function") {
+  net.setDefaultAutoSelectFamily(false);
+}
 import {
   dailySentKey,
   filterNewVipStopped,
@@ -95,6 +106,42 @@ function parseCliArgs(argv: string[]): { dryRun: boolean; dateStr: string } {
   return { dryRun, dateStr };
 }
 
+async function sendTelegramWithRetry(
+  text: string,
+  vault: LocalSecretsVault,
+  retries = 2,
+): Promise<{ allOk: boolean; anyDelivered: boolean; error?: string }> {
+  const allTargets = getTelegramChatIds(vault);
+  const delivered = new Set<string>();
+  let pending = [...allTargets];
+  let lastError: string | undefined;
+
+  for (let attempt = 0; attempt <= retries && pending.length > 0; attempt++) {
+    if (attempt > 0) {
+      await new Promise((r) => setTimeout(r, 1500 * attempt));
+    }
+    const nextPending: string[] = [];
+    for (const chatId of pending) {
+      const res: TelegramSendResult = await sendTelegramAlert(text, vault, {
+        onlyChatId: chatId,
+      });
+      if (res.ok) {
+        delivered.add(chatId);
+      } else {
+        lastError = res.error;
+        nextPending.push(chatId);
+      }
+    }
+    pending = nextPending;
+  }
+
+  return {
+    allOk: pending.length === 0,
+    anyDelivered: delivered.size > 0,
+    error: lastError,
+  };
+}
+
 async function main(): Promise<void> {
   const { dryRun, dateStr } = parseCliArgs(process.argv.slice(2));
   const vault = loadVaultFromWatcherConfig();
@@ -121,6 +168,7 @@ async function main(): Promise<void> {
   const effectiveCashflow = datasets.liveCashflow ?? datasets.cashflow;
   const sentLog = await fetchTelegramSentFromFirestore().catch(() => ({}));
   const sentKeys = new Set(Object.keys(sentLog));
+  let hasFailure = false;
 
   // 1) Due-today collection
   const dueKey = dailySentKey("due", dateStr);
@@ -133,13 +181,20 @@ async function main(): Promise<void> {
         : `(none due on ${dateStr})`,
     );
   } else if (vault && !sentKeys.has(dueKey) && due.customers.length > 0) {
-    const res1 = await sendTelegramAlert(formatDueTodaySummaryText(due, dateStr), vault);
-    if (res1.ok) {
+    const res1 = await sendTelegramWithRetry(formatDueTodaySummaryText(due, dateStr), vault);
+    if (res1.anyDelivered) {
       await markTelegramSentInFirestore([dueKey]);
-      await sendTelegramAlert(formatDueTodayTextBlock(due, dateStr), vault);
+      const block1 = await sendTelegramWithRetry(formatDueTodayTextBlock(due, dateStr), vault);
+      if (!block1.allOk) {
+        log(`Partial/failed ${dueKey} block:`, block1.error);
+        hasFailure = true;
+      }
+    }
+    if (res1.allOk) {
       log(`Sent ${dueKey} (${due.customers.length + due.overflowCount} customers)`);
     } else {
       log(`Failed ${dueKey}:`, res1.error);
+      hasFailure = true;
     }
   }
 
@@ -157,21 +212,28 @@ async function main(): Promise<void> {
         : "(none)",
     );
   } else if (vault && newVip.length > 0) {
-    const res2 = await sendTelegramAlert(
+    const res2 = await sendTelegramWithRetry(
       formatVipSummaryText(newVip, dateStr, vip.length),
       vault,
     );
-    if (res2.ok) {
+    if (res2.anyDelivered) {
       await markTelegramSentInFirestore(
         newVip.map((c) => vipStoppageKey(c.customerName, c.lastPurchaseDate)),
       );
-      await sendTelegramAlert(
+      const block2 = await sendTelegramWithRetry(
         formatVipTextBlock(newVip, dateStr, vip.length),
         vault,
       );
+      if (!block2.allOk) {
+        log("Partial/failed VIP block:", block2.error);
+        hasFailure = true;
+      }
+    }
+    if (res2.allOk) {
       log(`Sent VIP (${newVip.length} new / ${vip.length} total)`);
     } else {
       log("Failed VIP:", res2.error);
+      hasFailure = true;
     }
   }
 
@@ -189,14 +251,25 @@ async function main(): Promise<void> {
         : "(none)",
     );
   } else if (vault && !sentKeys.has(lateKey) && late.length > 0) {
-    const res3 = await sendTelegramAlert(formatLateSummaryText(late, dateStr), vault);
-    if (res3.ok) {
+    const res3 = await sendTelegramWithRetry(formatLateSummaryText(late, dateStr), vault);
+    if (res3.anyDelivered) {
       await markTelegramSentInFirestore([lateKey]);
-      await sendTelegramAlert(formatLateTextBlock(late, dateStr), vault);
+      const block3 = await sendTelegramWithRetry(formatLateTextBlock(late, dateStr), vault);
+      if (!block3.allOk) {
+        log(`Partial/failed ${lateKey} block:`, block3.error);
+        hasFailure = true;
+      }
+    }
+    if (res3.allOk) {
       log(`Sent ${lateKey} (${late.length} customers)`);
     } else {
       log(`Failed ${lateKey}:`, res3.error);
+      hasFailure = true;
     }
+  }
+
+  if (hasFailure) {
+    process.exit(1);
   }
 }
 

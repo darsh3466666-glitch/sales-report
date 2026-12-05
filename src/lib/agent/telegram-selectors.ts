@@ -464,12 +464,11 @@ export function buildVipTableSpec(
   /** Total VIPs currently stopped (may exceed the listed NEW ones). */
   totalCurrentlyStopped?: number,
 ): ExportTableSpec {
-  const totalRequired = customers.reduce((s, c) => s + c.requiredAmount, 0);
   return {
     id: `vip_stopped_${dateStr}`,
     title: `عملاء VIP متوقفون جدد — ${dateStr}`,
     subtitle:
-      `${customers.length} عميل — إجمالي المطلوب ${formatMoneyEn(totalRequired)} ج.م` +
+      `${customers.length} عميل` +
       (totalCurrentlyStopped !== undefined &&
       totalCurrentlyStopped > customers.length
         ? ` — من إجمالي ${totalCurrentlyStopped} متوقف حالياً`
@@ -477,7 +476,6 @@ export function buildVipTableSpec(
     columns: [
       { key: "rank", header: "#", type: "number", align: "center" },
       { key: "customer", header: "العميل", type: "string" },
-      { key: "required", header: "المطلوب (ج.م)", type: "currency" },
       { key: "lastPurchase", header: "آخر شراء", type: "date", align: "center" },
       { key: "daysStopped", header: "متوقف (يوم)", type: "number", align: "center" },
       { key: "sales", header: "مبيعات تاريخية (ج.م)", type: "currency" },
@@ -486,7 +484,6 @@ export function buildVipTableSpec(
     rows: customers.map((c, i) => ({
       rank: i + 1,
       customer: c.customerName,
-      required: Math.round(c.requiredAmount),
       lastPurchase: c.lastPurchaseDate,
       daysStopped: c.daysStopped,
       sales: Math.round(c.totalSales),
@@ -495,7 +492,6 @@ export function buildVipTableSpec(
     totalsRow: {
       rank: "",
       customer: "الإجمالي",
-      required: Math.round(totalRequired),
       lastPurchase: "",
       daysStopped: "",
       sales: Math.round(
@@ -610,7 +606,6 @@ export function formatVipSummaryText(
   /** Total VIPs currently stopped (may exceed the listed NEW ones). */
   totalCurrentlyStopped?: number,
 ): string {
-  const totalRequired = customers.reduce((s, c) => s + c.requiredAmount, 0);
   const extra =
     totalCurrentlyStopped !== undefined &&
     totalCurrentlyStopped > customers.length
@@ -618,7 +613,7 @@ export function formatVipSummaryText(
       : "";
   return (
     `عملاء VIP متوقفون جدد — ${dateStr}\n` +
-    `${customers.length} عميل — إجمالي المطلوب ${formatMoneyEn(totalRequired)} ج.م${extra}\n` +
+    `${customers.length} عميل${extra}\n` +
     `التفاصيل في صورة الجدول المرفقة.`
   ).slice(0, TELEGRAM_TEXT_LIMIT);
 }
@@ -629,10 +624,9 @@ export function formatVipTextBlock(
   /** Total VIPs currently stopped (may exceed the listed NEW ones). */
   totalCurrentlyStopped?: number,
 ): string {
-  const totalRequired = customers.reduce((s, c) => s + c.requiredAmount, 0);
   const lines: string[] = [
     `عملاء VIP متوقفون جدد — ${dateStr}`,
-    `${customers.length} عميل — إجمالي المطلوب ${formatMoneyEn(totalRequired)} ج.م`,
+    `${customers.length} عميل`,
     ...(totalCurrentlyStopped !== undefined &&
     totalCurrentlyStopped > customers.length
       ? [`إجمالي المتوقفين حالياً: ${totalCurrentlyStopped} عميل.`]
@@ -642,7 +636,7 @@ export function formatVipTextBlock(
   customers.forEach((c, i) => {
     lines.push(`${i + 1}. ${c.customerName}`);
     lines.push(
-      `المطلوب: ${formatMoneyEn(c.requiredAmount)} | آخر شراء: ${c.lastPurchaseDate} | غياب: ${c.daysStopped} يوم`,
+      `آخر شراء: ${c.lastPurchaseDate} | غياب: ${c.daysStopped} يوم`,
     );
     lines.push(
       `مبيعات تاريخية: ${formatMoneyEn(c.totalSales)} | تحصيل: ${Math.round(c.collectionRatio * 100)}%`,
