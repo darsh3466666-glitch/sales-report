@@ -183,7 +183,8 @@ export function AgentSettingsTab() {
     setVaultStatus(getVaultStatus());
     if (v) {
       const firstCloud =
-        v.cloudKeys?.find((k) => k.enabled !== false && k.provider !== "freellmapi") ??
+        v.cloudKeys?.find((k) => k.enabled !== false && k.provider === "freellmapi") ??
+        v.cloudKeys?.find((k) => k.enabled !== false) ??
         v.cloudKeys?.[0];
       const nextProv: AiProviderId =
         firstCloud?.provider ??

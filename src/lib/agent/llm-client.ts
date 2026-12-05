@@ -239,14 +239,20 @@ function expandCloudCandidates(
     if (entry.provider === "freellmapi") {
       const urls: string[] = [];
       const customUrl = (entry.baseUrl || "").trim().replace(/\/+$/, "");
-      if (customUrl && !isLocalhostUrl(customUrl)) {
+      const localProxy = DEFAULT_FREELLM_BASE_URL.replace(/\/+$/, "");
+      const isLocalOrigin =
+        typeof window !== "undefined" &&
+        isLocalhostUrl(window.location?.hostname);
+
+      if (isLocalOrigin && !urls.includes(localProxy)) {
+        urls.push(localProxy);
+      }
+      if (customUrl && !isLocalhostUrl(customUrl) && !urls.includes(customUrl)) {
         urls.push(customUrl);
       }
       if (liveTunnelUrl && !urls.includes(liveTunnelUrl)) {
         urls.push(liveTunnelUrl);
       }
-      // Also include local CORS proxy fallback for the host PC
-      const localProxy = DEFAULT_FREELLM_BASE_URL.replace(/\/+$/, "");
       if (!urls.includes(localProxy)) {
         urls.push(localProxy);
       }
@@ -435,16 +441,26 @@ function summarizeToolResultForModel(
   };
 }
 
+function stripThinkTags(text: string): string {
+  return String(text || "")
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/<think>[\s\S]*$/gi, "")
+    .trim();
+}
+
 async function callOpenAiChat(
   candidate: CloudCandidate,
   messages: Array<Record<string, unknown>>,
   tools?: ReturnType<typeof toOpenAiTools>,
-  allowToolFallback = true,
+  options: { allowToolFallback?: boolean; allowReasoning?: boolean } = {},
 ): Promise<{
   content: string;
   toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>;
   usage: AgentTokenUsage;
+  actualModel?: string;
+  usedReasoning: boolean;
 }> {
+  const { allowToolFallback = true, allowReasoning = true } = options;
   const { entry, baseUrl, model } = candidate;
   const url = `${baseUrl}/chat/completions`;
 
@@ -463,6 +479,7 @@ async function callOpenAiChat(
         model,
         messages,
         temperature: 0.2,
+        ...(allowReasoning ? { reasoning_effort: "high" } : {}),
         ...(tools && tools.length > 0 ? { tools, tool_choice: "auto" } : {}),
       }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -473,6 +490,16 @@ async function callOpenAiChat(
 
   if (!res.ok) {
     const errBody = await res.text().catch(() => "");
+    // Drop reasoning_effort first if rejected, preserving tool calling
+    if (
+      allowReasoning &&
+      (res.status === 400 || res.status === 404 || res.status === 422)
+    ) {
+      return callOpenAiChat(candidate, messages, tools, {
+        allowToolFallback,
+        allowReasoning: false,
+      });
+    }
     if (
       allowToolFallback &&
       tools &&
@@ -482,7 +509,10 @@ async function callOpenAiChat(
         res.status === 422 ||
         res.status === 501)
     ) {
-      return callOpenAiChat(candidate, messages, undefined, false);
+      return callOpenAiChat(candidate, messages, undefined, {
+        allowToolFallback: false,
+        allowReasoning: false,
+      });
     }
     throw classifyError(
       new Error(`HTTP ${res.status}: ${errBody.slice(0, 220)}`),
@@ -491,6 +521,7 @@ async function callOpenAiChat(
   }
 
   const json = (await res.json()) as {
+    model?: string;
     choices?: Array<{
       message?: {
         content?: string | null;
@@ -531,10 +562,17 @@ async function callOpenAiChat(
 
   addTokenUsage({ promptTokens, completionTokens, totalTokens });
 
+  const actualModel =
+    typeof json.model === "string" && json.model.trim()
+      ? json.model.trim()
+      : undefined;
+
   return {
-    content: String(msg?.content || ""),
+    content: stripThinkTags(String(msg?.content || "")),
     toolCalls,
     usage: { promptTokens, completionTokens, totalTokens },
+    actualModel,
+    usedReasoning: allowReasoning,
   };
 }
 
@@ -743,6 +781,8 @@ export async function callLlmWithTools(
       ];
       const openAiTools = toOpenAiTools(allowedTools);
       let finalText = "";
+      let useReasoning = true;
+      let actualUsedModel: string | undefined;
 
       for (let round = 0; round < maxRounds; round++) {
         if (isTokenBudgetExceeded(vault.dailyTokenCap)) {
@@ -755,7 +795,10 @@ export async function callLlmWithTools(
           candidate,
           openAiMessages,
           openAiTools,
+          { allowToolFallback: true, allowReasoning: useReasoning },
         );
+        useReasoning = res.usedReasoning;
+        if (res.actualModel) actualUsedModel = res.actualModel;
         totalUsage.promptTokens += res.usage.promptTokens;
         totalUsage.completionTokens += res.usage.completionTokens;
         totalUsage.totalTokens += res.usage.totalTokens;
@@ -790,8 +833,9 @@ export async function callLlmWithTools(
           candidate,
           openAiMessages,
           undefined,
-          false,
+          { allowToolFallback: false, allowReasoning: useReasoning },
         );
+        if (synth.actualModel) actualUsedModel = synth.actualModel;
         totalUsage.promptTokens += synth.usage.promptTokens;
         totalUsage.completionTokens += synth.usage.completionTokens;
         totalUsage.totalTokens += synth.usage.totalTokens;
@@ -802,7 +846,7 @@ export async function callLlmWithTools(
         text: finalText || "البيان غير متوفر.",
         tokenUsage: totalUsage,
         usedProvider: candidate.entry.provider,
-        usedModel: candidate.model,
+        usedModel: actualUsedModel || candidate.model,
         table: collectedTable,
         anomalies: collectedAnomalies,
         actions: collectedActions,

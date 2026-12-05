@@ -365,7 +365,7 @@ function normalizeVaultPayload(
   }
 
   const activeEntry =
-    cloudKeys.find((k) => k.enabled !== false && k.provider !== "freellmapi") ??
+    cloudKeys.find((k) => k.enabled !== false && k.provider === "freellmapi") ??
     cloudKeys.find((k) => k.enabled !== false) ??
     cloudKeys[0];
 
@@ -408,9 +408,15 @@ export function buildOrderedCloudPool(
 ): CloudKeyEntry[] {
   if (!vault) return [];
   const normalized = normalizeVaultPayload(vault);
-  return (normalized.cloudKeys ?? []).filter(
+  const enabled = (normalized.cloudKeys ?? []).filter(
     (k) => k.enabled !== false && Boolean(k.apiKey.trim()),
   );
+  // Keep FreeLLMAPI first as the primary engine when enabled, followed by
+  // remote cloud keys in user order as automatic failover.
+  return [
+    ...enabled.filter((k) => k.provider === "freellmapi"),
+    ...enabled.filter((k) => k.provider !== "freellmapi"),
+  ];
 }
 
 export function hasAnyConfiguredAiKey(
