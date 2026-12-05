@@ -1384,6 +1384,8 @@ export async function parseAndImportReport(args: { data: any }) {
   return {
     reportId,
     reportDate,
+    invoiceFileDate,
+    collectionsFileDate,
     totalSales,
     totalCollected,
     customerCount,

@@ -45,7 +45,9 @@ CREATE_NO_WINDOW = 0x08000000
 REPO_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG_FILE = os.path.join(REPO_DIR, 'watcher.log')
 MTIMES_FILE = os.path.join(REPO_DIR, '.last_mtimes.json')
+EOD_STATE_FILE = os.path.join(REPO_DIR, '.watcher_eod_state.json')
 HEARTBEAT_FILE = os.path.join(REPO_DIR, '.watcher_heartbeat')
+EOD_QUIET_SECONDS = 30 * 60  # 30 minutes without changes across watched files
 SYNC_SCRIPT = os.path.join(REPO_DIR, 'scripts', 'sync_reports.ts')
 INV_EXTRACT_SCRIPT = os.path.join(REPO_DIR, 'scripts', 'extract_inventory.py')
 # Telegram alerts summary (watcher only — see run_alerts_summary_step).
@@ -234,6 +236,20 @@ def get_inventory_watched_files():
     return [find_latest_file(d, kw, default_p) for d, kw, default_p in INVENTORY_DIRS]
 
 
+def parse_sync_meta(sync_out):
+    """Extracts SYNC_META JSON emitted by scripts/sync_reports.ts."""
+    if not sync_out:
+        return {}
+    for line in reversed(sync_out.splitlines()):
+        marker = "SYNC_META "
+        if marker in line:
+            try:
+                return json.loads(line.split(marker, 1)[1].strip())
+            except Exception:
+                pass
+    return {}
+
+
 def sync_sales_and_cashflow():
     npx_cmd = 'npx.cmd' if os.name == 'nt' else 'npx'
     cf_script = os.path.join(REPO_DIR, 'scripts', 'extract_cashflow.py')
@@ -266,7 +282,7 @@ def sync_sales_and_cashflow():
 
     if sync_proc.returncode != 0:
         log(f"Sync ERROR: {sync_err or sync_out}")
-        return False, False
+        return False, False, {}
 
     log(f"Sync completed successfully. Output:\n{sync_out.strip()}")
     if cf_out:
@@ -274,7 +290,9 @@ def sync_sales_and_cashflow():
 
     if "تعليق المزامنة المؤقت" in sync_out:
         log("Sales sync paused due to date mismatch between files. Waiting for sales files to synchronize...")
-        return True, True  # paused=True
+        return True, True, {}  # paused=True
+
+    sync_meta = parse_sync_meta(sync_out)
 
     try:
         seed_script = os.path.join(REPO_DIR, 'scripts', 'seed_remote_cashflow.ts')
@@ -291,7 +309,7 @@ def sync_sales_and_cashflow():
     except Exception as cfe:
         log(f"Cash flow extraction warning: {cfe}")
 
-    return True, False
+    return True, False, sync_meta
 
 
 def sync_inventory(force=False):
@@ -727,10 +745,107 @@ def run_daily_summary_step(dry_run=False):
     return True
 
 
+def load_eod_state():
+    if not os.path.exists(EOD_STATE_FILE):
+        return {}
+    try:
+        with open(EOD_STATE_FILE, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_eod_state(state):
+    try:
+        with open(EOD_STATE_FILE, 'w', encoding='utf-8') as f:
+            json.dump(state, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        log(f"Warning saving EOD state: {e}")
+
+
+def evaluate_eod_send_readiness(
+    state,
+    today_str,
+    now_ts,
+    latest_sales_dt,
+    files_dirty=False,
+    min_quiet_seconds=EOD_QUIET_SECONDS,
+):
+    """Pure trigger evaluator for end-of-day Reports 4 & 5.
+
+    Fires ONLY at the first stable moment (any hour of the day) when:
+    1. Sales file date, invoices file date, and synced report date all match today.
+    2. Last sync completed cleanly (not paused, sales/inv/push succeeded).
+    3. All watched files have remained unchanged for at least min_quiet_seconds (30 min).
+    """
+    if files_dirty:
+        return False, "files_changed_now", float(min_quiet_seconds)
+    if not isinstance(state, dict) or state.get("date") != today_str:
+        return False, "no_sync_today", float(min_quiet_seconds)
+    if state.get("sales_paused"):
+        return False, "sales_sync_paused", float(min_quiet_seconds)
+    if not state.get("last_sync_ok"):
+        return False, "sync_incomplete", float(min_quiet_seconds)
+    if state.get("synced_sales_date") != today_str:
+        return False, f"sales_date_mismatch:{state.get('synced_sales_date')}", 0.0
+    if state.get("synced_invoices_date") != today_str:
+        return False, f"invoices_date_mismatch:{state.get('synced_invoices_date')}", 0.0
+    if state.get("synced_report_date") != today_str or latest_sales_dt != today_str:
+        return False, f"report_date_mismatch:{latest_sales_dt}", 0.0
+    quiet_since = float(state.get("quiet_since_ts") or 0.0)
+    if quiet_since <= 0:
+        return False, "missing_quiet_timestamp", float(min_quiet_seconds)
+    elapsed = max(0.0, float(now_ts) - quiet_since)
+    if elapsed < float(min_quiet_seconds):
+        return False, "waiting_quiet_window", float(min_quiet_seconds) - elapsed
+    return True, "ready", 0.0
+
+
+def maybe_run_eod_telegram(eod_state, today_str, now_ts, latest_sales_dt, files_dirty=False):
+    """Dispatches Reports 4 & 5 once per day once 30m file stability holds."""
+    sent = load_alert_sent_log()
+    if f"daily_summary:{today_str}" in sent:
+        return eod_state
+    ready, reason, remaining = evaluate_eod_send_readiness(
+        eod_state,
+        today_str=today_str,
+        now_ts=now_ts,
+        latest_sales_dt=latest_sales_dt,
+        files_dirty=files_dirty,
+    )
+    if not ready:
+        if eod_state.get("last_logged_reason") != reason:
+            if reason == "waiting_quiet_window":
+                mins = int((remaining + 59) // 60)
+                log(
+                    f"End-of-day data ready for {today_str}; waiting {mins} min "
+                    "of watched-file quietness (30m rule) before sending Telegram."
+                )
+            elif reason != "no_sync_today":
+                log(f"End-of-day Telegram waiting ({reason}).")
+            eod_state["last_logged_reason"] = reason
+            save_eod_state(eod_state)
+        return eod_state
+
+    eod_state["last_logged_reason"] = "ready"
+    save_eod_state(eod_state)
+    try:
+        run_alerts_summary_step(dry_run=False)
+    except Exception as ae:
+        log(f"Telegram alerts warning: {ae}")
+    try:
+        run_daily_summary_step(dry_run=False)
+    except Exception as de:
+        log(f"Daily summary warning: {de}")
+    return eod_state
+
+
 def run_once(force=False):
     update_heartbeat()
     clean_stale_git_locks()
     try:
+        today_str = datetime.now().strftime('%Y-%m-%d')
         cur_sales_mtimes = get_mtimes_for_paths(SALES_WATCHED_FILES)
         cur_inv_mtimes = get_mtimes_for_paths(get_inventory_watched_files())
         inv_script_mtime = os.path.getmtime(INV_EXTRACT_SCRIPT) if os.path.exists(INV_EXTRACT_SCRIPT) else 0.0
@@ -748,7 +863,36 @@ def run_once(force=False):
         inv_script_changed = abs(float(last_mtimes.get('__script_extract_inventory__', 0.0)) - inv_script_mtime) > 0.01
         inv_changed = force or inv_missing or inv_script_changed or any(last_mtimes.get(f) != m for f, m in cur_inv_mtimes.items())
 
+        all_mtimes = list(cur_sales_mtimes.values()) + list(cur_inv_mtimes.values())
+        max_watched_mtime = max(all_mtimes) if all_mtimes else 0.0
+        now_ts = time.time()
+
+        eod_state = load_eod_state()
+        if eod_state.get("date") != today_str:
+            eod_state = {
+                "date": today_str,
+                "last_sales_ok": False,
+                "last_inv_ok": True,
+                "last_sync_ok": False,
+                "sales_paused": False,
+                "synced_report_date": "",
+                "synced_sales_date": "",
+                "synced_invoices_date": "",
+                "quiet_since_ts": max(now_ts, max_watched_mtime) if (sales_changed or inv_changed) else 0.0,
+                "last_logged_reason": "",
+            }
+
         if not sales_changed and not inv_changed:
+            if max_watched_mtime > float(eod_state.get("quiet_since_ts") or 0.0):
+                eod_state["quiet_since_ts"] = max(now_ts, max_watched_mtime)
+                save_eod_state(eod_state)
+            maybe_run_eod_telegram(
+                eod_state,
+                today_str=today_str,
+                now_ts=time.time(),
+                latest_sales_dt=latest_sales_report_date(),
+                files_dirty=False,
+            )
             return True
 
         log(f"Detected changes (sales={sales_changed}, inventory={inv_changed}). Running extractors...")
@@ -760,15 +904,25 @@ def run_once(force=False):
             changed_paths.extend(get_inventory_watched_files())
         wait_for_files_settled(changed_paths)
 
-        sales_ok, sales_paused = (True, False)
+        # Refresh post-settle mtime so the 30-minute quiet clock starts AFTER files stop moving
+        post_sales_mtimes = get_mtimes_for_paths(SALES_WATCHED_FILES)
+        post_inv_mtimes = get_mtimes_for_paths(get_inventory_watched_files())
+        post_all = list(post_sales_mtimes.values()) + list(post_inv_mtimes.values())
+        post_max_mtime = max(post_all) if post_all else max_watched_mtime
+
+        sales_ok, sales_paused, sync_meta = (True, False, {})
         if sales_changed:
-            sales_ok, sales_paused = sync_sales_and_cashflow()
+            sales_ok, sales_paused, sync_meta = sync_sales_and_cashflow()
 
         inv_ok = True
         if inv_changed:
             inv_ok = sync_inventory(force=force)
 
         if not sales_ok and not inv_ok:
+            eod_state["last_sync_ok"] = False
+            eod_state["quiet_since_ts"] = max(time.time(), post_max_mtime)
+            eod_state["last_logged_reason"] = ""
+            save_eod_state(eod_state)
             return False
 
         try:
@@ -787,28 +941,45 @@ def run_once(force=False):
             log(f"Git push warning: {ge}")
             push_ok = False
 
-        # End-of-day reports 4 & 5 (WATCHER ONLY): fire ONLY when BOTH sales &
-        # invoices synced for TODAY's date (never on inventory-only mid-day updates).
-        today_str = datetime.now().strftime('%Y-%m-%d')
-        latest_sales_dt = latest_sales_report_date()
-        if sales_changed and sales_ok and not sales_paused and inv_ok and latest_sales_dt == today_str:
-            try:
-                run_alerts_summary_step(dry_run=False)
-            except Exception as ae:
-                log(f"Telegram alerts warning: {ae}")
-            # Daily summary (5th message, WATCHER, same trigger).
-            try:
-                run_daily_summary_step(dry_run=False)
-            except Exception as de:
-                log(f"Daily summary warning: {de}")
-        elif sales_changed and sales_ok and not sales_paused:
-            log(f"End-of-day Telegram skipped: latest sales date ({latest_sales_dt}) != today ({today_str}).")
+        if sales_changed:
+            eod_state["sales_paused"] = bool(sales_paused)
+            eod_state["last_sales_ok"] = bool(sales_ok and not sales_paused)
+            if sales_ok and not sales_paused and sync_meta:
+                eod_state["synced_report_date"] = str(sync_meta.get("reportDate") or "")
+                eod_state["synced_sales_date"] = str(sync_meta.get("collectionsFileDate") or "")
+                eod_state["synced_invoices_date"] = str(sync_meta.get("invoiceFileDate") or "")
+            else:
+                eod_state["synced_report_date"] = ""
+                eod_state["synced_sales_date"] = ""
+                eod_state["synced_invoices_date"] = ""
+
+        if inv_changed:
+            eod_state["last_inv_ok"] = bool(inv_ok)
+
+        eod_state["last_sync_ok"] = bool(
+            eod_state.get("last_sales_ok")
+            and eod_state.get("last_inv_ok", True)
+            and not eod_state.get("sales_paused")
+            and push_ok
+        )
+        # Every file change resets the 30-minute quietness countdown
+        eod_state["quiet_since_ts"] = max(time.time(), post_max_mtime)
+        eod_state["last_logged_reason"] = ""
+        save_eod_state(eod_state)
+
+        maybe_run_eod_telegram(
+            eod_state,
+            today_str=today_str,
+            now_ts=time.time(),
+            latest_sales_dt=latest_sales_report_date(),
+            files_dirty=True,
+        )
 
         updated_mtimes = dict(last_mtimes)
         if sales_changed and sales_ok and not sales_paused:
-            updated_mtimes.update(cur_sales_mtimes)
+            updated_mtimes.update(post_sales_mtimes)
         if inv_changed and inv_ok:
-            updated_mtimes.update(cur_inv_mtimes)
+            updated_mtimes.update(post_inv_mtimes)
             updated_mtimes['__script_extract_inventory__'] = inv_script_mtime
 
         with open(MTIMES_FILE, 'w', encoding='utf-8') as mf:

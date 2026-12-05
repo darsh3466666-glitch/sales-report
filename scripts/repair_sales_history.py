@@ -41,11 +41,30 @@ if sys.stdout is not None:
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PUBLIC_SALES = os.path.join(REPO_DIR, "public", "sales_data.json")
 DIST_SALES = os.path.join(REPO_DIR, "dist", "sales_data.json")
+PUBLIC_CASHFLOW = os.path.join(REPO_DIR, "public", "cashflow_data.json")
 AKHER_FATORA = r"D:\Mostafa Ibrahim\آخر فاتورة للعميل_files\اخر فاتورة لعميل.xlsx"
+HARAKA_TAFSILI = r"D:\Mostafa Ibrahim\جرد يومي\تقرير حركة الاصناف تفصيلي .xlsx"
 EDARAT_OMALAA = r"D:\Mostafa Ibrahim\عملاء التحويلات الاسبوعية\ادارة العملاء.xlsb.xlsx"
+CUST_2025_SUMMARY = r"D:\Mostafa Ibrahim\2025\عملاء 2025\اجمالي عملاء 2025.xlsx"
 
 MIN_START_DATE = "2026-07-19"
+FULL_2026_START_DATE = "2026-01-01"
 EXCLUDED_CUSTOMERS = ("تصنيع", "عمال", "نقل")
+
+# Mirrored 1:1 with CUSTOMER_IDENTITY_ALIASES in src/lib/treasury-matching.ts
+CUSTOMER_IDENTITY_ALIASES = {
+    "حسن مصطفي حسن منشاه الامراء": "حسن مصطفى (منشأة الامراء)",
+    "سعداوي عبدالجواد صالح نسعود": "سعداوي عبدالجواد (صالح مسعود)",
+    "ايمن منصور البحيره ياسر عبدالصمد": "الحاج /ايمن منصور - البحيرة",
+}
+
+# Verified collections from official PDFs where Excel snapshot was missing
+SEPT_14_COLLECTIONS = {
+    "عميل نقدى": (18440.0, 0.0, 0.0),  # 840 + 17600
+    "مهندس- حماصة محمد(طريق اسيوط)": (28350.0, 0.0, 0.0),
+    "جمعه محمد عزوز(العياط)": (10700.0, 116850.0, 128150.0),
+    "احمد سعد (السحابه)": (30000.0, 49445.0, 54705.0),
+}
 
 # Verified buyer collections from official PDFs where Excel snapshot was missing/corrupted
 OCT_10_COLLECTIONS = {
@@ -79,6 +98,13 @@ def normalize_arabic_name(name: str) -> str:
     s = s.replace("ة", "ه").replace("ى", "ي")
     s = re.sub(r"عبد\s+", "عبد", s)
     return s
+
+
+def resolve_customer_identity(name: str | None) -> str:
+    raw = str(name or "").strip()
+    if not raw:
+        return ""
+    return CUSTOMER_IDENTITY_ALIASES.get(normalize_arabic_name(raw), raw)
 
 
 def is_excluded(name: str | None) -> bool:
@@ -138,7 +164,7 @@ def load_akher_fatora(min_date: str):
                 continue
             b = str(r[10] or "")
             m = re.search(r"فاتورة بيع للعميل\s+(.+?)\s+رقم\s+M", b)
-            cust = m.group(1).strip() if m else ""
+            cust = resolve_customer_identity(m.group(1).strip() if m else "")
             if not cust or is_excluded(cust):
                 continue
             prod = str(r[1] or "").strip()
@@ -164,27 +190,131 @@ def load_akher_fatora(min_date: str):
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
-def load_edarat_collections(dates: set[str]):
+def load_haraka_qty_map(min_date: str) -> dict[str, float]:
+    if not os.path.exists(HARAKA_TAFSILI):
+        return {}
+    wb, tmp_dir = copy_and_load_wb(HARAKA_TAFSILI)
+    try:
+        ws = wb[wb.sheetnames[0]]
+        qty_by_inv: dict[str, float] = defaultdict(float)
+        for r in ws.iter_rows(values_only=True):
+            if not r or len(r) < 10:
+                continue
+            b = str(r[7] or "")
+            m = re.search(r"فاتورة بيع للعميل\s+(.+?)\s+رقم\s+(M\d+)", b)
+            if not m:
+                continue
+            cust, inv_no = resolve_customer_identity(m.group(1).strip()), m.group(2).strip()
+            if not cust or is_excluded(cust):
+                continue
+            dt_raw = r[8]
+            dt = dt_raw.strftime("%Y-%m-%d") if hasattr(dt_raw, "strftime") else str(dt_raw or "")[:10]
+            if not dt or dt < min_date:
+                continue
+            prod = str(r[1] or "").strip()
+            if prod and not is_excluded(prod):
+                qty_by_inv[inv_no] += float(r[4] or 0)
+        return qty_by_inv
+    finally:
+        wb.close()
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def load_edarat_sales_and_collections(dates_filter: set[str] | None, min_coll_date: str, max_coll_date: str):
     wb, tmp_dir = copy_and_load_wb(EDARAT_OMALAA)
     try:
-        ws = wb["التحصيلات"]
+        ws_c = wb["التحصيلات"]
         by_date: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
-        for r in ws.iter_rows(values_only=True):
-            if not r or len(r) < 4:
+        for i, r in enumerate(ws_c.iter_rows(values_only=True)):
+            if i == 0 or not r or len(r) < 4:
                 continue
             dt_raw = r[1]
             dt = dt_raw.strftime("%Y-%m-%d") if hasattr(dt_raw, "strftime") else ""
-            if dt not in dates:
+            if not dt or dt < min_coll_date or dt > max_coll_date:
                 continue
-            cust = str(r[2] or "").strip()
+            if dates_filter is not None and dt not in dates_filter:
+                continue
+            cust = resolve_customer_identity(str(r[2] or "").strip())
             amt = float(r[3] or 0)
             if not cust or amt <= 0 or is_excluded(cust):
                 continue
             by_date[dt][cust] += amt
-        return by_date
+
+        inv_net_totals: dict[str, float] = {}
+        if "المبيعات" in wb.sheetnames:
+            ws_s = wb["المبيعات"]
+            for i, r in enumerate(ws_s.iter_rows(values_only=True)):
+                if i == 0 or not r or len(r) < 4:
+                    continue
+                no = str(r[0] or "").strip()
+                dt_raw = r[1]
+                dt = dt_raw.strftime("%Y-%m-%d") if hasattr(dt_raw, "strftime") else ""
+                if dt.startswith("2026-") and no.startswith("M"):
+                    inv_net_totals[no] = float(r[3] or 0)
+        return by_date, inv_net_totals
     finally:
         wb.close()
         shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def load_2025_closing_balances() -> dict[str, float]:
+    if not os.path.exists(CUST_2025_SUMMARY):
+        return {}
+    wb, tmp_dir = copy_and_load_wb(CUST_2025_SUMMARY)
+    try:
+        ws = wb["تقرير حسابات العملاء"]
+        bals: dict[str, float] = {}
+        for i, r in enumerate(ws.iter_rows(values_only=True)):
+            if i == 0 or not r or not r[0]:
+                continue
+            cname = resolve_customer_identity(str(r[0]).strip())
+            bals[normalize_arabic_name(cname)] = float(r[3] or 0)
+        return bals
+    finally:
+        wb.close()
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def canonicalize_report_aliases(rep: dict) -> None:
+    """Apply CUSTOMER_IDENTITY_ALIASES cleanly across customers, customerProducts, and invoices."""
+    for inv in rep.get("invoices", []):
+        if inv.get("customer_name"):
+            inv["customer_name"] = resolve_customer_identity(inv["customer_name"])
+
+    merged_custs: dict[str, dict] = {}
+    for c in rep.get("customers", []):
+        cname = resolve_customer_identity(c.get("customer_name"))
+        c["customer_name"] = cname
+        c["id"] = cname
+        k = normalize_arabic_name(cname)
+        existing = merged_custs.get(k)
+        if existing is None:
+            merged_custs[k] = c
+        else:
+            existing["sales_amount"] = round(float(existing.get("sales_amount") or 0) + float(c.get("sales_amount") or 0), 2)
+            existing["collected_amount"] = round(float(existing.get("collected_amount") or 0) + float(c.get("collected_amount") or 0), 2)
+            existing["prev_balance"] = round(float(existing.get("prev_balance") or 0) + float(c.get("prev_balance") or 0), 2)
+            existing["outstanding_amount"] = round(float(existing.get("outstanding_amount") or 0) + float(c.get("outstanding_amount") or 0), 2)
+            existing["invoice_count"] = int(existing.get("invoice_count") or 0) + int(c.get("invoice_count") or 0)
+            existing["total_qty"] = round(float(existing.get("total_qty") or 0) + float(c.get("total_qty") or 0), 3)
+            s_amt = float(existing["sales_amount"])
+            existing["collection_ratio"] = float(existing["collected_amount"]) / s_amt if s_amt > 0 else 0.0
+    rep["customers"] = list(merged_custs.values())
+
+    merged_cp: dict[tuple[str, str], dict] = {}
+    for cp in rep.get("customerProducts", []):
+        cname = resolve_customer_identity(cp.get("customer_name"))
+        pname = str(cp.get("product_name") or "").strip()
+        cp["customer_name"] = cname
+        key = (normalize_arabic_name(cname), pname)
+        ex = merged_cp.get(key)
+        if ex is None:
+            merged_cp[key] = cp
+        else:
+            ex["quantity"] = round(float(ex.get("quantity") or 0) + float(cp.get("quantity") or 0), 3)
+            ex["total_amount"] = round(float(ex.get("total_amount") or 0) + float(cp.get("total_amount") or 0), 2)
+            ex["unit_price"] = round(ex["total_amount"] / ex["quantity"], 2) if ex["quantity"] > 0 else 0
+    rep["customerProducts"] = list(merged_cp.values())
 
 
 def build_products_from_cp(cp_list: list[dict]) -> list[dict]:
@@ -373,16 +503,35 @@ def build_report_from_invoices(
     }
 
 
-def repair_reports(apply: bool) -> int:
+def repair_reports(apply: bool, full_2026: bool = False, preview_out: str | None = None) -> int:
     with open(PUBLIC_SALES, encoding="utf-8") as f:
         sales: list[dict] = json.load(f)
 
     by_date = {r["report"]["report_date"]: r for r in sales if r.get("report", {}).get("report_date")}
-    af_by_date = load_akher_fatora(MIN_START_DATE)
+    min_dt = FULL_2026_START_DATE if full_2026 else MIN_START_DATE
+    af_by_date = load_akher_fatora(min_dt)
+    haraka_qty = load_haraka_qty_map(min_dt)
     jul_dates = {"2026-07-19", "2026-07-20", "2026-07-21", "2026-07-22", "2026-07-23"}
-    edarat_colls = load_edarat_collections(jul_dates)
-    now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    edarat_colls, ed_inv_totals = load_edarat_sales_and_collections(
+        None if full_2026 else jul_dates,
+        min_dt,
+        "2026-07-23",
+    )
 
+    # Reconcile net invoice header discounts (< 2026-07-19) from EDARA["المبيعات"] & cross-check HARAKA qty
+    haraka_qty_diffs = 0
+    ed_net_adjusted = 0
+    for dt, dmap in af_by_date.items():
+        for no, iv in dmap.items():
+            if haraka_qty and no in haraka_qty:
+                ak_q = round(sum(q for _, q, _ in iv["lines"]), 3)
+                if abs(ak_q - haraka_qty[no]) > 0.05:
+                    haraka_qty_diffs += 1
+            if dt < MIN_START_DATE and no in ed_inv_totals and abs(iv["total_amount"] - ed_inv_totals[no]) > 1.0:
+                iv["total_amount"] = round(ed_inv_totals[no], 2)
+                ed_net_adjusted += 1
+
+    now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
     changes: list[str] = []
 
     # 1. Replace fake 2026-07-19/20 and add 2026-07-21..23
@@ -469,8 +618,21 @@ def repair_reports(apply: bool) -> int:
         f"CLEAN 2026-11-07: sales {r07['report']['total_sales']:,.0f} -> {clean07['report']['total_sales']:,.0f}, invs {len(r07['invoices'])} -> {len(clean07['invoices'])}, custs {len(r07['customers'])} -> {len(clean07['customers'])}"
     )
 
-    # 5. Backfill remaining missing invoices on other dates >= 2026-07-19 (e.g. M4075 on 2026-10-24)
-    skip_dates = jul_dates | {"2026-10-10", "2026-10-17", "2026-11-07"}
+    # 5. Backfill remaining missing post-2026-07-19 days (e.g. 2026-09-14: M3576-M3580) & existing-day missing invoices
+    if "2026-09-14" not in by_date and af_by_date.get("2026-09-14"):
+        sep14 = build_report_from_invoices(
+            "2026-09-14",
+            af_by_date["2026-09-14"],
+            {},
+            now_iso,
+            pdf_balances=SEPT_14_COLLECTIONS,
+        )
+        by_date["2026-09-14"] = sep14
+        changes.append(
+            f"REBUILD 2026-09-14: sales={sep14['report']['total_sales']:,.0f}, invs={len(sep14['invoices'])}, coll={sep14['report']['total_collected']:,.0f}"
+        )
+
+    skip_dates = jul_dates | {"2026-09-14", "2026-10-10", "2026-10-17", "2026-11-07"}
     existing_invs = {
         str(i.get("invoice_no") or "").strip()
         for dt, rep in by_date.items()
@@ -479,7 +641,7 @@ def repair_reports(apply: bool) -> int:
     }
     patched_count = 0
     for dt in sorted(af_by_date):
-        if dt in skip_dates or dt not in by_date:
+        if dt < MIN_START_DATE or dt in skip_dates or dt not in by_date:
             continue
         rep = by_date[dt]
         missing_for_dt = [
@@ -595,6 +757,39 @@ def repair_reports(apply: bool) -> int:
             f"PATCH {dt}: +{len(missing_for_dt)} invs ({', '.join(x['invoice_no'] for x in missing_for_dt)}), +sales={added_sales:,.0f}"
         )
 
+    # 6. Optional full-2026 backfill (2026-01-01 .. 2026-07-18) from AKHER/HARAKA + EDARA["التحصيلات"] + 2025 closing balances
+    pre_added_days = 0
+    pre_added_invs = 0
+    if full_2026:
+        running_bal = load_2025_closing_balances()
+        pre_dates = sorted({d for d in af_by_date if FULL_2026_START_DATE <= d < MIN_START_DATE} | {d for d in edarat_colls if FULL_2026_START_DATE <= d < MIN_START_DATE})
+        for dt in pre_dates:
+            if dt in by_date:
+                continue
+            clean_map = {}
+            for no, iv in af_by_date.get(dt, {}).items():
+                if no not in existing_invs:
+                    existing_invs.add(no)
+                    clean_map[no] = iv
+            rep = build_report_from_invoices(dt, clean_map, edarat_colls.get(dt, {}), now_iso)
+            for c in rep["customers"]:
+                k = normalize_arabic_name(c["customer_name"])
+                pb = round(running_bal.get(k, 0.0), 2)
+                out = round(pb + float(c["sales_amount"]) - float(c["collected_amount"]), 2)
+                c["prev_balance"] = pb
+                c["outstanding_amount"] = out
+                running_bal[k] = out
+            by_date[dt] = rep
+            pre_added_days += 1
+            pre_added_invs += len(clean_map)
+        changes.append(
+            f"FULL-2026 BACKFILL (2026-01-01..2026-07-18): +{pre_added_days} days, +{pre_added_invs} invs, ed_net_adjusted={ed_net_adjusted}"
+        )
+
+    # Canonicalize central customer aliases cleanly across all reports & verify M4075 jump
+    for rep in by_date.values():
+        canonicalize_report_aliases(rep)
+
     # Final validation across all reports
     repaired_list = [by_date[d] for d in sorted(by_date.keys(), reverse=True)]
     seen_invs: dict[str, str] = {}
@@ -612,19 +807,27 @@ def repair_reports(apply: bool) -> int:
                 seen_invs[no] = d
         ts = float(rep["report"].get("total_sales") or 0)
         cs = sum(float(c.get("sales_amount") or 0) for c in rep.get("customers", []))
-        if abs(ts - cs) > 2:
-            mismatches.append((d, ts, cs))
+        invs_s = sum(float(i.get("total_amount") or 0) for i in rep.get("invoices", []))
+        if abs(ts - cs) > 2 or abs(ts - invs_s) > 2:
+            mismatches.append((d, ts, cs, invs_s))
 
     print(f"Reports: {len(sales)} -> {len(repaired_list)}")
+    print(f"HARAKA vs AKHER qty mismatches (>0.05 kg): {haraka_qty_diffs}")
     print(f"Missing invoices patched on existing days: {patched_count}")
     for c in changes:
         print(" ", c)
     print(f"Duplicate invoices after repair: {len(dup_invs)} {dup_invs[:5]}")
-    print(f"Customer/Report sales mismatches (>2 EGP): {len(mismatches)} {mismatches[:5]}")
+    print(f"Sales total mismatches (>2 EGP): {len(mismatches)} {mismatches[:5]}")
 
-    if dup_invs or mismatches:
+    if dup_invs or mismatches or haraka_qty_diffs:
         print("ABORTING: validation failed!", file=sys.stderr)
         return 1
+
+    if preview_out:
+        os.makedirs(os.path.dirname(os.path.abspath(preview_out)), exist_ok=True)
+        with open(preview_out, "w", encoding="utf-8") as f:
+            json.dump(repaired_list, f, ensure_ascii=False)
+        print(f"WROTE preview JSON ({len(repaired_list)} reports) -> {preview_out}")
 
     if apply:
         payload = json.dumps(repaired_list, ensure_ascii=False)
@@ -635,7 +838,7 @@ def repair_reports(apply: bool) -> int:
                 f.write(payload)
         print(f"WROTE repaired sales_data.json ({len(repaired_list)} reports) to public/ and dist/")
     else:
-        print("DRY-RUN ONLY (pass --apply to write files)")
+        print("DRY-RUN ONLY (pass --apply to write production files)")
     return 0
 
 
@@ -643,8 +846,16 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--full-2026", action="store_true")
+    parser.add_argument("--preview-out", type=str, default=None)
     args = parser.parse_args()
-    sys.exit(repair_reports(apply=args.apply and not args.dry_run))
+    sys.exit(
+        repair_reports(
+            apply=args.apply and not args.dry_run,
+            full_2026=args.full_2026,
+            preview_out=args.preview_out,
+        )
+    )
 
 
 if __name__ == "__main__":

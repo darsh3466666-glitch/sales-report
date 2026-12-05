@@ -18,3 +18,4 @@ graphify-out/
 
 watcher_telegram.json
 .telegram_alerts_sent.json
+.watcher_eod_state.json

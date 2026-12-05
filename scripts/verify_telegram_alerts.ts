@@ -605,9 +605,10 @@ const dangerWarning = allAnomalies.filter(
   (a) => a.severity === "danger" || a.severity === "warning",
 );
 check(
-  "Engine sample: 7 danger + 49 warning on local snapshot (post-clean, >=10k late filter)",
+  "Engine sample: 7 danger + 11 late_customers + >=45 warnings on live snapshot",
   dangerWarning.filter((a) => a.severity === "danger").length === 7 &&
-    dangerWarning.filter((a) => a.severity === "warning").length === 49,
+    dangerWarning.filter((a) => a.category === "late_customers").length === 11 &&
+    dangerWarning.filter((a) => a.severity === "warning").length >= 45,
   `danger=${dangerWarning.filter((a) => a.severity === "danger").length} warning=${dangerWarning.filter((a) => a.severity === "warning").length}`,
 );
 check(

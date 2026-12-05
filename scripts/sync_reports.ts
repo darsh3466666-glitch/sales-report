@@ -117,6 +117,15 @@ async function main() {
       });
 
       console.log(`[sync_reports] Processed ${res.reportDate}: Sales ${res.totalSales}, Invoices ${res.invoiceCount}`);
+      console.log(
+        `[sync_reports] SYNC_META ${JSON.stringify({
+          reportDate: res.reportDate ?? null,
+          invoiceFileDate: res.invoiceFileDate ?? null,
+          collectionsFileDate: res.collectionsFileDate ?? null,
+          totalSales: res.totalSales ?? 0,
+          invoiceCount: res.invoiceCount ?? 0,
+        })}`,
+      );
       if (res.allReports && res.allReports.length > 0) {
         const newReport = res.allReports[0];
         const olderReports = preloadedReports.filter(
