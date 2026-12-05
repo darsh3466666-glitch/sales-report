@@ -31,6 +31,7 @@ import {
 } from "./data-worker";
 import { wireDefaultAdapters } from "./adapters";
 import { getLocalReports } from "../local-db";
+import { getLiveCashFlowData } from "../cashflow.functions";
 
 export interface AgentViewContext {
   activeSection?: AgentSectionId;
@@ -38,6 +39,10 @@ export interface AgentViewContext {
 }
 
 let latestViewContext: AgentViewContext = {};
+const AGENT_AUTO_REFRESH_MS = 60_000;
+const AGENT_FOCUS_THROTTLE_MS = 15_000;
+let lastAutoRefreshAt = 0;
+let refreshInFlight: Promise<void> | null = null;
 
 async function fetchBrowserLocalReportsSafe(): Promise<unknown[] | undefined> {
   if (typeof window === "undefined") return undefined;
@@ -47,6 +52,19 @@ async function fetchBrowserLocalReportsSafe(): Promise<unknown[] | undefined> {
       new Promise<null>((resolve) => setTimeout(() => resolve(null), 4500)),
     ]);
     return Array.isArray(res) ? res : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function fetchBrowserLiveCashflowSafe(): Promise<unknown | undefined> {
+  if (typeof window === "undefined") return undefined;
+  try {
+    const res = await Promise.race([
+      getLiveCashFlowData(),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000)),
+    ]);
+    return res && typeof res === "object" ? res : undefined;
   } catch {
     return undefined;
   }
@@ -235,6 +253,7 @@ async function callWorker<T>(
           Array.isArray(payload?.localSalesReports)
             ? payload.localSalesReports
             : undefined,
+          payload?.liveCashflow,
         );
         return { ok: true } as T;
       case "updateSettings":
@@ -293,7 +312,10 @@ async function callWorker<T>(
       const eng = ensureInlineEngine();
       if (!inlineInitPromise) {
         inlineInitPromise = (async () => {
-          const localSalesReports = await fetchBrowserLocalReportsSafe();
+          const [localSalesReports, liveCashflow] = await Promise.all([
+            fetchBrowserLocalReportsSafe(),
+            fetchBrowserLiveCashflowSafe(),
+          ]);
           await eng.init({
             baseUrl: currentBaseUrl,
             pricingConfig: latestPricingConfig,
@@ -301,6 +323,7 @@ async function callWorker<T>(
             cashflowGoalOverride: latestCashflowGoalOverride,
             longMemory: latestLongMemory,
             localSalesReports,
+            liveCashflow,
           });
         })().catch((initErr) => {
           inlineInitPromise = null;
@@ -348,9 +371,39 @@ function bindMainThreadListeners(): void {
   listenersBound = true;
 
   window.addEventListener("agent:invalidate-section", (event: Event) => {
-    const custom = event as CustomEvent<{ section?: AgentSectionId }>;
+    const custom = event as CustomEvent<{
+      section?: AgentSectionId;
+      liveCashflow?: unknown;
+    }>;
+    if (
+      custom.detail?.section === "cashflow" &&
+      custom.detail?.liveCashflow !== undefined
+    ) {
+      void callWorker("updateSettings", {
+        liveCashflow: custom.detail.liveCashflow,
+      })
+        .then(() => notifySubscribers())
+        .catch(() => {});
+      return;
+    }
     void refreshAgentSection(custom.detail?.section);
   });
+
+  const triggerBackgroundRefresh = (minGapMs: number) => {
+    if (document.visibilityState === "hidden") return;
+    if (Date.now() - lastAutoRefreshAt < minGapMs) return;
+    void refreshAgentSection().catch(() => {});
+  };
+
+  window.setInterval(() => {
+    triggerBackgroundRefresh(AGENT_AUTO_REFRESH_MS - 1000);
+  }, AGENT_AUTO_REFRESH_MS);
+
+  const onVisibleOrFocus = () => {
+    triggerBackgroundRefresh(AGENT_FOCUS_THROTTLE_MS);
+  };
+  window.addEventListener("focus", onVisibleOrFocus);
+  document.addEventListener("visibilitychange", onVisibleOrFocus);
 
   subscribePricingConfig((next) => {
     latestPricingConfig = next;
@@ -402,7 +455,10 @@ export function initAgentDataHub(options?: { baseUrl?: string }): void {
   bindMainThreadListeners();
 
   initPromise = (async () => {
-    const localSalesReports = await fetchBrowserLocalReportsSafe();
+    const [localSalesReports, liveCashflow] = await Promise.all([
+      fetchBrowserLocalReportsSafe(),
+      fetchBrowserLiveCashflowSafe(),
+    ]);
     await callWorker("init", {
       baseUrl: currentBaseUrl,
       pricingConfig: latestPricingConfig,
@@ -410,7 +466,9 @@ export function initAgentDataHub(options?: { baseUrl?: string }): void {
       cashflowGoalOverride: latestCashflowGoalOverride,
       longMemory: latestLongMemory,
       localSalesReports,
+      liveCashflow,
     });
+    lastAutoRefreshAt = Date.now();
     if (
       latestViewContext.activeSection ||
       latestViewContext.selectedReportDate
@@ -474,30 +532,47 @@ export async function getAgentDatasets(): Promise<Record<string, unknown>> {
 export async function refreshAgentSection(
   section?: AgentSectionId,
 ): Promise<void> {
-  await ensureReady();
-  // Also refresh local non-secret settings so any manual save reflects immediately
-  latestPricingConfig = getLocalPricingConfig();
-  latestAlertAcks = getLocalAlertAcks();
-  latestCashflowGoalOverride = getLocalCashflowGoalOverride();
-  latestLongMemory = getLocalLongMemorySync();
-  await callWorker("updateSettings", {
-    pricingConfig: latestPricingConfig,
-    alertAcks: latestAlertAcks,
-    cashflowGoalOverride: latestCashflowGoalOverride,
-    longMemory: latestLongMemory,
-    activeSection: latestViewContext.activeSection,
-    selectedReportDate: latestViewContext.selectedReportDate,
-  });
-  const shouldSyncSales =
-    !section || section === "sales" || section === "pricing";
-  const localSalesReports = shouldSyncSales
-    ? await fetchBrowserLocalReportsSafe()
-    : undefined;
-  await callWorker("refresh", {
-    ...(section ? { section } : {}),
-    ...(localSalesReports ? { localSalesReports } : {}),
-  });
-  notifySubscribers();
+  if (!section && refreshInFlight) {
+    return refreshInFlight;
+  }
+  const run = (async () => {
+    await ensureReady();
+    // Also refresh local non-secret settings so any manual save reflects immediately
+    latestPricingConfig = getLocalPricingConfig();
+    latestAlertAcks = getLocalAlertAcks();
+    latestCashflowGoalOverride = getLocalCashflowGoalOverride();
+    latestLongMemory = getLocalLongMemorySync();
+    await callWorker("updateSettings", {
+      pricingConfig: latestPricingConfig,
+      alertAcks: latestAlertAcks,
+      cashflowGoalOverride: latestCashflowGoalOverride,
+      longMemory: latestLongMemory,
+      activeSection: latestViewContext.activeSection,
+      selectedReportDate: latestViewContext.selectedReportDate,
+    });
+    const shouldSyncSales =
+      !section || section === "sales" || section === "pricing";
+    const shouldSyncCashflow = !section || section === "cashflow";
+    const [localSalesReports, liveCashflow] = await Promise.all([
+      shouldSyncSales ? fetchBrowserLocalReportsSafe() : Promise.resolve(undefined),
+      shouldSyncCashflow ? fetchBrowserLiveCashflowSafe() : Promise.resolve(undefined),
+    ]);
+    await callWorker("refresh", {
+      ...(section ? { section } : {}),
+      ...(localSalesReports ? { localSalesReports } : {}),
+      ...(liveCashflow !== undefined ? { liveCashflow } : {}),
+    });
+    lastAutoRefreshAt = Date.now();
+    notifySubscribers();
+  })();
+
+  if (!section) {
+    refreshInFlight = run.finally(() => {
+      refreshInFlight = null;
+    });
+    return refreshInFlight;
+  }
+  return run;
 }
 
 /**

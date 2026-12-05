@@ -133,14 +133,26 @@ function CashFlowPage() {
   useEffect(() => {
     if (fetchedSummary) {
       setActiveSummary(fetchedSummary);
-      setActiveViewContext({
-        activeSection: "cashflow",
-        selectedReportDate: fetchedSummary.weekStart || undefined,
-      });
     } else {
       setActiveViewContext({ activeSection: "cashflow" });
     }
   }, [fetchedSummary]);
+
+  // Keep Agent Data Hub synced immediately whenever activeSummary changes (fetch, Firestore, or local edit)
+  useEffect(() => {
+    if (!activeSummary) return;
+    setActiveViewContext({
+      activeSection: "cashflow",
+      selectedReportDate: activeSummary.weekStart || undefined,
+    });
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("agent:invalidate-section", {
+          detail: { section: "cashflow", liveCashflow: activeSummary },
+        }),
+      );
+    }
+  }, [activeSummary]);
 
   const lastUpdatedTime = useMemo(() => {
     if (!dataUpdatedAt) return "الآن";

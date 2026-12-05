@@ -36,10 +36,110 @@ const computedCache = new WeakMap<
   { goal: number; aliasKey: string; summary: ComputedCashflowSummary | null }
 >();
 
+const liveComputedCache = new WeakMap<
+  object,
+  { goal: number; refDate: string; summary: ComputedCashflowSummary }
+>();
+
+function buildSummaryFromLiveCashflow(
+  live: any,
+  goal: number,
+  fallbackRefDate: string,
+): ComputedCashflowSummary {
+  const refDate = String(
+    live.reportDate || fallbackRefDate || live.weekStart || "",
+  );
+  const cached = liveComputedCache.get(live);
+  if (cached && cached.goal === goal && cached.refDate === refDate) {
+    return cached.summary;
+  }
+
+  const totalExpected = Number(live.totalExpected) || 0;
+  const totalCollected = Number(live.totalCollected) || 0;
+  const collectedFromSheet = Number(live.collectedFromSheet) || 0;
+  const collectedFromTreasury = Number(live.collectedFromTreasury) || 0;
+  const remainingToTarget = Math.max(0, goal - totalCollected);
+  const collectionRate =
+    totalExpected > 0 ? totalCollected / totalExpected : 0;
+
+  const customers = (Array.isArray(live.customers) ? live.customers : []).map(
+    (c: any) => ({
+      customerName: String(c.customerName || ""),
+      normalizedName: String(
+        c.normalizedName || normalizeArabicName(c.customerName || ""),
+      ),
+      currentBalance: Number(c.currentBalance) || 0,
+      expectedAmount: Number(c.expectedAmount) || 0,
+      collectedFromSheet: Number(c.collectedFromSheet) || 0,
+      collectedFromTreasury: Number(c.collectedFromTreasury) || 0,
+      totalCollected: Number(c.totalCollected) || 0,
+      dueDate: String(c.dueDate || ""),
+      rate: Number(c.rate) || 0,
+      status: String(c.status || "لم يسدد"),
+      remaining: Number(c.remaining) || 0,
+      notes: String(c.notes || ""),
+      isPinned: Boolean(c.isPinned),
+      isUnexpectedInflow: Boolean(c.isUnexpectedInflow),
+      treasuryTransactions: Array.isArray(c.treasuryTransactions)
+        ? c.treasuryTransactions
+        : [],
+    }),
+  );
+
+  const overdue = customers
+    .filter(
+      (c: any) =>
+        c.dueDate &&
+        refDate &&
+        c.dueDate < refDate &&
+        c.remaining > 0 &&
+        c.expectedAmount > 0 &&
+        c.rate < 0.9,
+    )
+    .map((c: any) => ({
+      customerName: c.customerName,
+      dueDate: c.dueDate,
+      remaining: c.remaining,
+      expected: c.expectedAmount,
+      collected: c.totalCollected,
+      currentBalance: c.currentBalance,
+      rate: c.rate,
+    }));
+
+  const summary: ComputedCashflowSummary = {
+    weekStart: String(live.weekStart || ""),
+    weekEnd: String(live.weekEnd || ""),
+    reportDate: refDate,
+    weeklyGoal: goal,
+    totalExpected,
+    totalCollected,
+    collectedFromSheet,
+    collectedFromTreasury,
+    remainingToTarget,
+    collectionRate,
+    goalRate: goal > 0 ? totalCollected / goal : 0,
+    customerCount: customers.length,
+    overdueCount: overdue.length,
+    customers,
+    overdue,
+    unmatchedTreasuryTx: Array.isArray(live.unmatchedTreasuryTx)
+      ? live.unmatchedTreasuryTx
+      : [],
+  };
+
+  liveComputedCache.set(live, { goal, refDate, summary });
+  return summary;
+}
+
 export function getComputedCashflow(
   context: AgentToolContext,
 ): ComputedCashflowSummary | null {
   const cf = context.datasets?.cashflow as any;
+  const live = context.datasets?.liveCashflow as any;
+  if (live && typeof live === "object" && Array.isArray(live.customers)) {
+    const goal = getCashflowGoal(context, live);
+    return buildSummaryFromLiveCashflow(live, goal, String(cf?.reportDate || ""));
+  }
   if (!cf || typeof cf !== "object") return null;
   const goal = getCashflowGoal(context, cf);
   // Learned aliases from the unified long-term memory are part of the
@@ -112,13 +212,14 @@ export function scanCashflowAnomalies(
   if (!cf || typeof cf !== "object") return [];
 
   const anomalies: AgentAnomaly[] = [];
-  const refDate = String(cf.reportDate || cf.weekStart || "");
-  const customers = Array.isArray(cf.customers) ? cf.customers : [];
+  const computed = getComputedCashflow(context);
+  const refDate = String(computed?.reportDate || cf.reportDate || cf.weekStart || "");
+  const customers =
+    computed?.customers ?? (Array.isArray(cf.customers) ? cf.customers : []);
   const masterCustomers = Array.isArray(cf.masterCustomers)
     ? cf.masterCustomers
     : [];
   const weeklyGoal = getCashflowGoal(context, cf);
-  const computed = getComputedCashflow(context);
   const { totalExpected, totalCollected, remainingToTarget } =
     getEffectiveTotals(cf, weeklyGoal, computed);
 
@@ -130,13 +231,19 @@ export function scanCashflowAnomalies(
     const slug = normalizeArabicName(o.customerName)
       .replace(/\s+/g, "_")
       .slice(0, 40);
+    const collectedAmt = Number(o.collected) || 0;
+    const hasPartial = collectedAmt > 0;
     anomalies.push({
-      id: `cf_overdue_${cf.weekStart || refDate}_${slug}`,
+      id: `cf_overdue_${computed?.weekStart || cf.weekStart || refDate}_${slug}`,
       section: "cashflow",
       category: "cashflow_overdue",
       severity: "warning",
-      title: `عميل متأخر عن الاستحقاق: ${o.customerName}`,
-      message: `العميل ${o.customerName} متأخر عن موعد الاستحقاق ${o.dueDate}، والمتبقي عليه ${Math.round(o.remaining).toLocaleString("en-US")} ج.م من متوقع ${Math.round(o.expected).toLocaleString("en-US")} ج.م.`,
+      title: hasPartial
+        ? `عميل متأخر عن الاستحقاق (سداد جزئي): ${o.customerName}`
+        : `عميل متأخر عن الاستحقاق: ${o.customerName}`,
+      message: hasPartial
+        ? `العميل ${o.customerName} استحقاقه ${o.dueDate}؛ سدد ${Math.round(collectedAmt).toLocaleString("en-US")} ج.م والمتبقي عليه ${Math.round(o.remaining).toLocaleString("en-US")} ج.م من متوقع ${Math.round(o.expected).toLocaleString("en-US")} ج.م.`
+        : `العميل ${o.customerName} متأخر عن موعد الاستحقاق ${o.dueDate}، والمتبقي عليه ${Math.round(o.remaining).toLocaleString("en-US")} ج.م من متوقع ${Math.round(o.expected).toLocaleString("en-US")} ج.م.`,
       entityName: String(o.customerName),
       customerName: String(o.customerName),
       date: o.dueDate,
@@ -144,6 +251,7 @@ export function scanCashflowAnomalies(
       baselineValue: o.expected,
       unit: "ج.م",
       route: "/cashflow",
+      ...(hasPartial ? { meta: { collected: collectedAmt } } : {}),
     });
   }
 

@@ -24,6 +24,7 @@ export interface WorkerInitPayload {
   cashflowGoalOverride?: CashflowGoalOverride | null;
   longMemory?: LongMemoryFact[];
   localSalesReports?: unknown[];
+  liveCashflow?: unknown;
 }
 
 export interface WorkerSettingsPayload {
@@ -34,6 +35,7 @@ export interface WorkerSettingsPayload {
   longMemory?: LongMemoryFact[];
   activeSection?: AgentSectionId;
   selectedReportDate?: string;
+  liveCashflow?: unknown;
 }
 
 export type WorkerRequestType =
@@ -109,6 +111,7 @@ export function createAgentWorkerEngine(options?: {
   let cashflowGoalOverride: CashflowGoalOverride | null = null;
   let longMemory: LongMemoryFact[] = [];
   let localSalesReports: unknown[] = [];
+  let liveCashflowSummary: unknown = undefined;
   let activeSection: AgentSectionId | undefined;
   let selectedReportDate: string | undefined;
   let datasets: Record<string, unknown> = {};
@@ -225,9 +228,13 @@ export function createAgentWorkerEngine(options?: {
   async function refresh(
     section?: AgentSectionId,
     incomingLocalSalesReports?: unknown[],
+    incomingLiveCashflow?: unknown,
   ): Promise<void> {
     if (Array.isArray(incomingLocalSalesReports)) {
       localSalesReports = incomingLocalSalesReports;
+    }
+    if (incomingLiveCashflow !== undefined) {
+      liveCashflowSummary = incomingLiveCashflow;
     }
 
     const targets: Array<{ key: string; file: string }> = [];
@@ -277,6 +284,13 @@ export function createAgentWorkerEngine(options?: {
       );
     }
 
+    if (
+      (!section || section === "cashflow" || section === "sales") &&
+      liveCashflowSummary !== undefined
+    ) {
+      nextDatasets.liveCashflow = liveCashflowSummary;
+    }
+
     datasets = nextDatasets;
     hasLoadedOnce = true;
     await recompute();
@@ -301,6 +315,9 @@ export function createAgentWorkerEngine(options?: {
     if (Array.isArray(payload?.localSalesReports)) {
       localSalesReports = payload.localSalesReports;
     }
+    if (payload?.liveCashflow !== undefined) {
+      liveCashflowSummary = payload.liveCashflow;
+    }
     await refresh();
   }
 
@@ -324,6 +341,12 @@ export function createAgentWorkerEngine(options?: {
     }
     if (payload && "selectedReportDate" in payload) {
       selectedReportDate = payload.selectedReportDate;
+    }
+    if (payload && "liveCashflow" in payload) {
+      liveCashflowSummary = payload.liveCashflow;
+      if (hasLoadedOnce) {
+        datasets = { ...datasets, liveCashflow: payload.liveCashflow };
+      }
     }
     if (hasLoadedOnce) {
       await recompute();
@@ -399,6 +422,7 @@ if (isDedicatedWorker) {
             Array.isArray(msg.payload?.localSalesReports)
               ? msg.payload.localSalesReports
               : undefined,
+            msg.payload?.liveCashflow,
           );
           data = { ok: true };
           break;

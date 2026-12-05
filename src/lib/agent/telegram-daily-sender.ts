@@ -299,7 +299,7 @@ export async function maybeSendDailyTelegramMessages(
           done.add("due");
         } else {
           const due: DueTodaySelection = selectDueTodayCustomers(
-            datasets.cashflow,
+            datasets.liveCashflow ?? datasets.cashflow,
             todayStr,
           );
           if (due.customers.length > 0) {

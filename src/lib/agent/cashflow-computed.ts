@@ -69,6 +69,7 @@ export interface ComputedOverdueCustomer {
   dueDate: string;
   remaining: number;
   expected: number;
+  collected: number;
   currentBalance: number;
   rate: number;
 }
@@ -851,6 +852,7 @@ export function computeCashflowSummary(
         dueDate: cust.dueDate,
         remaining: cust.remaining,
         expected: cust.expectedAmount,
+        collected: cust.totalCollected,
         currentBalance: cust.currentBalance,
         rate: cust.rate,
       });

@@ -2491,9 +2491,33 @@ export async function getLiveCashFlowData(options?: {
       });
     }
 
-    // 1b. Rule (أ) Fresh Snapshot لليوم الحالي: Take current live incoming transactions
+    // 1b. Rule (أ) Fresh Snapshot لليوم الحالي: Take current live incoming transactions,
+    // dropping carried-over rows when the live sheet re-lists an earlier day's receipts.
     if (Array.isArray(liveTreasuryTx) && liveTreasuryTx.length > 0) {
+      const carryoverKey = (tx: { description?: unknown; amount?: unknown }) => {
+        const rawDesc = String(tx.description || "").trim();
+        const isCash = /^(نقدي|نقدى|كاش|عميل نقدي|عميل نقدى)$/.test(rawDesc);
+        const norm = isCash
+          ? "نقدي"
+          : normalizeArabicName(resolveTreasuryCustomerAlias(rawDesc));
+        return `${norm}_${Math.round((Number(tx.amount) || 0) * 100)}`;
+      };
+      const earlierKeys = new Set<string>();
+      for (const existing of weeklyTxMap.values()) {
+        const exDate = String(existing.date || "").trim();
+        if (!liveReportDate || !exDate || exDate < liveReportDate) {
+          earlierKeys.add(carryoverKey(existing));
+        }
+      }
+      const liveKeys = liveTreasuryTx.map((tx) => carryoverKey(tx));
+      const overlap = liveKeys.filter((k) => earlierKeys.has(k)).length;
+      const isCarryoverSnapshot =
+        overlap >= 2 && overlap / liveTreasuryTx.length > 0.5;
+
       liveTreasuryTx.forEach((tx: any, idx: number) => {
+        if (isCarryoverSnapshot && earlierKeys.has(liveKeys[idx])) {
+          return;
+        }
         if (!tx.receipt) {
           tx.receipt = `live_${tx.date || "tx"}_${idx}`;
         }
