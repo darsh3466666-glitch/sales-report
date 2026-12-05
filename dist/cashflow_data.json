@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-05",
-  "generatedAt": "2026-12-05T16:03:59.747075",
+  "generatedAt": "2026-12-05T16:25:28.134636",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
@@ -851,8 +851,8 @@
     {
       "customerName": "حماده ابو خضره سيلا",
       "currentBalance": 1450635.0,
-      "dueDate": "2026-12-02",
-      "notes": "",
+      "dueDate": "2026-12-06",
+      "notes": "بكرا 6/12/2026",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -5510,20 +5510,6 @@
       "index": 20
     },
     {
-      "customerName": "حماده ابو خضره سيلا",
-      "normalizedName": "حماده ابو خضره سيلا",
-      "currentBalance": 1450635.0,
-      "expectedAmount": 1450635.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-02",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 1450635.0,
-      "notes": "",
-      "isPinned": false,
-      "index": 21
-    },
-    {
       "customerName": "محمد حمدين الغنام",
       "normalizedName": "محمد حمدين الغنام",
       "currentBalance": 366745.0,
@@ -5535,7 +5521,7 @@
       "remaining": 366745.0,
       "notes": "يومين تلاته",
       "isPinned": false,
-      "index": 22
+      "index": 21
     },
     {
       "customerName": "عدلي عبدالهادي (ابو شويقي)",
@@ -5549,7 +5535,7 @@
       "remaining": 187185.0,
       "notes": "الثلاثاء او الاربعاء",
       "isPinned": false,
-      "index": 23
+      "index": 22
     },
     {
       "customerName": "الحاج /ايمن منصور - البحيرة",
@@ -5563,7 +5549,7 @@
       "remaining": 155750.0,
       "notes": "الاربعاء 2/12/2026 تصفية",
       "isPinned": false,
-      "index": 24
+      "index": 23
     },
     {
       "customerName": "حاج / حازم برغوت",
@@ -5577,7 +5563,7 @@
       "remaining": 136700.0,
       "notes": "",
       "isPinned": false,
-      "index": 25
+      "index": 24
     },
     {
       "customerName": "احمد فرحات عبد الحميد (منشأة دمو)",
@@ -5591,7 +5577,7 @@
       "remaining": 325000.0,
       "notes": "من الثلاثاء للخميس حسابه هيكون صفر",
       "isPinned": false,
-      "index": 26
+      "index": 25
     },
     {
       "customerName": "صابر مصطفى محمد",
@@ -5605,7 +5591,7 @@
       "remaining": 2465.0,
       "notes": "مطالبة يوميا",
       "isPinned": false,
-      "index": 27
+      "index": 26
     },
     {
       "customerName": "ربيع جابر عبد الحميد",
@@ -5619,7 +5605,7 @@
       "remaining": 160890.0,
       "notes": "اخر طن",
       "isPinned": false,
-      "index": 28
+      "index": 27
     },
     {
       "customerName": "مجدي محمد عبد العال",
@@ -5633,7 +5619,7 @@
       "remaining": 1723185.0,
       "notes": "مجدي محمد عبدالعال يوم الخميس  3/12/2026",
       "isPinned": false,
-      "index": 29
+      "index": 28
     },
     {
       "customerName": "احمد سيد جبالى مهدى بيه",
@@ -5647,7 +5633,7 @@
       "remaining": 97355.0,
       "notes": "السبت 5/12/2026",
       "isPinned": false,
-      "index": 30
+      "index": 29
     },
     {
       "customerName": "ناصر سيد جبالي (مهدي بيه)",
@@ -5661,7 +5647,7 @@
       "remaining": 70435.0,
       "notes": "وتصفية  رمضان  هيجيب 10 تاني خلال 10 ايام",
       "isPinned": false,
-      "index": 31
+      "index": 30
     },
     {
       "customerName": "عادل جمعه - البيضاء",
@@ -5675,7 +5661,7 @@
       "remaining": 44080.0,
       "notes": "لو مسحبش خلال شهر طالبه ودورته مش شغالة",
       "isPinned": false,
-      "index": 32
+      "index": 31
     },
     {
       "customerName": "احمد عيد (مزرعة الدولية) كوم ابور راضي",
@@ -5688,6 +5674,20 @@
       "status": "لم يسدد",
       "remaining": 0.0,
       "notes": "",
+      "isPinned": false,
+      "index": 32
+    },
+    {
+      "customerName": "حماده ابو خضره سيلا",
+      "normalizedName": "حماده ابو خضره سيلا",
+      "currentBalance": 1450635.0,
+      "expectedAmount": 1450635.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-06",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 1450635.0,
+      "notes": "بكرا 6/12/2026",
       "isPinned": false,
       "index": 33
     },
