@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-05",
-  "generatedAt": "2026-12-05T13:59:14.794766",
+  "generatedAt": "2026-12-05T14:00:46.875247",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
@@ -4595,7 +4595,7 @@
     {
       "customerName": "احمد عيد (مزرعة الدولية) كوم ابور راضي",
       "currentBalance": 8550.0,
-      "dueDate": "2026-11-01",
+      "dueDate": "2026-12-05",
       "notes": "",
       "isActive2026": true,
       "isKhalis": false,
@@ -5447,20 +5447,6 @@
       "index": 11
     },
     {
-      "customerName": "احمد عيد (مزرعة الدولية) كوم ابور راضي",
-      "normalizedName": "احمد عيد مزرعه الدوليه كوم ابور راضي",
-      "currentBalance": 8550.0,
-      "expectedAmount": 8550.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-11-01",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 8550.0,
-      "notes": "",
-      "isPinned": false,
-      "index": 12
-    },
-    {
       "customerName": "مهندس- حماصة محمد(طريق اسيوط)",
       "normalizedName": "مهندس حماصه محمد طريق اسيوط",
       "currentBalance": 0.0,
@@ -5472,7 +5458,7 @@
       "remaining": 0.0,
       "notes": "السبت اخر النهار",
       "isPinned": false,
-      "index": 13
+      "index": 12
     },
     {
       "customerName": "خميس محمد يتيم (قيصر)",
@@ -5486,7 +5472,7 @@
       "remaining": 6750.0,
       "notes": "بلاغ ا احمد",
       "isPinned": false,
-      "index": 14
+      "index": 13
     },
     {
       "customerName": "حسام عدلي عبود(قيصر)",
@@ -5500,7 +5486,7 @@
       "remaining": 17375.0,
       "notes": "انهردة اخر النهار  25/11/2026",
       "isPinned": false,
-      "index": 15
+      "index": 14
     },
     {
       "customerName": "بدوي حجازي البطل (الشوبك )",
@@ -5514,7 +5500,7 @@
       "remaining": 115600.0,
       "notes": "",
       "isPinned": false,
-      "index": 16
+      "index": 15
     },
     {
       "customerName": "حمدي عبد الحميد(سيلا)",
@@ -5528,7 +5514,7 @@
       "remaining": 78510.0,
       "notes": "مطالبة ب استمرار",
       "isPinned": false,
-      "index": 17
+      "index": 16
     },
     {
       "customerName": "محمد احمد (الوسطى)",
@@ -5542,7 +5528,7 @@
       "remaining": 21390.0,
       "notes": "السبت 28/11/2026",
       "isPinned": false,
-      "index": 18
+      "index": 17
     },
     {
       "customerName": "محمد عدلي (الوسطى)",
@@ -5556,7 +5542,7 @@
       "remaining": 6250.0,
       "notes": "بكرا  28/1/2026",
       "isPinned": false,
-      "index": 19
+      "index": 18
     },
     {
       "customerName": "ياسر عبد الصمد",
@@ -5570,7 +5556,7 @@
       "remaining": 1050750.0,
       "notes": "",
       "isPinned": false,
-      "index": 20
+      "index": 19
     },
     {
       "customerName": "محمود عباس (القطوري)",
@@ -5584,7 +5570,7 @@
       "remaining": 7325.0,
       "notes": "المرة الجاية هصفي  مش هيبقي تاني",
       "isPinned": false,
-      "index": 21
+      "index": 20
     },
     {
       "customerName": "نصر لملوم",
@@ -5598,7 +5584,7 @@
       "remaining": 38620.0,
       "notes": "اخر الشهر بلاغ محمد شعبان",
       "isPinned": false,
-      "index": 22
+      "index": 21
     },
     {
       "customerName": "مجدي ابو المجد (المريوطية)",
@@ -5612,7 +5598,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 23
+      "index": 22
     },
     {
       "customerName": "حماده ابو خضره سيلا",
@@ -5626,7 +5612,7 @@
       "remaining": 1450635.0,
       "notes": "",
       "isPinned": false,
-      "index": 24
+      "index": 23
     },
     {
       "customerName": "محمد حمدين الغنام",
@@ -5640,7 +5626,7 @@
       "remaining": 366745.0,
       "notes": "يومين تلاته",
       "isPinned": false,
-      "index": 25
+      "index": 24
     },
     {
       "customerName": "عدلي عبدالهادي (ابو شويقي)",
@@ -5654,7 +5640,7 @@
       "remaining": 187185.0,
       "notes": "الثلاثاء او الاربعاء",
       "isPinned": false,
-      "index": 26
+      "index": 25
     },
     {
       "customerName": "الحاج /ايمن منصور - البحيرة",
@@ -5668,7 +5654,7 @@
       "remaining": 155750.0,
       "notes": "الاربعاء 2/12/2026 تصفية",
       "isPinned": false,
-      "index": 27
+      "index": 26
     },
     {
       "customerName": "حاج / حازم برغوت",
@@ -5682,7 +5668,7 @@
       "remaining": 136700.0,
       "notes": "",
       "isPinned": false,
-      "index": 28
+      "index": 27
     },
     {
       "customerName": "احمد فرحات عبد الحميد (منشأة دمو)",
@@ -5696,7 +5682,7 @@
       "remaining": 325000.0,
       "notes": "من الثلاثاء للخميس حسابه هيكون صفر",
       "isPinned": false,
-      "index": 29
+      "index": 28
     },
     {
       "customerName": "صابر مصطفى محمد",
@@ -5710,7 +5696,7 @@
       "remaining": 2465.0,
       "notes": "مطالبة يوميا",
       "isPinned": false,
-      "index": 30
+      "index": 29
     },
     {
       "customerName": "ربيع جابر عبد الحميد",
@@ -5724,7 +5710,7 @@
       "remaining": 160890.0,
       "notes": "اخر طن",
       "isPinned": false,
-      "index": 31
+      "index": 30
     },
     {
       "customerName": "مجدي محمد عبد العال",
@@ -5738,7 +5724,7 @@
       "remaining": 1723185.0,
       "notes": "مجدي محمد عبدالعال يوم الخميس  3/12/2026",
       "isPinned": false,
-      "index": 32
+      "index": 31
     },
     {
       "customerName": "احمد سيد جبالى مهدى بيه",
@@ -5752,7 +5738,7 @@
       "remaining": 97355.0,
       "notes": "السبت 5/12/2026",
       "isPinned": false,
-      "index": 33
+      "index": 32
     },
     {
       "customerName": "ناصر سيد جبالي (مهدي بيه)",
@@ -5766,7 +5752,7 @@
       "remaining": 70435.0,
       "notes": "وتصفية  رمضان  هيجيب 10 تاني خلال 10 ايام",
       "isPinned": false,
-      "index": 34
+      "index": 33
     },
     {
       "customerName": "عادل جمعه - البيضاء",
@@ -5779,6 +5765,20 @@
       "status": "لم يسدد",
       "remaining": 44080.0,
       "notes": "لو مسحبش خلال شهر طالبه ودورته مش شغالة",
+      "isPinned": false,
+      "index": 34
+    },
+    {
+      "customerName": "احمد عيد (مزرعة الدولية) كوم ابور راضي",
+      "normalizedName": "احمد عيد مزرعه الدوليه كوم ابور راضي",
+      "currentBalance": 8550.0,
+      "expectedAmount": 8550.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-05",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 8550.0,
+      "notes": "",
       "isPinned": false,
       "index": 35
     },
