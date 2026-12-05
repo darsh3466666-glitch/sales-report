@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-05",
-  "generatedAt": "2026-12-05T12:27:57.512081",
+  "generatedAt": "2026-12-05T13:59:14.794766",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
@@ -5205,6 +5205,90 @@
       "description": "جمعه محمد",
       "type": "كاش",
       "date": "2026-12-03"
+    },
+    {
+      "receipt": "live_2026-12-05_0",
+      "amount": 2250.0,
+      "description": "خميس محمد",
+      "type": "كاش",
+      "date": "2026-12-05"
+    },
+    {
+      "receipt": "live_2026-12-05_1",
+      "amount": 620.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-05"
+    },
+    {
+      "receipt": "live_2026-12-05_10",
+      "amount": 620.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-05"
+    },
+    {
+      "receipt": "live_2026-12-05_2",
+      "amount": 1000.0,
+      "description": "صابر مصطفي",
+      "type": "كاش",
+      "date": "2026-12-05"
+    },
+    {
+      "receipt": "live_2026-12-05_3",
+      "amount": 940.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-05"
+    },
+    {
+      "receipt": "live_2026-12-05_4",
+      "amount": 250000.0,
+      "description": "عبدالفتاح ربيع",
+      "type": "ب مصر",
+      "date": "2026-12-05"
+    },
+    {
+      "receipt": "live_2026-12-05_5",
+      "amount": 50000.0,
+      "description": "هاني مبروك",
+      "type": "ب مصر",
+      "date": "2026-12-05"
+    },
+    {
+      "receipt": "live_2026-12-05_8",
+      "amount": 50000.0,
+      "description": "عيد احمد عبد الفتاح(ابو السعود)",
+      "type": "كاش",
+      "date": "2026-12-05"
+    },
+    {
+      "receipt": "live_2026-12-05_11",
+      "amount": 50000.0,
+      "description": "احمد سيد جبالي",
+      "type": "كاش",
+      "date": "2026-12-05"
+    },
+    {
+      "receipt": "live_2026-12-05_6",
+      "amount": 54300.0,
+      "description": "عيد احمد عبد الفتاح(ابو السعود)",
+      "type": "فودا",
+      "date": "2026-12-05"
+    },
+    {
+      "receipt": "live_2026-12-05_7",
+      "amount": 45000.0,
+      "description": "عيد احمد عبد الفتاح(ابو السعود)",
+      "type": "اتصالات كاش",
+      "date": "2026-12-05"
+    },
+    {
+      "receipt": "live_2026-12-05_9",
+      "amount": 8550.0,
+      "description": "احمد عيد",
+      "type": "الاهلي",
+      "date": "2026-12-05"
     }
   ],
   "customers": [
