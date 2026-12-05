@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-05",
-  "generatedAt": "2026-12-05T11:20:45.992521",
+  "generatedAt": "2026-12-05T11:24:19.516749",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
@@ -1814,8 +1814,8 @@
     {
       "customerName": "حامد ابراهيم (الدوار)",
       "currentBalance": 4440.0,
-      "dueDate": "2026-12-04",
-      "notes": "اول شهر 11",
+      "dueDate": "2026-12-15",
+      "notes": "عدى شهر",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
