@@ -18,6 +18,14 @@ This module therefore unions EVERY snapshot ever published for a date:
    genuinely repeated payment of the same amount counts twice.
    A re-published day can therefore never wipe earlier receipts, and a
    name correction can never double-count them.
+4. Snapshots that mostly re-list earlier dates' receipts are filtered
+   before merging (_filter_carryover_snapshots): the treasurer's sheet
+   keeps the previous day's rows when re-published, so without this
+   the week would count them twice (observed 2026-12-05: 46 tx /
+   1,977,915 instead of the correct 38 / 1,573,805). A snapshot is
+   treated as a carry-over only when more than half its rows (at
+   least 2) already appeared on earlier dates — a fresh day whose
+   rows merely coincide with an earlier day stays untouched.
 """
 
 from functools import lru_cache
@@ -381,6 +389,59 @@ def _merge_tx_sources(sources):
     return merged
 
 
+def _tx_carryover_key(tx):
+    """Identity of a receipt for carry-over detection: normalized
+    description + amount (date ignored). Generic cash rows all map to
+    "نقدي", mirroring the report's own normalization."""
+    desc = normalize_arabic(tx.get("description", ""))
+    if desc in ("نقدي", "كاش", "عميل نقدي"):
+        desc = "نقدي"
+    return (desc, float(tx.get("amount", 0) or 0))
+
+
+def _filter_carryover_snapshots(parsed_by_date):
+    """Drop rows a later snapshot carried over from an earlier date.
+
+    The treasurer's sheet keeps the previous day's rows when it is
+    re-published under a new reportDate (observed 2026-12-05: the
+    Dec-5 snapshot re-listed Dec-3's 8 receipts verbatim, plus 2
+    genuinely new ones). After the per-date (date, amount) merge those
+    rows survive under BOTH dates, so the week would double-count them
+    (verified: 46 tx / 1,977,915 instead of the correct 38 /
+    1,573,805).
+
+    A snapshot is a carry-over snapshot when MOST of its rows (more
+    than half, at least 2) already appeared on earlier dates: its
+    overlapping rows are the same receipts re-listed, not new
+    payments, so only its genuinely new rows are kept. A fresh day
+    whose rows merely coincide with an earlier day (observed
+    2026-12-03: a single نقدي 850 that also occurred on Dec-2, 1 of
+    17 rows) stays untouched — the overlap test is per snapshot, not
+    per row, so one coincidental repeat can never wipe a real receipt.
+    """
+    seen_keys = set()
+    filtered = {}
+    for dt in sorted(parsed_by_date):
+        kept_snaps = []
+        for txs in parsed_by_date[dt]:
+            keys = [_tx_carryover_key(tx) for _sig, tx in txs]
+            overlap = sum(1 for k in keys if k in seen_keys)
+            if txs and overlap >= 2 and overlap / len(txs) > 0.5:
+                kept = [(s, t) for (s, t), k in zip(txs, keys) if k not in seen_keys]
+                print(
+                    f"Carry-over snapshot {dt}: dropped {len(txs) - len(kept)} of "
+                    f"{len(txs)} rows already seen on earlier dates"
+                )
+                kept_snaps.append(kept)
+            else:
+                kept_snaps.append(txs)
+        filtered[dt] = kept_snaps
+        for txs in parsed_by_date[dt]:
+            for _sig, tx in txs:
+                seen_keys.add(_tx_carryover_key(tx))
+    return filtered
+
+
 def assemble_weekly_treasury_transactions(week_start, week_end, cache_paths=None, default_type="خزينة"):
     """
     Assemble all weekly treasury transactions across [week_start, week_end].
@@ -389,6 +450,9 @@ def assemble_weekly_treasury_transactions(week_start, week_end, cache_paths=None
     fallback, live feed) plus the previous assembled cache, so a
     re-published day can never wipe earlier receipts and a corrected
     name can never double-count a payment. See _merge_tx_sources.
+    Snapshots that mostly re-list earlier dates' receipts are filtered
+    first (_filter_carryover_snapshots), so a re-published sheet can
+    never double-count them either.
     """
     snapshots_by_date, git_ok = _fetch_snapshots_via_git(week_start, week_end)
     api_ok = False
@@ -407,21 +471,29 @@ def assemble_weekly_treasury_transactions(week_start, week_end, cache_paths=None
         total_snaps = sum(len(v) for v in snapshots_by_date.values())
         print(f"Discovered {total_snaps} treasury snapshots in active week: {sorted(snapshots_by_date.keys())}")
 
+    # Parse every snapshot once, then drop carry-over rows before merging.
+    # The live feed is one more snapshot of live_date.
+    parsed_by_date = {}
+    for dt in sorted(snapshots_by_date):
+        parsed_by_date[dt] = [
+            _parse_snapshot_transactions(snap, dt, week_start, week_end, default_type=default_type)
+            for _iso, snap in snapshots_by_date[dt]
+        ]
+    if live_date is not None and live_data is not None:
+        parsed_by_date.setdefault(live_date, []).append(
+            _parse_snapshot_transactions(live_data, live_date, week_start, week_end, default_type=default_type)
+        )
+    filtered_by_date = _filter_carryover_snapshots(parsed_by_date)
+
     all_weekly_tx = []
     preserved_cache_dates = []
-    for dt in sorted(set(snapshots_by_date) | set(cached_by_date)):
+    for dt in sorted(set(filtered_by_date) | set(cached_by_date)):
         sources = []
         if dt in cached_by_date:
             sources.append([tx for _sig, tx in cached_by_date[dt]])
             preserved_cache_dates.append(dt)
-        for _iso, snap in snapshots_by_date.get(dt, []):
-            sources.append([tx for _sig, tx in _parse_snapshot_transactions(
-                snap, dt, week_start, week_end, default_type=default_type
-            )])
-        if live_date == dt and live_data is not None:
-            sources.append([tx for _sig, tx in _parse_snapshot_transactions(
-                live_data, dt, week_start, week_end, default_type=default_type
-            )])
+        for txs in filtered_by_date.get(dt, []):
+            sources.append([tx for _sig, tx in txs])
         all_weekly_tx.extend(_merge_tx_sources(sources))
 
     if preserved_cache_dates:
