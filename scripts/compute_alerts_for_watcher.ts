@@ -45,7 +45,8 @@ import {
   formatAlertsSummaryText,
   TELEGRAM_TEXT_LIMIT,
 } from "../src/lib/agent/telegram-selectors";
-import type { AgentAnomaly } from "../src/lib/agent/types";
+import type { AgentAnomaly, AlertAcksMap } from "../src/lib/agent/types";
+import { loadWatcherLiveState } from "./lib/firestore-rest";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -77,25 +78,53 @@ function latestSalesDate(reports: unknown): string {
   return latest;
 }
 
+function isAlertActive(alertId: string, acks: AlertAcksMap): boolean {
+  const entry = acks[alertId];
+  if (!entry) return true;
+  if (entry.status === "resolved" || entry.status === "acknowledged") {
+    return false;
+  }
+  if (entry.status === "snoozed" && entry.expiresAt) {
+    const exp = Date.parse(entry.expiresAt);
+    if (Number.isFinite(exp) && exp > Date.now()) {
+      return false;
+    }
+  }
+  return true;
+}
+
 async function computeAnomalies(): Promise<{
   reportDate: string;
   anomalies: AgentAnomaly[];
 }> {
+  const liveState = await loadWatcherLiveState().catch(() => null);
   const engine = createAgentWorkerEngine({
     fetchJson: async (filename: string) => readPublicJson(filename),
   });
-  await engine.init();
+  await engine.init({
+    ...(liveState?.liveCashflow ? { liveCashflow: liveState.liveCashflow } : {}),
+    ...(liveState?.alertAcks ? { alertAcks: liveState.alertAcks } : {}),
+    ...(liveState?.pricingConfig ? { pricingConfig: liveState.pricingConfig } : {}),
+    ...(liveState?.cashflowGoalOverride !== undefined
+      ? { cashflowGoalOverride: liveState.cashflowGoalOverride }
+      : {}),
+  });
   const anomalies = (await engine.getAnomalies()) as AgentAnomaly[];
   const datasets = await engine.getDatasets();
-  const cashflow = datasets.cashflow as { reportDate?: unknown } | undefined;
+  const cashflow = (datasets.liveCashflow ?? datasets.cashflow) as
+    | { reportDate?: unknown }
+    | undefined;
   const reportDate =
-    String(cashflow?.reportDate || "") ||
     latestSalesDate(datasets.sales) ||
+    String(cashflow?.reportDate || "") ||
     new Date().toISOString().slice(0, 10);
-  // Danger + warning only (user decision 2026-12-04, point 4).
-  // Engine output is already sorted by compareAlertsByPriority.
+  // Danger + warning only, excluding acknowledged/resolved/active-snoozed alerts
+  // from Firestore ai_settings/alert_acks so watcher matches the live UI.
+  const acks = liveState?.alertAcks ?? {};
   const relevant = anomalies.filter(
-    (a) => a.severity === "danger" || a.severity === "warning",
+    (a) =>
+      (a.severity === "danger" || a.severity === "warning") &&
+      isAlertActive(a.id, acks),
   );
   return { reportDate, anomalies: relevant };
 }

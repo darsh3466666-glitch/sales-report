@@ -2,6 +2,7 @@ import { z } from "zod";
 import * as XLSX from "xlsx";
 import { isExcludedCustomer, type ParsedReport } from "./excel-parser";
 import { saveLocalReport, getLocalReports } from "./local-db";
+import { resolveCustomerIdentity } from "./treasury-matching";
 
 const InputSchema = z.object({
   collectionsB64: z.string().min(1),
@@ -304,7 +305,7 @@ export async function parseAndImportReport(args: { data: any }) {
     return trimmed;
   };
   const resolveCustomerName = (rawName: string): string => {
-    const trimmed = str(rawName);
+    const trimmed = resolveCustomerIdentity(str(rawName));
     if (!trimmed) return "";
     for (const key of getCustomerLookupKeys(trimmed)) {
       const existing = canonicalNameByNorm.get(key);
@@ -613,6 +614,7 @@ export async function parseAndImportReport(args: { data: any }) {
   const invRows = sheetRows(wb1, invName);
   const invoices: ParsedReport["invoices"] = [];
   const invoiceCountByCustomer = new Map<string, number>();
+  const seenInvoiceNos = new Set<string>();
   for (let i = 1; i < invRows.length; i++) {
     const r = invRows[i];
     if (!r || !r[0]) continue;
@@ -620,12 +622,16 @@ export async function parseAndImportReport(args: { data: any }) {
     const rowDate = invIso ? invIso.slice(0, 10) : null;
     if (rowDate && rowDate !== reportDate) continue;
 
+    const invNo = str(r[0]) || null;
+    if (invNo && seenInvoiceNos.has(invNo)) continue;
+    if (invNo) seenInvoiceNos.add(invNo);
+
     const rawCname = str(r[2]);
     if (isExcludedCustomer(rawCname)) continue;
     const cname = rawCname ? resolveCustomerName(rawCname) : "";
     const amt = num(r[3]);
     invoices.push({
-      invoice_no: str(r[0]) || null,
+      invoice_no: invNo,
       invoice_date: invIso,
       customer_name: cname || null,
       item_name: null,
@@ -640,6 +646,26 @@ export async function parseAndImportReport(args: { data: any }) {
       );
   }
   const invoiceIndex = getInvoiceIndex(invoices);
+
+  // Guard: Reject multi-day dump in 'مبيعات' sheet when its sum diverges far above today's invoices
+  if (invoices.length > 0) {
+    const sumInvoicesAmt = invoices.reduce(
+      (s, inv) => s + (Number(inv.total_amount) || 0),
+      0,
+    );
+    const sumSalesSheetCusts = Array.from(salesCustomersMap.values()).reduce(
+      (s, c) => s + (Number(c.sales) || 0),
+      0,
+    );
+    if (
+      sumInvoicesAmt > 0 &&
+      sumSalesSheetCusts > sumInvoicesAmt + Math.max(1000, sumInvoicesAmt * 0.05)
+    ) {
+      throw new Error(
+        `تعليق المزامنة المؤقت: مجموع مبيعات شيت التحصيل (${Math.round(sumSalesSheetCusts).toLocaleString("en-US")}) لا يطابق مجموع فواتير اليوم (${Math.round(sumInvoicesAmt).toLocaleString("en-US")}) لتاريخ ${reportDate}. تم إيقاف الدمج لحين مراجعة شيت التحصيل ومنع خلط أكثر من يوم.`,
+      );
+    }
+  }
 
   const qtyRows = sheetRows(wb1, qtyName);
   const productMap = new Map<string, { qty: number; category: string }>();
@@ -1313,6 +1339,34 @@ export async function parseAndImportReport(args: { data: any }) {
       }
     } catch (e) {
       console.warn("Failed to parse movementsB64:", e);
+    }
+  }
+
+  // Guard: Prevent cloning a previous day's invoices under a new reportDate
+  if (invoices.length > 0 && existingReports.length > 0) {
+    const prevInvDates = new Map<string, string>();
+    for (const rep of existingReports) {
+      const rd = String(rep?.report?.report_date || "");
+      if (!rd || rd === reportDate) continue;
+      for (const inv of rep?.invoices || []) {
+        const no = str(inv?.invoice_no);
+        if (no) prevInvDates.set(no, rd);
+      }
+    }
+    const collidedDates = new Map<string, number>();
+    for (const inv of invoices) {
+      if (!inv.invoice_no) continue;
+      const otherDate = prevInvDates.get(inv.invoice_no);
+      if (otherDate) {
+        collidedDates.set(otherDate, (collidedDates.get(otherDate) || 0) + 1);
+      }
+    }
+    for (const [otherDate, hits] of collidedDates.entries()) {
+      if (hits >= Math.max(1, Math.floor(invoices.length * 0.5))) {
+        throw new Error(
+          `تعليق المزامنة المؤقت: ${hits} فاتورة من أصل ${invoices.length} لتاريخ ${reportDate} مسجلة مسبقاً في تقرير تاريخ ${otherDate}. تم إيقاف الحفظ لمنع تكرار يوم سابق.`,
+        );
+      }
     }
   }
 

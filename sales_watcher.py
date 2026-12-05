@@ -212,6 +212,24 @@ def get_mtimes_for_paths(paths):
     return mtimes
 
 
+def wait_for_files_settled(paths, debounce_seconds=2.0):
+    """Waits until modified watched files settle for debounce_seconds before launching extractors."""
+    deadline = time.time() + 6.0
+    while time.time() < deadline:
+        newest_age = None
+        for f in paths:
+            if f and os.path.exists(f):
+                try:
+                    age = time.time() - os.path.getmtime(f)
+                    if newest_age is None or age < newest_age:
+                        newest_age = age
+                except Exception:
+                    pass
+        if newest_age is None or newest_age >= debounce_seconds:
+            return
+        time.sleep(min(0.4, debounce_seconds - newest_age + 0.05))
+
+
 def get_inventory_watched_files():
     return [find_latest_file(d, kw, default_p) for d, kw, default_p in INVENTORY_DIRS]
 
@@ -455,15 +473,38 @@ def load_watcher_telegram_config():
         log(f"Watcher Telegram config unreadable ({TELEGRAM_CONFIG_FILE}): {e}")
         return None
     token = str(cfg.get('telegram_bot_token') or '').strip()
+    if not token or token.startswith('PASTE_'):
+        return None
     chat_ids = []
     for key in ('telegram_chat_id', 'telegram_management_chat_id'):
         cid = str(cfg.get(key) or '').strip()
-        if cid and cid not in chat_ids:
+        if cid and not cid.startswith('PASTE_') and cid not in chat_ids:
             chat_ids.append(cid)
     if not token or not chat_ids:
         log("Watcher Telegram config incomplete: need telegram_bot_token and at least one chat id.")
         return None
     return {'token': token, 'chat_ids': chat_ids}
+
+
+def latest_sales_report_date():
+    """Returns latest report_date (YYYY-MM-DD) from public/sales_data.json, or ''."""
+    sales_path = os.path.join(REPO_DIR, 'public', 'sales_data.json')
+    if not os.path.exists(sales_path):
+        return ''
+    try:
+        with open(sales_path, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        if isinstance(data, list) and data:
+            dates = [
+                str((r.get('report') or {}).get('report_date') or '')
+                for r in data
+                if isinstance(r, dict)
+            ]
+            valid = [d for d in dates if d]
+            return max(valid) if valid else ''
+    except Exception:
+        pass
+    return ''
 
 
 def load_alert_sent_log():
@@ -546,7 +587,7 @@ def run_alerts_summary_step(dry_run=False):
     Returns True when there was nothing to send or sending succeeded.
     """
     cfg = load_watcher_telegram_config()
-    if cfg is None:
+    if cfg is None and not dry_run:
         log("Telegram alerts skipped: watcher_telegram.json is not configured (see watcher_telegram.example.json).")
         return True
 
@@ -581,9 +622,10 @@ def run_alerts_summary_step(dry_run=False):
         return True
 
     if dry_run:
+        chat_ids = cfg['chat_ids'] if cfg else ['<unconfigured>']
         log(
             "Telegram alerts DRY-RUN — would send to chat IDs "
-            f"{cfg['chat_ids']} for report {report_date} "
+            f"{chat_ids} for report {report_date} "
             f"({len(new_ids)} new alerts):\n{text}"
         )
         return True
@@ -624,7 +666,7 @@ def run_daily_summary_step(dry_run=False):
     Returns True when there was nothing to send or sending succeeded.
     """
     cfg = load_watcher_telegram_config()
-    if cfg is None:
+    if cfg is None and not dry_run:
         log("Daily summary skipped: watcher_telegram.json is not configured (see watcher_telegram.example.json).")
         return True
 
@@ -659,9 +701,10 @@ def run_daily_summary_step(dry_run=False):
         return True
 
     if dry_run:
+        chat_ids = cfg['chat_ids'] if cfg else ['<unconfigured>']
         log(
             "Daily summary DRY-RUN — would send to chat IDs "
-            f"{cfg['chat_ids']} for report {report_date}:\n{text}"
+            f"{chat_ids} for report {report_date}:\n{text}"
         )
         return True
 
@@ -710,6 +753,13 @@ def run_once(force=False):
 
         log(f"Detected changes (sales={sales_changed}, inventory={inv_changed}). Running extractors...")
 
+        changed_paths = []
+        if sales_changed:
+            changed_paths.extend(SALES_WATCHED_FILES)
+        if inv_changed:
+            changed_paths.extend(get_inventory_watched_files())
+        wait_for_files_settled(changed_paths)
+
         sales_ok, sales_paused = (True, False)
         if sales_changed:
             sales_ok, sales_paused = sync_sales_and_cashflow()
@@ -737,21 +787,22 @@ def run_once(force=False):
             log(f"Git push warning: {ge}")
             push_ok = False
 
-        # Alerts summary (WATCHER ONLY): only after a complete successful
-        # cycle — sales synced and NOT paused, inventory synced, GitHub
-        # push succeeded. Never on the first file change, never on browser
-        # open. A failure here never fails the cycle itself.
-        if sales_ok and not sales_paused and inv_ok and push_ok:
+        # End-of-day reports 4 & 5 (WATCHER ONLY): fire ONLY when BOTH sales &
+        # invoices synced for TODAY's date (never on inventory-only mid-day updates).
+        today_str = datetime.now().strftime('%Y-%m-%d')
+        latest_sales_dt = latest_sales_report_date()
+        if sales_changed and sales_ok and not sales_paused and inv_ok and latest_sales_dt == today_str:
             try:
                 run_alerts_summary_step(dry_run=False)
             except Exception as ae:
                 log(f"Telegram alerts warning: {ae}")
-            # Daily summary (4th message, WATCHER, same trigger — user
-            # confirmed 2026-12-04). Separate message, no alerts in it.
+            # Daily summary (5th message, WATCHER, same trigger).
             try:
                 run_daily_summary_step(dry_run=False)
             except Exception as de:
                 log(f"Daily summary warning: {de}")
+        elif sales_changed and sales_ok and not sales_paused:
+            log(f"End-of-day Telegram skipped: latest sales date ({latest_sales_dt}) != today ({today_str}).")
 
         updated_mtimes = dict(last_mtimes)
         if sales_changed and sales_ok and not sales_paused:
@@ -771,6 +822,53 @@ def run_once(force=False):
         return False
 
 
+MORNING_DAILY_SCRIPT = os.path.join(
+    REPO_DIR, 'scripts', 'send_daily_telegram.ts')
+
+
+def run_morning_daily_reports_step(dry_run=False):
+    """Run the 10:00 AM Node sender for Reports 1, 2, 3 (due, VIP, late).
+
+    Runs once per day at/after 10:00 AM on the work PC using watcher_telegram.json
+    and shared Firestore ai_settings/telegram_sent (browser 10:15+ stays fallback).
+    """
+    if not dry_run and datetime.now().hour < 10:
+        return True
+    if not dry_run and load_watcher_telegram_config() is None:
+        return True
+
+    today_str = datetime.now().strftime('%Y-%m-%d')
+    done_key = f"morning_done:{today_str}"
+    sent = load_alert_sent_log()
+    if not dry_run and done_key in sent:
+        return True
+
+    npx_cmd = 'npx.cmd' if os.name == 'nt' else 'npx'
+    cmd = [npx_cmd, 'tsx', MORNING_DAILY_SCRIPT] + (['--dry-run'] if dry_run else [])
+    res = subprocess.run(
+        cmd,
+        cwd=REPO_DIR,
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        shell=(os.name == 'nt'),
+        creationflags=CREATE_NO_WINDOW if os.name == 'nt' else 0,
+        timeout=180,
+    )
+    if res.returncode != 0:
+        log(f"Morning daily Telegram failed: {(res.stderr or res.stdout or '').strip()[:500]}")
+        return False
+    if dry_run:
+        if res.stdout:
+            print(res.stdout)
+        return True
+    if res.stderr and res.stderr.strip():
+        log(res.stderr.strip())
+    sent[done_key] = {'sentAt': datetime.now().isoformat(timespec='seconds')}
+    save_alert_sent_log(sent)
+    return True
+
+
 def run_loop(interval_seconds=20):
     if not acquire_single_instance_lock():
         log("Another instance of sales_watcher is already running. Exiting cleanly.")
@@ -785,6 +883,7 @@ def run_loop(interval_seconds=20):
             restart_if_code_updated()
             update_heartbeat()
             run_once(force=False)
+            run_morning_daily_reports_step(dry_run=False)
         except Exception as e:
             log(f"Recovered from error in loop: {e}")
         time.sleep(interval_seconds)
@@ -800,8 +899,9 @@ if __name__ == '__main__':
         # Telegram and without writing the sent log.
         sys.exit(0 if run_alerts_summary_step(dry_run=True) else 1)
     elif len(sys.argv) > 1 and sys.argv[1] == '--daily-summary-dry-run':
-        # Prints what the daily summary would send. Sender/timing NOT
-        # finalised yet — this only previews the message.
+        # Prints what the daily summary would send.
         sys.exit(0 if run_daily_summary_step(dry_run=True) else 1)
+    elif len(sys.argv) > 1 and sys.argv[1] == '--morning-dry-run':
+        sys.exit(0 if run_morning_daily_reports_step(dry_run=True) else 1)
     else:
         run_loop(20)

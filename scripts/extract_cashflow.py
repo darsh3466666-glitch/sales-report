@@ -2,7 +2,10 @@ import openpyxl
 import json
 import datetime
 import os
+import shutil
 import sys
+import tempfile
+import time
 
 EXCEL_FILE = r'D:\Mostafa Ibrahim\شيت تحصيل.xlsm'
 PUBLIC_DIR = r'public'
@@ -244,6 +247,47 @@ def get_current_week_window(ref_date=None):
     end_date = start_date + datetime.timedelta(days=6)
     return start_date.strftime('%Y-%m-%d'), end_date.strftime('%Y-%m-%d')
 
+def _wait_for_debounce(file_path, debounce_seconds=2.0):
+    """Waits until file mtime settles for debounce_seconds (max ~6s) to avoid racing Excel save."""
+    deadline = time.time() + 6.0
+    last_mtime = os.path.getmtime(file_path)
+    while time.time() < deadline:
+        age = time.time() - last_mtime
+        if age >= debounce_seconds:
+            break
+        time.sleep(min(0.4, debounce_seconds - age + 0.05))
+        if not os.path.exists(file_path):
+            break
+        cur_mtime = os.path.getmtime(file_path)
+        if abs(cur_mtime - last_mtime) > 0.001:
+            last_mtime = cur_mtime
+
+
+def _read_cashflow_sheets_via_temp(file_path):
+    """Copies Excel workbook to %TEMP%, reads needed sheets, and closes wb immediately."""
+    _wait_for_debounce(file_path)
+    with tempfile.TemporaryDirectory(prefix='cashflow_xl_') as tmp_dir:
+        tmp_path = os.path.join(tmp_dir, os.path.basename(file_path))
+        last_err = None
+        for attempt in range(4):
+            try:
+                shutil.copy2(file_path, tmp_path)
+                break
+            except PermissionError as exc:
+                last_err = exc
+                time.sleep(0.5 * (attempt + 1))
+        else:
+            raise PermissionError(f"Failed copying {file_path} after retries: {last_err}")
+
+        wb = openpyxl.load_workbook(tmp_path, data_only=True, read_only=True)
+        try:
+            qabd_rows = list(wb['قبض'].iter_rows(values_only=True)) if 'قبض' in wb.sheetnames else []
+            master_rows = list(wb['Master_Data'].iter_rows(values_only=True)) if 'Master_Data' in wb.sheetnames else []
+            return qabd_rows, master_rows
+        finally:
+            wb.close()
+
+
 def extract_cashflow():
     """
     Direct extraction solely from 'Master_Data' in 'شيت تحصيل.xlsm'.
@@ -264,7 +308,7 @@ def extract_cashflow():
         print(f"Error: {EXCEL_FILE} does not exist")
         return False
 
-    wb = openpyxl.load_workbook(EXCEL_FILE, data_only=True, read_only=True)
+    qabd_rows, master_rows = _read_cashflow_sheets_via_temp(EXCEL_FILE)
 
     config_path = os.path.join(PUBLIC_DIR, 'cashflow_config.json')
     existing_config = {
@@ -303,9 +347,8 @@ def extract_cashflow():
     week_start, week_end = get_current_week_window()
     sheet_collections = {}
     sheet_cash_amt = 0.0
-    if 'قبض' in wb.sheetnames:
-        ws_q = wb['قبض']
-        for r in list(ws_q.iter_rows(values_only=True))[1:]:
+    if qabd_rows:
+        for r in qabd_rows[1:]:
             if r and len(r) > 2 and r[0] and r[1] and r[2]:
                 q_name = str(r[0]).strip()
                 q_date = format_date(r[1])
@@ -325,10 +368,8 @@ def extract_cashflow():
     master_names_set = set()
     master_customers_list = []
 
-    if 'Master_Data' in wb.sheetnames:
-        ws_m = wb['Master_Data']
-        m_rows = list(ws_m.iter_rows(values_only=True))
-        for r in m_rows[1:]:
+    if master_rows:
+        for r in master_rows[1:]:
             if r and len(r) > 2 and r[1]:
                 m_name = str(r[1]).strip()
                 norm = normalize_arabic(m_name)

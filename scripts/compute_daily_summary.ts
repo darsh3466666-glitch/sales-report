@@ -24,6 +24,7 @@ import { fileURLToPath } from "url";
 import { createAgentWorkerEngine } from "../src/lib/agent/data-worker";
 import { buildDailySummaryText } from "../src/lib/agent/daily-summary";
 import type { CompactContextDigest } from "../src/lib/agent/types";
+import { loadWatcherLiveState } from "./lib/firestore-rest";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -35,17 +36,25 @@ function log(...args: unknown[]): void {
 }
 
 async function main(): Promise<void> {
+  const liveState = await loadWatcherLiveState().catch(() => null);
   const engine = createAgentWorkerEngine({
     fetchJson: async (filename: string) =>
       JSON.parse(fs.readFileSync(path.join(publicDir, filename), "utf8")),
   });
-  await engine.init();
+  await engine.init({
+    ...(liveState?.liveCashflow ? { liveCashflow: liveState.liveCashflow } : {}),
+    ...(liveState?.alertAcks ? { alertAcks: liveState.alertAcks } : {}),
+    ...(liveState?.pricingConfig ? { pricingConfig: liveState.pricingConfig } : {}),
+    ...(liveState?.cashflowGoalOverride !== undefined
+      ? { cashflowGoalOverride: liveState.cashflowGoalOverride }
+      : {}),
+  });
   const digest = (await engine.getDigest()) as CompactContextDigest;
   // Datasets feed the invoice count (sales) and treasury inflow (cashflow).
   const datasets = await engine.getDatasets();
   const reportDate =
     digest.sales?.reportDate || digest.cashflow?.weekEnd || "";
-  log(`reportDate=${reportDate}`);
+  log(`reportDate=${reportDate} liveCashflow=${Boolean(liveState?.liveCashflow)}`);
   process.stdout.write(buildDailySummaryText(digest, datasets));
 }
 

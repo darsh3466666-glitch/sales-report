@@ -37,7 +37,11 @@
  * device sends. If the vault is PIN-locked, tryAutoUnlockVault cannot
  * unlock it and the send is skipped for that opening.
  */
-import { getAgentAnomalies, getAgentDatasets } from "./data-hub";
+import {
+  getAgentAnomalies,
+  getAgentDatasets,
+  refreshAgentSection,
+} from "./data-hub";
 import { sendTelegramAlert, sendTelegramPhoto } from "./llm-client";
 import {
   getUnlockedVaultSync,
@@ -221,6 +225,10 @@ export async function maybeSendDailyTelegramMessages(
       return { checked: false, sent: [], skipped: "no-telegram-chat-id" };
     }
 
+    // Refresh cashflow live state immediately at send moment so background tabs
+    // never send stale pre-10:00 due-today figures.
+    await refreshAgentSection("cashflow").catch(() => {});
+
     let datasets: Record<string, unknown>;
     try {
       datasets = await getAgentDatasets();
@@ -238,10 +246,11 @@ export async function maybeSendDailyTelegramMessages(
     const sentLog: TelegramSentLog = await fetchTelegramSent().catch(() => ({}));
     const sent: string[] = [];
     const hasSales = Array.isArray(datasets.sales) && datasets.sales.length > 0;
+    const effectiveCashflow = datasets.liveCashflow ?? datasets.cashflow;
     const hasCashflow =
-      datasets.cashflow !== null &&
-      datasets.cashflow !== undefined &&
-      typeof datasets.cashflow === "object";
+      effectiveCashflow !== null &&
+      effectiveCashflow !== undefined &&
+      typeof effectiveCashflow === "object";
 
     // ---- (B) VIP / stopped customers -----------------------------------
     // Repeat policy (CONFIRMED by the user 2026-12-04): ONCE PER STOPPAGE,
@@ -254,7 +263,7 @@ export async function maybeSendDailyTelegramMessages(
     if (!done.has("vip") && hasSales) {
       try {
         const vip: VipStoppedCustomer[] = selectVipStoppedCustomers(
-          { salesReports: datasets.sales, cashflow: datasets.cashflow },
+          { salesReports: datasets.sales, cashflow: effectiveCashflow },
           todayStr,
         );
         // Re-fetch the SHARED log right before deciding — a computer send
@@ -299,7 +308,7 @@ export async function maybeSendDailyTelegramMessages(
           done.add("due");
         } else {
           const due: DueTodaySelection = selectDueTodayCustomers(
-            datasets.liveCashflow ?? datasets.cashflow,
+            effectiveCashflow,
             todayStr,
           );
           if (due.customers.length > 0) {

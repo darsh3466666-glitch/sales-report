@@ -67,10 +67,14 @@ import {
 import { normalizeArabicName } from "./anomaly-engine";
 import { isExcludedCustomer } from "@/lib/excel-parser";
 import {
-  expandFusedTokens,
+  FLEXIBLE_MASTER_MIN_SCORE,
+  getCustomerIdentityVariants,
   isCashNorm,
-  scoreTreasuryMatch,
+  resolveCustomerIdentity,
+  resolveMasterBalance,
 } from "../treasury-matching";
+
+export { FLEXIBLE_MASTER_MIN_SCORE, resolveMasterBalance };
 
 /* ------------------------------------------------------------------ */
 /* Locked thresholds                                                   */
@@ -136,153 +140,8 @@ export interface VipStoppedCustomer {
 export interface VipSelectorInput {
   /** Merged sales reports (datasets.sales): [{ report: { report_date }, customers: [...] }] */
   salesReports?: unknown;
-  /** Raw cashflow_data.json (datasets.cashflow): { masterCustomers: [...] } */
+  /** Live or raw cashflow object containing masterCustomers: [...] */
   cashflow?: unknown;
-}
-
-function masterBalanceByNormalizedName(
-  cashflow: unknown,
-): Map<string, number> {
-  const map = new Map<string, number>();
-  const list = (cashflow as { masterCustomers?: unknown })?.masterCustomers;
-  if (!Array.isArray(list)) return map;
-  for (const mc of list) {
-    const name = String((mc as { customerName?: unknown })?.customerName || "").trim();
-    if (!name) continue;
-    const norm = normalizeArabicName(name);
-    if (!norm) continue;
-    const bal = Number((mc as { currentBalance?: unknown })?.currentBalance) || 0;
-    if (!map.has(norm)) map.set(norm, bal);
-  }
-  return map;
-}
-
-function masterEntries(cashflow: unknown): { name: string; balance: number }[] {
-  const list = (cashflow as { masterCustomers?: unknown })?.masterCustomers;
-  if (!Array.isArray(list)) return [];
-  const out: { name: string; balance: number }[] = [];
-  for (const mc of list) {
-    const name = String((mc as { customerName?: unknown })?.customerName || "").trim();
-    if (!name) continue;
-    out.push({
-      name,
-      balance: Number((mc as { currentBalance?: unknown })?.currentBalance) || 0,
-    });
-  }
-  return out;
-}
-
-/**
- * Core name tokens: normalized, leading honorific stripped, parens/dash/
- * slashes treated as separators — but unlike cleanCustomerMatchingName,
- * NOTHING after a paren/dash is discarded (the branch/village word is
- * identity evidence: "محمد خالد (الغمري)" is a different person from
- * "محمد خالد قرني").
- */
-function coreNameTokens(name: string): string[] {
-  const cleaned = normalizeArabicName(name)
-    .replace(
-      /^(المعلم|حاج|الحاج|مهندس|المهندس|م|استاذ|الاستاذ|أ|شيخ|الشيخ|دكتور|د)[\.\/\\\s\-_]+/g,
-      "",
-    )
-    .replace(/^[\.\/\\\-_]+/, "");
-  return expandFusedTokens(
-    cleaned
-      .replace(/[()\-–—_/,]+/g, " ")
-      .trim()
-      .split(" ")
-      .filter((w) => w.length >= 2),
-  );
-}
-
-/** Same token equality as treasury-matching wordsMatch (non-fuzzy part). */
-function tokenMatches(a: string, b: string): boolean {
-  if (!a || !b) return false;
-  if (a === b) return true;
-  const stem = (w: string) => w.replace(/ي+$/, "");
-  if (stem(a) === stem(b)) return true;
-  const stripAl = (w: string) =>
-    w.startsWith("ال") && w.length >= 4 ? w.slice(2) : w;
-  return stripAl(stem(a)) === stripAl(stem(b));
-}
-
-function allTokensCovered(
-  needleTokens: string[],
-  haystackTokens: string[],
-): boolean {
-  return needleTokens.every((t) =>
-    haystackTokens.some((h) => tokenMatches(t, h)),
-  );
-}
-
-/** Minimum flexible-match score (treasury scorer, either direction). */
-export const FLEXIBLE_MASTER_MIN_SCORE = 68;
-
-/**
- * Resolve a sales-history customer name to his CURRENT master balance.
- *
- * 1. Exact normalized-name match wins (237 of 248 sample customers).
- * 2. Else flexible matching: scoreTreasuryMatch in BOTH directions
- *    (the scorer is asymmetric — e.g. ايمن's alias scores 72 one way
- *    and 0 the other) with score >= 68, AND every core token of the
- *    master name must be present in the sales name. The coverage guard
- *    is what stops a wrong-branch match from stealing a balance:
- *    "محمد خالد قرني(صالح مسعود)" scores 72 against
- *    "محمد خالد (الغمري)" but الغمري is not in his name, so it is
- *    REJECTED; "محمد حماد قرني" scores 68 against "سامي قرني" but
- *    سامي is not in his name, so it is REJECTED.
- *    If two different master entries tie at the top score, the match is
- *    ambiguous and nothing is returned (caller falls back to the last
- *    outstanding_amount) — never guess a balance.
- *
- * Evidence for the alias case (user, 2026-12-04): ايمن منصور البحيرة's
- * outstanding was 255,750 on 2026-08-30 (sales row, collection only,
- * prev_balance 305,750); he then paid 50,000 on 2026-10-24 under the
- * alias spelling 'الحاج /ايمن منصور - البحيرة', and that alias's master
- * entry has currentBalance 155,750, due 2026-12-02. So his correct
- * required amount is 155,750, NOT 255,750.
- */
-export function resolveMasterBalance(
-  customerName: string,
-  cashflow: unknown,
-): number | undefined {
-  const norm = normalizeArabicName(customerName);
-  if (!norm) return undefined;
-  const exact = masterBalanceByNormalizedName(cashflow).get(norm);
-  if (exact !== undefined) return exact;
-
-  const entries = masterEntries(cashflow);
-  if (entries.length === 0) return undefined;
-  const salesTokens = coreNameTokens(customerName);
-  if (salesTokens.length === 0) return undefined;
-
-  interface Cand {
-    balance: number;
-    score: number;
-    tokenCount: number;
-  }
-  const cands: Cand[] = [];
-  for (const e of entries) {
-    const score = Math.max(
-      scoreTreasuryMatch(customerName, e.name),
-      scoreTreasuryMatch(e.name, customerName),
-    );
-    if (score < FLEXIBLE_MASTER_MIN_SCORE) continue;
-    const masterTokens = coreNameTokens(e.name);
-    if (masterTokens.length === 0) continue;
-    if (!allTokensCovered(masterTokens, salesTokens)) continue;
-    cands.push({ balance: e.balance, score, tokenCount: masterTokens.length });
-  }
-  if (cands.length === 0) return undefined;
-  cands.sort((a, b) => b.score - a.score || b.tokenCount - a.tokenCount);
-  const top = cands[0]!;
-  const tied = cands.filter(
-    (c) => c.score === top.score && c.tokenCount === top.tokenCount,
-  );
-  if (tied.length > 1 && new Set(tied.map((c) => c.balance)).size > 1) {
-    return undefined; // ambiguous — never guess a balance
-  }
-  return top.balance;
 }
 
 /* ------------------------------------------------------------------ */
@@ -337,6 +196,7 @@ export function selectVipStoppedCustomers(
     displayName: string;
     totalSales: number;
     totalCollected: number;
+    maxPrevBalance: number;
     lastPurchaseDate: string;
     lastRowDate: string;
     lastOutstanding: number;
@@ -351,17 +211,20 @@ export function selectVipStoppedCustomers(
     const customers = (rep as { customers?: unknown })?.customers;
     if (!Array.isArray(customers)) continue;
     for (const c of customers) {
-      const name = String(
+      const rawName = String(
         (c as { customer_name?: unknown })?.customer_name || "",
       ).trim();
-      if (!name) continue;
-      if (isExcludedCustomer(name)) continue;
+      if (!rawName) continue;
+      if (isExcludedCustomer(rawName)) continue;
+      const name = resolveCustomerIdentity(rawName);
       if (isCashNorm(normalizeArabicName(name))) continue;
       const norm = normalizeArabicName(name);
       if (!norm) continue;
       const sales = Number((c as { sales_amount?: unknown })?.sales_amount) || 0;
       const collected =
         Number((c as { collected_amount?: unknown })?.collected_amount) || 0;
+      const prevBal =
+        Number((c as { prev_balance?: unknown })?.prev_balance) || 0;
       const outstanding =
         Number((c as { outstanding_amount?: unknown })?.outstanding_amount) || 0;
 
@@ -371,6 +234,7 @@ export function selectVipStoppedCustomers(
           displayName: name,
           totalSales: 0,
           totalCollected: 0,
+          maxPrevBalance: 0,
           lastPurchaseDate: "",
           lastRowDate: "",
           lastOutstanding: 0,
@@ -379,6 +243,9 @@ export function selectVipStoppedCustomers(
       }
       e.totalSales += sales;
       e.totalCollected += collected;
+      if (prevBal > e.maxPrevBalance) {
+        e.maxPrevBalance = prevBal;
+      }
       // Most recent row overall (any sales/collection activity) wins for
       // the outstanding fallback. `>=` keeps the later row on same-date ties.
       if (!e.lastRowDate || repDate >= e.lastRowDate) {
@@ -402,15 +269,24 @@ export function selectVipStoppedCustomers(
     }
     if (e.totalSales <= VIP_MIN_HISTORICAL_SALES) continue;
     if (e.totalSales <= 0) continue;
-    const ratio = e.totalCollected / e.totalSales;
-    if (ratio < VIP_MIN_COLLECTION_RATIO || ratio > VIP_MAX_COLLECTION_RATIO) {
-      continue;
+    const rawRatio = e.totalCollected / e.totalSales;
+    if (rawRatio < VIP_MIN_COLLECTION_RATIO) continue;
+    // Allow >100% collection ratio ONLY when covered by old prev_balance payments
+    // (e.g. ايمن منصور paying prior debt), instead of keeping his identity split.
+    if (rawRatio > VIP_MAX_COLLECTION_RATIO) {
+      if (
+        e.maxPrevBalance <= 0 ||
+        e.totalCollected > e.totalSales + e.maxPrevBalance + 1
+      ) {
+        continue;
+      }
     }
-    // Balance via flexible matching (alias spellings resolve to the
-    // master entry — see resolveMasterBalance); ratio stays per-spelling.
+    const ratio = Math.min(VIP_MAX_COLLECTION_RATIO, rawRatio);
     const masterBal = resolveMasterBalance(e.displayName, input.cashflow);
-    const requiredAmount =
+    const rawRequired =
       masterBal !== undefined ? masterBal : e.lastOutstanding;
+    const requiredAmount =
+      Math.abs(rawRequired) < 1 ? 0 : Math.round(rawRequired);
     out.push({
       customerName: e.displayName,
       totalSales: e.totalSales,
@@ -473,11 +349,19 @@ export function selectDueTodayCustomers(
     if (isSettledNotes(notes)) continue;
     const expectedAmount =
       Number((c as { expectedAmount?: unknown })?.expectedAmount) || 0;
-    const collectedFromSheet =
-      Number((c as { collectedFromSheet?: unknown })?.collectedFromSheet) || 0;
-    const remaining = Number((c as { remaining?: unknown })?.remaining);
+    const collectedFromSheetRaw = Number(
+      (c as { totalCollected?: unknown })?.totalCollected ??
+        (c as { collectedFromSheet?: unknown })?.collectedFromSheet,
+    );
+    const collectedFromSheet = Number.isFinite(collectedFromSheetRaw)
+      ? collectedFromSheetRaw
+      : 0;
+    const rawRem = (c as { remaining?: unknown })?.remaining;
+    const hasRemaining =
+      rawRem !== null && rawRem !== undefined && rawRem !== "";
+    const remaining = hasRemaining ? Number(rawRem) : NaN;
     const requiredAmount =
-      Number.isFinite(remaining) && remaining > 0
+      Number.isFinite(remaining) && remaining >= 0
         ? remaining
         : expectedAmount - collectedFromSheet;
     if (requiredAmount <= 0) continue;
@@ -529,6 +413,8 @@ export interface LateCustomer {
   daysOverdue: number;
   /** Historical sales across the full merged history. */
   totalSales: number;
+  /** Current outstanding balance (Master_Data or latest sales balance). */
+  currentBalance: number;
 }
 
 /** Detailed rows shown in the late-customers table (same cap as due-today). */
@@ -545,6 +431,8 @@ export function lateCustomerFromAnomaly(
   const medianGapDays = Number(meta.medianOrderGapDays);
   const daysOverdue = Number(meta.daysOverdue);
   const totalSales = Number(meta.totalSales);
+  const balRaw = Number(meta.currentBalance ?? 0);
+  const currentBalance = Number.isFinite(balRaw) ? balRaw : 0;
   if (
     !name ||
     !lastPurchaseDate ||
@@ -562,6 +450,7 @@ export function lateCustomerFromAnomaly(
     medianGapDays,
     daysOverdue,
     totalSales,
+    currentBalance,
   };
 }
 
@@ -625,6 +514,7 @@ export function buildLateTableSpec(
   const detailed = customers.slice(0, LATE_DETAIL_CAP);
   const overflow = customers.slice(LATE_DETAIL_CAP);
   const totalSales = customers.reduce((s, c) => s + c.totalSales, 0);
+  const totalBalance = customers.reduce((s, c) => s + (c.currentBalance || 0), 0);
   return {
     id: `late_customers_${dateStr}`,
     title: `عملاء متأخرون عن موعد الشراء — ${dateStr}`,
@@ -636,6 +526,7 @@ export function buildLateTableSpec(
     columns: [
       { key: "rank", header: "#", type: "number", align: "center" },
       { key: "customer", header: "العميل", type: "string" },
+      { key: "balance", header: "الرصيد (ج.م)", type: "currency" },
       { key: "lastPurchase", header: "آخر شراء", type: "date", align: "center" },
       { key: "daysStopped", header: "متوقف (يوم)", type: "number", align: "center" },
       { key: "medianGap", header: "متوسط الفترة (يوم)", type: "number", align: "center" },
@@ -645,6 +536,7 @@ export function buildLateTableSpec(
     rows: detailed.map((c, i) => ({
       rank: i + 1,
       customer: c.customerName,
+      balance: Math.round(c.currentBalance || 0),
       lastPurchase: c.lastPurchaseDate,
       daysStopped: c.daysStopped,
       medianGap: Math.round(c.medianGapDays * 10) / 10,
@@ -654,6 +546,7 @@ export function buildLateTableSpec(
     totalsRow: {
       rank: "",
       customer: "الإجمالي",
+      balance: Math.round(totalBalance),
       lastPurchase: "",
       daysStopped: "",
       medianGap: "",
@@ -824,7 +717,7 @@ export function formatLateTextBlock(
   detailed.forEach((c, i) => {
     lines.push(`${i + 1}. ${c.customerName}`);
     lines.push(
-      `آخر شراء: ${c.lastPurchaseDate} | غياب: ${c.daysStopped} يوم | متوسط الفترة: ${Math.round(c.medianGapDays * 10) / 10} يوم`,
+      `الرصيد: ${formatMoneyEn(c.currentBalance || 0)} | آخر شراء: ${c.lastPurchaseDate} | غياب: ${c.daysStopped} يوم | متوسط الفترة: ${Math.round(c.medianGapDays * 10) / 10} يوم`,
     );
     lines.push(
       `متأخر عن موعده: ${c.daysOverdue} يوم | مبيعات تاريخية: ${formatMoneyEn(c.totalSales)}`,
@@ -957,13 +850,15 @@ export function vipStoppageKey(
   return `vip:${slugCustomerName(customerName)}:${lastPurchaseDate.slice(0, 10)}`;
 }
 
-/** VIPs in the list whose stoppage has never been sent before. */
+/** VIPs in the list whose stoppage (or any identity alias) has never been sent before. */
 export function filterNewVipStopped(
   customers: VipStoppedCustomer[],
   sentKeys: ReadonlySet<string>,
 ): VipStoppedCustomer[] {
-  return customers.filter(
-    (c) => !sentKeys.has(vipStoppageKey(c.customerName, c.lastPurchaseDate)),
+  return customers.filter((c) =>
+    !getCustomerIdentityVariants(c.customerName).some((variant) =>
+      sentKeys.has(vipStoppageKey(variant, c.lastPurchaseDate)),
+    ),
   );
 }
 

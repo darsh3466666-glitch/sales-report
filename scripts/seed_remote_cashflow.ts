@@ -113,6 +113,32 @@ async function main() {
   console.log("Saving active cycle state to Firestore...");
   await setDoc(cycleRef, JSON.parse(JSON.stringify(activeCycleState)));
 
+  // Mirror pinned/fixed overrides + weekly goal back to public/dist cashflow_config.json
+  // so offline/static consumers match live Firestore edits.
+  if (fs.existsSync(cfgPath)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+      cfg.pinnedCustomers = cleanedOverrides.pinnedStatus || cfg.pinnedCustomers || {};
+      cfg.fixedAmounts = Object.fromEntries(
+        Object.entries(cleanedOverrides.fixedAmounts || {}).filter(
+          ([k]) => Boolean(cfg.pinnedCustomers?.[k]),
+        ),
+      );
+      if (summary.weeklyGoal && summary.weeklyGoal > 0) {
+        cfg.weeklyGoal = summary.weeklyGoal;
+      }
+      cfg.updatedAt = new Date().toISOString();
+      const cfgJson = JSON.stringify(cfg, null, 2);
+      fs.writeFileSync(cfgPath, cfgJson, "utf8");
+      const distCfgPath = path.resolve(process.cwd(), "dist", "cashflow_config.json");
+      if (fs.existsSync(path.dirname(distCfgPath))) {
+        fs.writeFileSync(distCfgPath, cfgJson, "utf8");
+      }
+    } catch (e) {
+      console.warn("Could not mirror overrides to cashflow_config.json:", e);
+    }
+  }
+
   const verifySnap = await getDoc(cycleRef);
   if (verifySnap.exists()) {
     const d = verifySnap.data();

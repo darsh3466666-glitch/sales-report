@@ -1,4 +1,5 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { parseAndImportReport } from '../src/lib/excel-parser.functions';
@@ -13,6 +14,55 @@ const WATCHED_FILES = {
   invoices: 'D:\\Mostafa Ibrahim\\بيان اسعار فواتير اليوم\\فواتير اليوم.xlsx',
   inventory: 'D:\\Mostafa Ibrahim\\جرد يومي\\تقارير  ارصدة المخازن.xlsx',
 };
+
+const FILE_DEBOUNCE_MS = 2000;
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function waitForFileSettled(filePath: string, debounceMs = FILE_DEBOUNCE_MS): void {
+  const deadline = Date.now() + 6000;
+  let lastMtime = fs.statSync(filePath).mtimeMs;
+  while (Date.now() < deadline && fs.existsSync(filePath)) {
+    const ageMs = Date.now() - lastMtime;
+    if (ageMs >= debounceMs) return;
+    sleepSync(Math.min(400, debounceMs - ageMs + 50));
+    if (!fs.existsSync(filePath)) return;
+    const curMtime = fs.statSync(filePath).mtimeMs;
+    if (Math.abs(curMtime - lastMtime) > 1) {
+      lastMtime = curMtime;
+    }
+  }
+}
+
+/** Copies an Excel file to %TEMP% after debounce so Excel never hits a sharing violation. */
+function readFileViaTempCopy(filePath: string): Buffer {
+  waitForFileSettled(filePath);
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sales_sync_'));
+  const tmpPath = path.join(tmpDir, path.basename(filePath));
+  let lastErr: unknown;
+  try {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        fs.copyFileSync(filePath, tmpPath);
+        return fs.readFileSync(tmpPath);
+      } catch (err: any) {
+        lastErr = err;
+        if (err?.code === 'EBUSY' || err?.code === 'EPERM' || err?.code === 'EACCES') {
+          sleepSync(500 * (attempt + 1));
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw lastErr;
+  } finally {
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    } catch {}
+  }
+}
 
 async function main() {
   console.log('[sync_reports] Starting auto-sync...');
@@ -34,11 +84,11 @@ async function main() {
   }
 
   if (fs.existsSync(WATCHED_FILES.collections) && fs.existsSync(WATCHED_FILES.invoices)) {
-    console.log('[sync_reports] Reading local files from D:\\Mostafa Ibrahim...');
-    const collectionsB64 = fs.readFileSync(WATCHED_FILES.collections).toString('base64');
-    const invoicesB64 = fs.readFileSync(WATCHED_FILES.invoices).toString('base64');
+    console.log('[sync_reports] Reading local files from D:\\Mostafa Ibrahim (via temp copy)...');
+    const collectionsB64 = readFileViaTempCopy(WATCHED_FILES.collections).toString('base64');
+    const invoicesB64 = readFileViaTempCopy(WATCHED_FILES.invoices).toString('base64');
     const inventoryB64 = fs.existsSync(WATCHED_FILES.inventory)
-      ? fs.readFileSync(WATCHED_FILES.inventory).toString('base64')
+      ? readFileViaTempCopy(WATCHED_FILES.inventory).toString('base64')
       : undefined;
 
     const MOVEMENTS_PATHS = [
@@ -47,7 +97,7 @@ async function main() {
     ];
     const movementsFile = MOVEMENTS_PATHS.find((p) => fs.existsSync(p));
     const movementsB64 = movementsFile
-      ? fs.readFileSync(movementsFile).toString('base64')
+      ? readFileViaTempCopy(movementsFile).toString('base64')
       : undefined;
     if (movementsFile) {
       console.log(`[sync_reports] Reading genuine movements file: ${movementsFile}`);

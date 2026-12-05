@@ -43,6 +43,8 @@
  */
 import type { CompactContextDigest } from "./types";
 import { formatMoneyEn, TELEGRAM_TEXT_LIMIT } from "./telegram-selectors";
+import { isExcludedCustomer } from "../excel-parser";
+import { isCashNorm, normalizeArabicName } from "../treasury-matching";
 
 export interface DailySummarySection {
   id: string;
@@ -64,28 +66,36 @@ function pct(rate: number): string {
   return `${(rate * 100).toFixed(1)}%`;
 }
 
-/** Latest daily sales report from the raw datasets (for invoice count). */
-function latestSalesReport(
+/** Latest daily sales report from the raw datasets (for invoice count & top buyer). */
+function latestSalesEntry(
   datasets?: Record<string, unknown>,
-): Record<string, unknown> | null {
+): { report: Record<string, unknown>; customers: Array<Record<string, unknown>> } | null {
   const sales = datasets?.sales;
   if (!Array.isArray(sales)) return null;
-  let latest: Record<string, unknown> | null = null;
+  let latest: {
+    report: Record<string, unknown>;
+    customers: Array<Record<string, unknown>>;
+  } | null = null;
   let latestDate = "";
   for (const rep of sales) {
     const r = (rep as { report?: Record<string, unknown> })?.report;
     const d = String(r?.report_date || "");
     if (r && d && d >= latestDate) {
       latestDate = d;
-      latest = r;
+      latest = {
+        report: r,
+        customers: Array.isArray((rep as { customers?: unknown })?.customers)
+          ? ((rep as { customers: Array<Record<string, unknown>> }).customers)
+          : [],
+      };
     }
   }
   return latest;
 }
 
-/** Treasury inflow (وارد الخزينة): sum of the week's treasury receipts. */
+/** Treasury inflow (وارد الخزينة): sum of the week's treasury receipts (live or raw). */
 function treasuryInflow(datasets?: Record<string, unknown>): number | null {
-  const cf = datasets?.cashflow as
+  const cf = (datasets?.liveCashflow ?? datasets?.cashflow) as
     | { weeklyTreasuryTransactions?: unknown }
     | undefined;
   const tx = cf?.weeklyTreasuryTransactions;
@@ -101,11 +111,24 @@ function salesContributor(ctx: DailySummaryContext): DailySummarySection | null 
   if (!s) return null;
   const top = (s.topProducts || []).slice(0, 3);
   const debtors = (s.topDebtors || []).slice(0, 3);
-  const latestReport = latestSalesReport(ctx.datasets);
+  const latestEntry = latestSalesEntry(ctx.datasets);
+  const latestReport = latestEntry?.report ?? null;
   const invoiceCount =
     latestReport && latestReport.report_date === s.reportDate
       ? Number(latestReport.invoice_count) || 0
       : 0;
+  let topBuyer: { name: string; sales: number } | null = null;
+  if (latestEntry && latestReport?.report_date === s.reportDate) {
+    for (const c of latestEntry.customers) {
+      const name = String(c?.customer_name || "").trim();
+      const salesAmt = Number(c?.sales_amount) || 0;
+      if (!name || salesAmt <= 0 || isExcludedCustomer(name)) continue;
+      if (isCashNorm(normalizeArabicName(name))) continue;
+      if (!topBuyer || salesAmt > topBuyer.sales) {
+        topBuyer = { name, sales: salesAmt };
+      }
+    }
+  }
   return {
     id: "sales",
     title: "المبيعات",
@@ -114,6 +137,9 @@ function salesContributor(ctx: DailySummaryContext): DailySummarySection | null 
       ...(invoiceCount > 0
         ? [`عدد الفواتير: ${invoiceCount} — عدد العملاء: ${s.customerCount}`]
         : [`عدد العملاء: ${s.customerCount}`]),
+      ...(topBuyer
+        ? [`أكبر عميل: ${topBuyer.name} (${formatMoneyEn(topBuyer.sales)} ج.م)`]
+        : []),
       `المحصل: ${formatMoneyEn(s.totalCollected)} ج.م (${pct(s.collectionRate)})`,
       `إجمالي المدينين: ${formatMoneyEn(s.totalReceivables)} ج.م`,
       `الكمية: ${formatMoneyEn(s.totalQty)} كجم`,

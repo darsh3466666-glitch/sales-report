@@ -12,6 +12,7 @@
  * `age <= days` for its own window and is left untouched.
  */
 import { normalizeArabicName } from "./anomaly-engine";
+import { resolveCustomerIdentity } from "../treasury-matching";
 
 export interface ProductSalesAggregate {
   productName: string;
@@ -132,7 +133,7 @@ function productLinesInWindow(
         qty,
         total,
         unitPrice: up,
-        customer: String(cp.customer_name || ""),
+        customer: resolveCustomerIdentity(String(cp.customer_name || "")),
         date: reportDate(rep),
       });
     }

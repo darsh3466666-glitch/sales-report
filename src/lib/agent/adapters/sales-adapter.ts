@@ -14,6 +14,7 @@ import {
   normalizeArabicName,
   scanSalesPricingAndCreditAnomalies,
 } from "../anomaly-engine";
+import { resolveCustomerIdentity } from "@/lib/treasury-matching";
 import { isExcludedCustomer } from "@/lib/excel-parser";
 import {
   mapToTargetPricingProduct,
@@ -309,10 +310,10 @@ const getCustomerStatementTool: AgentToolDefinition = {
       const cust = matchCustomerInReport(rep.customers || [], query);
       if (cust) {
         if (!matchedCanonicalName)
-          matchedCanonicalName = String(cust.customer_name);
+          matchedCanonicalName = resolveCustomerIdentity(String(cust.customer_name));
         historyRows.push({
           date: rd,
-          customerName: String(cust.customer_name),
+          customerName: resolveCustomerIdentity(String(cust.customer_name)),
           prev: Number(cust.prev_balance) || 0,
           sales: Number(cust.sales_amount) || 0,
           collected: Number(cust.collected_amount) || 0,
@@ -642,7 +643,7 @@ const getSalesAnomaliesTool: AgentToolDefinition = {
     const reports = getSalesReports(context);
     const all = scanSalesPricingAndCreditAnomalies(
       reports,
-      context.datasets?.cashflow,
+      context.datasets?.liveCashflow ?? context.datasets?.cashflow,
       context.pricingConfig || DEFAULT_PRICE_RANGE_CONFIG,
     );
     const cat = typeof args.category === "string" ? args.category : "";
@@ -762,7 +763,7 @@ export const salesAdapter: SectionAdapter = {
     const reports = getSalesReports(context);
     return scanSalesPricingAndCreditAnomalies(
       reports,
-      context.datasets?.cashflow,
+      context.datasets?.liveCashflow ?? context.datasets?.cashflow,
       context.pricingConfig || DEFAULT_PRICE_RANGE_CONFIG,
     );
   },

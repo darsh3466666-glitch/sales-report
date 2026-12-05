@@ -175,7 +175,8 @@ export function splitFusedToken(token: string): string[] {
   dp[0] = [];
   for (let i = 1; i <= n; i++) {
     for (let j = 0; j < i; j++) {
-      if (!dp[j]) continue;
+      const prev = dp[j];
+      if (!prev) continue;
       const part = token.slice(j, i);
       if (part.length < 2) continue;
       // A part is valid if it is a known part, or a compound "عبد/ابو + known part".
@@ -184,7 +185,7 @@ export function splitFusedToken(token: string): string[] {
         ((part.startsWith("عبد") || part.startsWith("ابو")) &&
           FUSED_NAME_PARTS.has(part.slice(3)));
       if (isKnown) {
-        dp[i] = [...dp[j], part];
+        dp[i] = [...prev, part];
         break;
       }
     }
@@ -242,6 +243,31 @@ export function treasuryEvidenceScore(
   return s;
 }
 
+export const CUSTOMER_IDENTITY_ALIASES: Record<string, string> = {
+  "حسن مصطفي حسن منشاه الامراء": "حسن مصطفى (منشأة الامراء)",
+  "سعداوي عبدالجواد صالح نسعود": "سعداوي عبدالجواد (صالح مسعود)",
+  "ايمن منصور البحيره ياسر عبدالصمد": "الحاج /ايمن منصور - البحيرة",
+};
+
+export function resolveCustomerIdentity(name: string): string {
+  const trimmed = String(name || "").trim();
+  if (!trimmed) return "";
+  const norm = normalizeArabicName(trimmed);
+  return CUSTOMER_IDENTITY_ALIASES[norm] || trimmed;
+}
+
+export function getCustomerIdentityVariants(canonicalOrRaw: string): string[] {
+  const canonical = resolveCustomerIdentity(canonicalOrRaw);
+  const canonNorm = normalizeArabicName(canonical);
+  const out = new Set<string>([canonicalOrRaw, canonical]);
+  for (const [aliasNorm, target] of Object.entries(CUSTOMER_IDENTITY_ALIASES)) {
+    if (normalizeArabicName(target) === canonNorm) {
+      out.add(aliasNorm);
+    }
+  }
+  return Array.from(out).filter(Boolean);
+}
+
 export const TREASURY_CUSTOMER_ALIASES: Record<string, string> = {
   "احمد عدلي مصطفي": "اشرف عدلي مصطفي",
   "احمد عدلي": "اشرف عدلي مصطفي",
@@ -269,7 +295,11 @@ export function resolveTreasuryCustomerAlias(
   // Learned aliases from the unified long-term memory take precedence
   // over the static map (they are newer, user-taught corrections).
   if (extraAliases && extraAliases[nd]) return extraAliases[nd];
-  return TREASURY_CUSTOMER_ALIASES[nd] || desc;
+  return (
+    CUSTOMER_IDENTITY_ALIASES[nd] ||
+    TREASURY_CUSTOMER_ALIASES[nd] ||
+    desc
+  );
 }
 
 /**
@@ -492,4 +522,95 @@ export function matchTreasuryDescriptionToCustomer(
   customerName: string
 ): boolean {
   return scoreTreasuryMatch(desc, customerName) > 0;
+}
+
+export const FLEXIBLE_MASTER_MIN_SCORE = 68;
+
+function coreNameTokens(name: string): string[] {
+  const cleaned = normalizeArabicName(name)
+    .replace(
+      /^(المعلم|حاج|الحاج|مهندس|المهندس|م|استاذ|الاستاذ|أ|شيخ|الشيخ|دكتور|د)[\.\/\\\s\-_]+/g,
+      "",
+    )
+    .replace(/^[\.\/\\\-_]+/, "");
+  return expandFusedTokens(
+    cleaned
+      .replace(/[()\-–—_/,]+/g, " ")
+      .trim()
+      .split(" ")
+      .filter((w) => w.length >= 2),
+  );
+}
+
+function tokenMatchesMaster(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const stem = (w: string) => w.replace(/ي+$/, "");
+  if (stem(a) === stem(b)) return true;
+  const stripAl = (w: string) =>
+    w.startsWith("ال") && w.length >= 4 ? w.slice(2) : w;
+  return stripAl(stem(a)) === stripAl(stem(b));
+}
+
+function allTokensCovered(
+  needleTokens: string[],
+  haystackTokens: string[],
+): boolean {
+  return needleTokens.every((t) =>
+    haystackTokens.some((h) => tokenMatchesMaster(t, h)),
+  );
+}
+
+/**
+ * Resolve a sales-history customer name to their current Master_Data balance
+ * (exact normalized match first, then alias resolution & coverage-guarded flexible match).
+ */
+export function resolveMasterBalance(
+  customerName: string,
+  cashflow: unknown,
+): number | undefined {
+  const canonical = resolveCustomerIdentity(customerName);
+  const norm = normalizeArabicName(canonical);
+  if (!norm) return undefined;
+
+  const list = (cashflow as { masterCustomers?: unknown })?.masterCustomers;
+  if (!Array.isArray(list) || list.length === 0) return undefined;
+
+  const entries: { name: string; norm: string; balance: number }[] = [];
+  for (const mc of list) {
+    const name = String(
+      (mc as { customerName?: unknown })?.customerName || "",
+    ).trim();
+    if (!name) continue;
+    const mcNorm = normalizeArabicName(resolveCustomerIdentity(name));
+    const bal = Number((mc as { currentBalance?: unknown })?.currentBalance) || 0;
+    if (mcNorm === norm) return bal;
+    entries.push({ name, norm: mcNorm, balance: bal });
+  }
+
+  const salesTokens = coreNameTokens(canonical);
+  if (salesTokens.length === 0) return undefined;
+
+  const cands: { balance: number; score: number; tokenCount: number }[] = [];
+  for (const e of entries) {
+    const score = Math.max(
+      scoreTreasuryMatch(canonical, e.name),
+      scoreTreasuryMatch(e.name, canonical),
+    );
+    if (score < FLEXIBLE_MASTER_MIN_SCORE) continue;
+    const masterTokens = coreNameTokens(e.name);
+    if (masterTokens.length === 0) continue;
+    if (!allTokensCovered(masterTokens, salesTokens)) continue;
+    cands.push({ balance: e.balance, score, tokenCount: masterTokens.length });
+  }
+  if (cands.length === 0) return undefined;
+  cands.sort((a, b) => b.score - a.score || b.tokenCount - a.tokenCount);
+  const top = cands[0]!;
+  const tied = cands.filter(
+    (c) => c.score === top.score && c.tokenCount === top.tokenCount,
+  );
+  if (tied.length > 1 && new Set(tied.map((c) => c.balance)).size > 1) {
+    return undefined;
+  }
+  return top.balance;
 }

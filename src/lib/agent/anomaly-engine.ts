@@ -10,6 +10,12 @@ import {
   mapToTargetPricingProduct,
   normalizeRawProductName,
 } from "@/components/dashboard/daily-pricing/pricing-types";
+import {
+  resolveCustomerIdentity,
+  resolveMasterBalance,
+} from "../treasury-matching";
+
+export const LATE_MIN_HISTORICAL_SALES = 10_000;
 
 const UNIT_SCALE_FACTORS = [10, 25, 40, 50, 100, 1000] as const;
 const UNIT_SCALE_TOLERANCE = 0.1805; // ±18% with IEEE-754 float boundary epsilon
@@ -54,9 +60,12 @@ export function normalizeArabicName(name: string): string {
  */
 export function getCustomerLookupKeys(name: string): string[] {
   if (!name) return [];
-  const norm = normalizeArabicName(name);
+  const canonical = resolveCustomerIdentity(name);
+  const norm = normalizeArabicName(canonical);
   if (!norm) return [];
   const keys = new Set<string>([norm]);
+  const rawNorm = normalizeArabicName(name);
+  if (rawNorm) keys.add(rawNorm);
   const noAl = norm
     .replace(/(?:^|\s)ال/g, " ")
     .replace(/\s+/g, " ")
@@ -655,7 +664,7 @@ function resolveOverrideBounds(
  */
 export function scanSalesPricingAndCreditAnomalies(
   salesReports: any[],
-  _cashflowData: any,
+  cashflowData: any,
   pricingConfig: PriceRangeConfig = DEFAULT_PRICE_RANGE_CONFIG,
 ): AgentAnomaly[] {
   const cfg = { ...DEFAULT_PRICE_RANGE_CONFIG, ...(pricingConfig || {}) };
@@ -972,6 +981,8 @@ export function scanSalesPricingAndCreditAnomalies(
       displayName: string;
       dates: Set<string>;
       totalSales: number;
+      lastRowDate: string;
+      lastOutstanding: number;
     }
   >();
 
@@ -982,28 +993,36 @@ export function scanSalesPricingAndCreditAnomalies(
     if (repMs > latestMs) continue; // future-dated report, ignore
 
     for (const c of rep.customers || []) {
-      const custName = String(c?.customer_name || "").trim();
+      const rawCustName = String(c?.customer_name || "").trim();
       if (
-        !custName ||
-        isExcludedCustomer(custName) ||
-        isCashCustomerName(custName)
+        !rawCustName ||
+        isExcludedCustomer(rawCustName) ||
+        isCashCustomerName(rawCustName)
       ) {
         continue;
       }
-      const salesAmount = Number(c?.sales_amount) || 0;
-      if (salesAmount <= 0) continue;
-
+      const custName = resolveCustomerIdentity(rawCustName);
       const norm = normalizeArabicName(custName);
       if (!norm) continue;
+      const salesAmount = Number(c?.sales_amount) || 0;
+      const outstanding = Number(c?.outstanding_amount) || 0;
+
       let entry = customerHistory.get(norm);
       if (!entry) {
         entry = {
           displayName: custName,
           dates: new Set<string>(),
           totalSales: 0,
+          lastRowDate: "",
+          lastOutstanding: 0,
         };
         customerHistory.set(norm, entry);
       }
+      if (!entry.lastRowDate || repDate >= entry.lastRowDate) {
+        entry.lastRowDate = repDate;
+        entry.lastOutstanding = outstanding;
+      }
+      if (salesAmount <= 0) continue;
       entry.dates.add(repDate);
       entry.totalSales += salesAmount;
     }
@@ -1014,6 +1033,7 @@ export function scanSalesPricingAndCreditAnomalies(
     const sortedDatesAsc = Array.from(hist.dates).sort();
     // A "normal time" needs at least 2 order dates to form a median gap.
     if (sortedDatesAsc.length < 2) continue;
+    if (hist.totalSales < LATE_MIN_HISTORICAL_SALES) continue;
     const lastDate = sortedDatesAsc[sortedDatesAsc.length - 1];
     const lastMs = parseIsoDateMs(lastDate);
     if (!Number.isFinite(lastMs) || !Number.isFinite(latestMs)) continue;
@@ -1035,13 +1055,17 @@ export function scanSalesPricingAndCreditAnomalies(
     const daysOverdue = Math.round(
       daysSinceLastPurchase - medianOrderGapDays,
     );
+    const masterBal = resolveMasterBalance(hist.displayName, cashflowData);
+    const currentBalance = round2(
+      masterBal !== undefined ? masterBal : hist.lastOutstanding,
+    );
     lateAnomalies.push({
       id: `late_customers_${latestDate}_${slugKey(hist.displayName)}`,
       section: "sales",
       category: "late_customers",
       severity: "warning",
       title: `عميل متأخر عن موعد الشراء: ${hist.displayName}`,
-      message: `لم يطلب منذ ${daysSinceLastPurchase} يوم (آخر طلب ${lastDate})، بينما متوسط تكرار طلبه كل ${round2(medianOrderGapDays)} يوم (${sortedDatesAsc.length} طلبات، مبيعات تاريخية ${Math.round(hist.totalSales).toLocaleString("en-US")} ج.م) — متأخر ${daysOverdue} يوم عن موعده الطبيعي.`,
+      message: `لم يطلب منذ ${daysSinceLastPurchase} يوم (آخر طلب ${lastDate})، بينما متوسط تكرار طلبه كل ${round2(medianOrderGapDays)} يوم (${sortedDatesAsc.length} طلبات، مبيعات تاريخية ${Math.round(hist.totalSales).toLocaleString("en-US")} ج.م، رصيد حالي ${Math.round(currentBalance).toLocaleString("en-US")} ج.م) — متأخر ${daysOverdue} يوم عن موعده الطبيعي.`,
       entityName: hist.displayName,
       customerName: hist.displayName,
       date: latestDate,
@@ -1056,6 +1080,7 @@ export function scanSalesPricingAndCreditAnomalies(
         daysOverdue,
         orderCount: sortedDatesAsc.length,
         totalSales: round2(hist.totalSales),
+        currentBalance,
         lastPurchaseDate: lastDate,
       },
     });
@@ -1182,6 +1207,56 @@ export function scanSalesPricingAndCreditAnomalies(
           },
         });
       }
+    }
+  }
+
+  // Step (e4): Invoice sequence gap check (`M<num>`) against yesterday's max and intra-day sequence
+  const extractInvSeqNums = (rep: any): number[] =>
+    (Array.isArray(rep?.invoices) ? rep.invoices : [])
+      .map((inv: any) => String(inv?.invoice_no || "").trim())
+      .map((no: string) => {
+        const m = no.match(/^M(\d+)$/i);
+        return m ? Number(m[1]) : NaN;
+      })
+      .filter((n: number) => Number.isFinite(n))
+      .sort((a: number, b: number) => a - b);
+
+  const todayInvNums = extractInvSeqNums(todayReport);
+  if (todayInvNums.length > 0) {
+    const missingSeqs: number[] = [];
+    const todaySet = new Set(todayInvNums);
+    const minToday = todayInvNums[0]!;
+    const maxToday = todayInvNums[todayInvNums.length - 1]!;
+    if (maxToday - minToday <= 100) {
+      for (let n = minToday + 1; n < maxToday; n++) {
+        if (!todaySet.has(n)) missingSeqs.push(n);
+      }
+    }
+    const yestInvNums = extractInvSeqNums(yesterdayReport);
+    if (yestInvNums.length > 0) {
+      const yestMax = yestInvNums[yestInvNums.length - 1]!;
+      const boundaryGap = minToday - yestMax - 1;
+      if (boundaryGap > 0 && boundaryGap <= 25) {
+        for (let n = yestMax + 1; n < minToday; n++) {
+          missingSeqs.unshift(n);
+        }
+      }
+    }
+    if (missingSeqs.length > 0) {
+      const labels = missingSeqs.slice(0, 10).map((n) => `M${n}`);
+      anomalies.push({
+        id: `inv_seq_gap_${latestDate}`,
+        section: "sales",
+        category: "reconciliation",
+        severity: "warning",
+        title: `فجوة تسلسل فواتير (${missingSeqs.length}): ${labels.join("، ")}`,
+        message: `أرقام الفواتير التالية مفقودة من التسلسل اليومي (${latestDate}): ${labels.join("، ")}${missingSeqs.length > 10 ? "..." : ""}. تحقّق مما إذا أُضيفت فاتورة بتاريخ رجعي بعد التصدير أو أُلغيت.`,
+        date: latestDate,
+        metricValue: missingSeqs.length,
+        unit: "فاتورة",
+        route: "/dashboard",
+        meta: { missingInvoices: missingSeqs.map((n) => `M${n}`) },
+      });
     }
   }
 
