@@ -265,7 +265,10 @@ export function computeCashflowSummary(
 
   // ---- Weekly treasury pool (already accumulated in the snapshot) ----
   const weeklyTx: ComputedTreasuryTx[] = [];
-  const seenTx = new Set<string>();
+  const seenAuthReceipts = new Set<string>();
+  const usedReceipts = new Set<string>();
+  const isSyntheticReceipt = (r: string) =>
+    !r || r.startsWith("live_") || r.startsWith("raw_");
   for (const raw of Array.isArray(cf.weeklyTreasuryTransactions)
     ? cf.weeklyTreasuryTransactions
     : []) {
@@ -289,17 +292,25 @@ export function computeCashflowSummary(
     ) {
       continue;
     }
-    const sig = raw?.receipt
-      ? `rcpt_${raw.receipt}`
-      : `${d || weekStart}_${normDesc}_${amt}`;
-    if (seenTx.has(sig)) continue;
-    seenTx.add(sig);
+    const rawRcpt = String(raw?.receipt || "").trim();
+    const isAuthRcpt = Boolean(rawRcpt && !isSyntheticReceipt(rawRcpt));
+    if (isAuthRcpt) {
+      if (seenAuthReceipts.has(rawRcpt)) continue;
+      seenAuthReceipts.add(rawRcpt);
+    }
+    const receipt =
+      isAuthRcpt
+        ? rawRcpt
+        : rawRcpt && !usedReceipts.has(rawRcpt)
+          ? rawRcpt
+          : `${rawRcpt || `raw_${d || weekStart}`}_${weeklyTx.length}`;
+    usedReceipts.add(receipt);
     weeklyTx.push({
       amount: amt,
       description: desc,
       type: String(raw?.type || ""),
       date: d || weekStart,
-      ...(raw?.receipt ? { receipt: String(raw.receipt) } : {}),
+      receipt,
     });
   }
 
@@ -642,11 +653,15 @@ export function computeCashflowSummary(
           (c) => normalizeArabicName(c.customerName) === normValid,
         );
         if (existingInBase) {
-          const alreadyHasTx = (existingInBase.treasuryTransactions || []).some(
-            (t) =>
+          const alreadyHasTx = (existingInBase.treasuryTransactions || []).some((t) => {
+            if (t.receipt && tx.receipt) {
+              return t.receipt === tx.receipt;
+            }
+            return (
               (t.date === tx.date || !t.date || !tx.date) &&
-              Math.abs(t.amount - tx.amount) < 1,
-          );
+              Math.abs(t.amount - tx.amount) < 1
+            );
+          });
           if (!alreadyHasTx) {
             existingInBase.collectedFromTreasury += tx.amount;
             existingInBase.treasuryTransactions =

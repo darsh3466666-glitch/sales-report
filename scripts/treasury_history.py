@@ -28,6 +28,7 @@ This module therefore unions EVERY snapshot ever published for a date:
    rows merely coincide with an earlier day stays untouched.
 """
 
+from collections import Counter
 from functools import lru_cache
 import datetime
 import json
@@ -399,60 +400,148 @@ def _tx_carryover_key(tx):
     return (desc, float(tx.get("amount", 0) or 0))
 
 
-def _strip_carryover_rows(txs, seen_keys, dt, source_label="snapshot"):
-    """Drop carried-over rows if more than half (>= 2) already appeared on earlier dates."""
-    keys = [_tx_carryover_key(tx) for _sig, tx in txs]
-    overlap = sum(1 for k in keys if k in seen_keys)
-    if txs and overlap >= 2 and overlap / len(txs) > 0.5:
-        kept = [(s, t) for (s, t), k in zip(txs, keys) if k not in seen_keys]
-        print(
-            f"Carry-over {source_label} {dt}: dropped {len(txs) - len(kept)} of "
-            f"{len(txs)} rows already seen on earlier dates"
+def _is_generic_cash_key(key):
+    return key[0] == "نقدي"
+
+
+def _consume_carryover_budget(txs, budget):
+    rem = Counter(budget)
+    kept = []
+    for item in txs:
+        k = _tx_carryover_key(item[1])
+        if rem[k] > 0:
+            rem[k] -= 1
+        else:
+            kept.append(item)
+    return kept
+
+
+def _strip_carryover_rows(txs, prior_snapshots, prev_day_counts, dt, source_label="snapshot"):
+    """Drop carried-over rows using multiset budgets so genuine same-day repeats survive.
+
+    1) Match against individual earlier snapshots (raw or merged): if >=75% of an
+       earlier snapshot (len >= 3, or >= 2 with non-cash) OR >50% of `txs` matches,
+       subtract ONLY 1 copy per row in that matched earlier snapshot.
+    2) Prefix fallback (e.g. when history failed and only a multi-batch merged cache
+       exists for the previous day): if a contiguous prefix starting at index 0
+       matches `prev_day_counts` (>= 3 rows, or >= 2 with non-cash), drop ONLY that
+       prefix while keeping any later rows (including same-amount new receipts).
+    """
+    if not txs:
+        return txs
+
+    tx_counts = Counter(_tx_carryover_key(tx) for _sig, tx in txs)
+
+    best_match = None  # (matched_count, -len(snap), snap_counts)
+    for snap in prior_snapshots:
+        if len(snap) < 2:
+            continue
+        snap_counts = Counter(_tx_carryover_key(tx) for _sig, tx in snap)
+        matched = sum(min(snap_counts[k], tx_counts[k]) for k in snap_counts)
+        if matched < 2:
+            continue
+        matched_non_cash = sum(
+            min(snap_counts[k], tx_counts[k])
+            for k in snap_counts
+            if not _is_generic_cash_key(k)
         )
+        if matched_non_cash == 0 and matched < 3:
+            continue
+        covers_snap = len(snap) >= 3 and (matched / len(snap)) >= 0.75
+        covers_txs = (matched / len(txs)) > 0.5
+        if covers_snap or covers_txs:
+            cand = (
+                1 if covers_snap else 0,
+                round(matched / len(snap), 4),
+                matched,
+                snap_counts,
+            )
+            if best_match is None or cand[:3] > best_match[:3]:
+                best_match = cand
+
+    if best_match is not None:
+        kept = _consume_carryover_budget(txs, best_match[3])
+        if len(kept) < len(txs):
+            print(
+                f"Carry-over {source_label} {dt}: dropped {len(txs) - len(kept)} of "
+                f"{len(txs)} carried-over rows (matched prior snapshot)"
+            )
         return kept
+
+    if prev_day_counts:
+        rem = Counter(prev_day_counts)
+        prefix_end = 0
+        prefix_non_cash = 0
+        for _sig, tx in txs:
+            k = _tx_carryover_key(tx)
+            if rem[k] > 0:
+                rem[k] -= 1
+                prefix_end += 1
+                if not _is_generic_cash_key(k):
+                    prefix_non_cash += 1
+            else:
+                break
+        if prefix_end >= 3 or (prefix_end >= 2 and prefix_non_cash >= 1):
+            kept = txs[prefix_end:]
+            print(
+                f"Carry-over {source_label} {dt}: dropped {prefix_end}-row prefix "
+                f"already seen on prior day"
+            )
+            return kept
+
     return txs
 
 
 def _filter_carryover_snapshots(parsed_by_date, cached_by_date=None):
     """Drop rows a later snapshot or cache carried over from an earlier date.
 
-    The treasurer's sheet keeps the previous day's rows when it is
-    re-published under a new reportDate (observed 2026-12-05: the
-    Dec-5 snapshot re-listed Dec-3's 8 receipts verbatim, plus
-    genuinely new ones). After the per-date (date, amount) merge those
-    rows survive under BOTH dates, so the week would double-count them.
-
-    A snapshot or cached day is treated as carry-over when MOST of its
-    rows (more than half, at least 2) already appeared on earlier dates:
-    its overlapping rows are the same receipts re-listed, not new
-    payments, so only its genuinely new rows are kept. A fresh day
-    whose rows merely coincide with an earlier day (observed
-    2026-12-03: a single نقدي 850 that also occurred on Dec-2, 1 of
-    17 rows) stays untouched — the overlap test is per snapshot, not
-    per row, so one coincidental repeat can never wipe a real receipt.
+    Compares each snapshot/cache on date `dt` against earlier dates' individual
+    raw snapshots (plus kept rows) with multiset budgets, so:
+    - a genuine new payment today with the same (name, amount) as a carried-over
+      row (e.g. Hany Mabrouk paying 50,000 twice) keeps the new copy;
+    - carry-over detection still triggers even when new rows push today's total
+      past 2x the carried-over prefix (e.g. 8 carried over out of 16+ rows).
     """
-    seen_keys = set()
+    prior_snapshots = []
+    last_kept_counts = Counter()
     filtered_snaps = {}
     filtered_cache = {}
     all_dates = sorted(set(parsed_by_date) | set(cached_by_date or {}))
     for dt in all_dates:
         kept_snaps = []
-        for txs in parsed_by_date.get(dt, []):
-            kept_snaps.append(_strip_carryover_rows(txs, seen_keys, dt, "snapshot"))
+        raw_snaps = parsed_by_date.get(dt, [])
+        for txs in raw_snaps:
+            kept_snaps.append(
+                _strip_carryover_rows(txs, prior_snapshots, last_kept_counts, dt, "snapshot")
+            )
         if dt in parsed_by_date:
             filtered_snaps[dt] = kept_snaps
 
         if cached_by_date and dt in cached_by_date:
-            kept_cached = _strip_carryover_rows(cached_by_date[dt], seen_keys, dt, "cache")
+            kept_cached = _strip_carryover_rows(
+                cached_by_date[dt], prior_snapshots, last_kept_counts, dt, "cache"
+            )
             if kept_cached:
                 filtered_cache[dt] = kept_cached
 
-        for txs in kept_snaps:
-            for _sig, tx in txs:
-                seen_keys.add(_tx_carryover_key(tx))
-        if dt in filtered_cache:
-            for _sig, tx in filtered_cache[dt]:
-                seen_keys.add(_tx_carryover_key(tx))
+        # Record candidate prior snapshots for subsequent dates:
+        # 1) the latest raw snapshot of `dt` (exact sheet that the next day carries over)
+        # 2) the properly merged kept items of `dt` (if next day only carried over new rows of `dt`)
+        day_merged_items = []
+        if raw_snaps:
+            non_empty_raw = [s for s in raw_snaps if s]
+            if non_empty_raw:
+                prior_snapshots.append(non_empty_raw[-1])
+            merged_kept = _merge_tx_sources([[t for _s, t in ks] for ks in kept_snaps])
+            day_merged_items = [(f"{dt}_{i}", t) for i, t in enumerate(merged_kept)]
+            if day_merged_items:
+                prior_snapshots.append(day_merged_items)
+        elif dt in filtered_cache:
+            prior_snapshots.append(filtered_cache[dt])
+            day_merged_items = filtered_cache[dt]
+
+        if day_merged_items:
+            last_kept_counts = Counter(_tx_carryover_key(tx) for _sig, tx in day_merged_items)
     return filtered_snaps, filtered_cache
 
 
@@ -510,7 +599,17 @@ def assemble_weekly_treasury_transactions(week_start, week_end, cache_paths=None
             preserved_cache_dates.append(dt)
         for txs in filtered_by_date.get(dt, []):
             sources.append([tx for _sig, tx in txs])
-        all_weekly_tx.extend(_merge_tx_sources(sources))
+        merged_dt = _merge_tx_sources(sources)
+        # Ensure synthetic receipts never collide across multiple batches of the same day
+        seen_real_rcpts = set()
+        for seq_idx, tx in enumerate(merged_dt):
+            rcpt = str(tx.get("receipt", "") or "").strip()
+            is_synth = (not rcpt) or rcpt.startswith("live_") or rcpt.startswith("raw_")
+            if is_synth or rcpt in seen_real_rcpts:
+                tx["receipt"] = f"live_{dt}_{seq_idx}"
+            else:
+                seen_real_rcpts.add(rcpt)
+        all_weekly_tx.extend(merged_dt)
 
     if preserved_cache_dates:
         print(f"Merged cached treasury rows for: {sorted(preserved_cache_dates)}")

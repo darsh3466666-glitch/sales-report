@@ -2386,8 +2386,12 @@ export async function getLiveCashFlowData(options?: {
     // Build multi-day cumulative weekly treasury transactions pool for this active cycle
     // (Accumulates transactions across Wednesday through Tuesday so daily rollover never wipes previous days!)
     const weeklyTxMap = new Map<string, TreasuryIncomingTx>();
+    const weeklyTxSources = new Map<string, "raw" | "live">();
+    const usedReceipts = new Set<string>();
+    const isSyntheticReceipt = (r: string) =>
+      !r || r.startsWith("live_") || r.startsWith("raw_");
 
-    const addTxToWeeklyPool = (tx: TreasuryIncomingTx) => {
+    const addTxToWeeklyPool = (tx: TreasuryIncomingTx, sourceTag: "raw" | "live") => {
       if (!tx) return;
       let amt = Number(tx.amount) || 0;
       if (amt <= 0) return;
@@ -2418,8 +2422,23 @@ export async function getLiveCashFlowData(options?: {
         return;
       }
 
-      // Check if an existing transaction in the pool already represents this payment
-      for (const existing of weeklyTxMap.values()) {
+      // Only deduplicate across DIFFERENT sources (or exact identical authentic system receipts).
+      // Two distinct rows in the same source (e.g. same customer paying 50,000 twice in one day)
+      // must BOTH be kept!
+      for (const [existingSig, existing] of weeklyTxMap.entries()) {
+        if (
+          receiptNo &&
+          !isSyntheticReceipt(receiptNo) &&
+          existing.receipt === receiptNo
+        ) {
+          if (isBankPayment(typ, desc)) {
+            existing.type = typ || "بنك";
+          }
+          return;
+        }
+        if (weeklyTxSources.get(existingSig) === sourceTag) {
+          continue;
+        }
         const existDate = (existing.date || effectiveWeekStart).trim();
         const curDate = (d || effectiveWeekStart).trim();
         if (existDate !== curDate) continue;
@@ -2430,17 +2449,12 @@ export async function getLiveCashFlowData(options?: {
         const isSameCustomer = (isNormCash && existIsCash) || (existNormDesc === normDesc);
 
         if (isSameCustomer && Math.abs(existing.amount - amt) < 1) {
-          // If both have receipts and they are authentic distinct system receipts or distinct cash receipts
           if (existing.receipt && receiptNo && existing.receipt !== receiptNo) {
-            if (isNormCash) {
-              continue;
-            }
-            const isSynthetic = (r: string) => !r || r.startsWith("live_") || r.startsWith("raw_");
-            if (!isSynthetic(existing.receipt) && !isSynthetic(receiptNo)) {
+            if (isNormCash) continue;
+            if (!isSyntheticReceipt(existing.receipt) && !isSyntheticReceipt(receiptNo)) {
               continue;
             }
           }
-          // Otherwise, it's the exact same transaction being synced across seeds/localStorage
           if (receiptNo && !existing.receipt) {
             existing.receipt = receiptNo;
           }
@@ -2451,7 +2465,8 @@ export async function getLiveCashFlowData(options?: {
         }
       }
 
-      const sig = receiptNo
+      const useAuthenticKey = Boolean(receiptNo && !isSyntheticReceipt(receiptNo));
+      const sig = useAuthenticKey
         ? `rcpt_${receiptNo}`
         : `${d || effectiveWeekStart}_${normDesc}_${amt}_${weeklyTxMap.size}`;
 
@@ -2466,62 +2481,138 @@ export async function getLiveCashFlowData(options?: {
         date: d || effectiveWeekStart,
       };
       if (receiptNo) {
-        txObj.receipt = receiptNo;
+        txObj.receipt =
+          !useAuthenticKey && usedReceipts.has(receiptNo)
+            ? `${receiptNo}__${weeklyTxMap.size}`
+            : receiptNo;
+        usedReceipts.add(txObj.receipt);
       }
       weeklyTxMap.set(sig, txObj);
+      weeklyTxSources.set(sig, sourceTag);
     };
 
-    // 1. Determine date of live feed if present
+    // 1. Determine date(s) of live feed if present
     const liveReportDate = (liveTreasuryTx && liveTreasuryTx.length > 0 && liveTreasuryTx[0].date)
       ? liveTreasuryTx[0].date.trim()
       : "";
+    const liveDatesSet = new Set<string>(
+      (liveTreasuryTx || []).map((t) => String(t?.date || "").trim()).filter(Boolean)
+    );
+    if (liveReportDate) liveDatesSet.add(liveReportDate);
 
     // 1a. Rule (ب) تجميد الأيام السابقة: From cashflow_data.json, load past days of the active week (frozen)
     if (Array.isArray(rawData?.weeklyTreasuryTransactions)) {
       rawData.weeklyTreasuryTransactions.forEach((tx: any, idx: number) => {
         const txDate = String(tx.date || "").trim();
         // Rule (أ) Fresh Snapshot لليوم الحالي: If live feed is active for liveReportDate, skip cached copy of that day
-        if (liveReportDate && txDate === liveReportDate && liveTreasuryTx && liveTreasuryTx.length > 0) {
+        if (liveTreasuryTx && liveTreasuryTx.length > 0 && txDate && liveDatesSet.has(txDate)) {
           return;
         }
-        if (!tx.receipt) {
-          tx.receipt = `raw_${tx.date || "tx"}_${idx}`;
+        const txCopy = { ...tx };
+        if (!txCopy.receipt) {
+          txCopy.receipt = `raw_${txCopy.date || "tx"}_${idx}`;
         }
-        addTxToWeeklyPool(tx);
+        addTxToWeeklyPool(txCopy, "raw");
       });
     }
 
     // 1b. Rule (أ) Fresh Snapshot لليوم الحالي: Take current live incoming transactions,
-    // dropping carried-over rows when the live sheet re-lists an earlier day's receipts.
+    // dropping ONLY carried-over copies (multiset prefix / previous-day budget) so a new
+    // same-day payment with identical (name, amount) is NEVER dropped.
     if (Array.isArray(liveTreasuryTx) && liveTreasuryTx.length > 0) {
+      const isGenericCashTx = (rawDesc: string) =>
+        /^(نقدي|نقدى|كاش|عميل نقدي|عميل نقدى)$/.test(rawDesc.trim());
       const carryoverKey = (tx: { description?: unknown; amount?: unknown }) => {
         const rawDesc = String(tx.description || "").trim();
-        const isCash = /^(نقدي|نقدى|كاش|عميل نقدي|عميل نقدى)$/.test(rawDesc);
+        const isCash = isGenericCashTx(rawDesc);
         const norm = isCash
           ? "نقدي"
           : normalizeArabicName(resolveTreasuryCustomerAlias(rawDesc));
         return `${norm}_${Math.round((Number(tx.amount) || 0) * 100)}`;
       };
-      const earlierKeys = new Set<string>();
+
+      const earlierCounts = new Map<string, number>();
+      let prevDate = "";
       for (const existing of weeklyTxMap.values()) {
         const exDate = String(existing.date || "").trim();
         if (!liveReportDate || !exDate || exDate < liveReportDate) {
-          earlierKeys.add(carryoverKey(existing));
+          const k = carryoverKey(existing);
+          earlierCounts.set(k, (earlierCounts.get(k) || 0) + 1);
+          if (exDate && (!liveReportDate || exDate < liveReportDate) && exDate > prevDate) {
+            prevDate = exDate;
+          }
         }
       }
+      const prevDateCounts = new Map<string, number>();
+      if (prevDate) {
+        for (const existing of weeklyTxMap.values()) {
+          if (String(existing.date || "").trim() === prevDate) {
+            const k = carryoverKey(existing);
+            prevDateCounts.set(k, (prevDateCounts.get(k) || 0) + 1);
+          }
+        }
+      }
+
       const liveKeys = liveTreasuryTx.map((tx) => carryoverKey(tx));
-      const overlap = liveKeys.filter((k) => earlierKeys.has(k)).length;
-      const isCarryoverSnapshot =
-        overlap >= 2 && overlap / liveTreasuryTx.length > 0.5;
+      const skipIndices = new Set<number>();
+
+      // Check 1: contiguous carried-over prefix at start of sheet
+      const prefixRem = new Map(earlierCounts);
+      let prefixEnd = 0;
+      let prefixNonCash = 0;
+      for (let i = 0; i < liveTreasuryTx.length; i++) {
+        const k = liveKeys[i];
+        const rem = prefixRem.get(k) || 0;
+        if (rem > 0) {
+          prefixRem.set(k, rem - 1);
+          prefixEnd = i + 1;
+          if (!isGenericCashTx(String(liveTreasuryTx[i]?.description || ""))) {
+            prefixNonCash++;
+          }
+        } else {
+          break;
+        }
+      }
+      if (prefixEnd >= 3 || (prefixEnd >= 2 && prefixNonCash >= 1)) {
+        for (let i = 0; i < prefixEnd; i++) {
+          skipIndices.add(i);
+        }
+      } else if (prevDateCounts.size > 0) {
+        // Check 2: non-prefix majority carry-over from immediately preceding date (budgeted per key)
+        const prevRem = new Map(prevDateCounts);
+        const matchedIndices: number[] = [];
+        let matchedNonCash = 0;
+        for (let i = 0; i < liveTreasuryTx.length; i++) {
+          const k = liveKeys[i];
+          const rem = prevRem.get(k) || 0;
+          if (rem > 0) {
+            prevRem.set(k, rem - 1);
+            matchedIndices.push(i);
+            if (!isGenericCashTx(String(liveTreasuryTx[i]?.description || ""))) {
+              matchedNonCash++;
+            }
+          }
+        }
+        if (
+          matchedIndices.length >= 2 &&
+          matchedIndices.length / liveTreasuryTx.length > 0.5 &&
+          (matchedNonCash >= 1 || matchedIndices.length >= 3)
+        ) {
+          for (const idx of matchedIndices) {
+            skipIndices.add(idx);
+          }
+        }
+      }
 
       liveTreasuryTx.forEach((tx: any, idx: number) => {
-        if (isCarryoverSnapshot && earlierKeys.has(liveKeys[idx])) {
+        if (skipIndices.has(idx)) {
           return;
         }
-        if (!tx.receipt) {
-          tx.receipt = `live_${tx.date || "tx"}_${idx}`;
+        const txCopy = { ...tx };
+        if (!txCopy.receipt) {
+          txCopy.receipt = `live_${txCopy.date || "tx"}_${idx}`;
         }
-        addTxToWeeklyPool(tx);
+        addTxToWeeklyPool(txCopy, "live");
       });
     }
 
@@ -2824,9 +2915,15 @@ export async function getLiveCashFlowData(options?: {
             (c) => normalizeArabicName(c.customerName) === normValid
           );
           if (existingInBase) {
-            const alreadyHasTx = (existingInBase.treasuryTransactions || []).some(
-              (t) => (t.date === tx.date || !t.date || !tx.date) && Math.abs(t.amount - tx.amount) < 1
-            );
+            const alreadyHasTx = (existingInBase.treasuryTransactions || []).some((t) => {
+              if (t.receipt && tx.receipt) {
+                return t.receipt === tx.receipt;
+              }
+              return (
+                (t.date === tx.date || !t.date || !tx.date) &&
+                Math.abs(t.amount - tx.amount) < 1
+              );
+            });
             if (!alreadyHasTx) {
               existingInBase.collectedFromTreasury += tx.amount;
               existingInBase.treasuryTransactions = existingInBase.treasuryTransactions || [];
