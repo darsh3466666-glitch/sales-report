@@ -650,7 +650,7 @@ function resolveOverrideBounds(
 }
 
 /**
- * Full sales pricing, unit-error, market-shift, stop-supply, VIP churn,
+ * Full sales pricing, unit-error, market-shift, stop-supply, late customers,
  * and accounting reconciliation scanner following the strict 5-stage pipeline.
  */
 export function scanSalesPricingAndCreditAnomalies(
@@ -954,15 +954,24 @@ export function scanSalesPricingAndCreditAnomalies(
     };
   }
 
-  // Step (e2): VIP Churn (`warning`)
-  // Top-20% 60d revenue OR >= 5 orders in 112d history where daysSinceLastPurchase > Math.max(7, 2 * medianOrderGapDays)
+  // Step (e2): Late customers (`warning`) — user decision 2026-12-05:
+  // ANY customer late past his normal buying time, from the FULL merged
+  // sales history (no 112-day cap — `sorted` is not windowed, only this
+  // detector used to cap it). No top-20% revenue filter, no minimum order
+  // count beyond 2 (a median gap needs >= 2 order dates — a one-order
+  // customer has no "normal time" and is excluded), no sales threshold,
+  // no collection-ratio check. Flag when daysSinceLastPurchase >
+  // max(14, 2 * medianOrderGapDays) — 14 days is the user-confirmed
+  // minimum absence. Sorted by daysSinceLastPurchase descending (longest
+  // absence first). This REPLACES the old VIP churn rule; the Telegram
+  // VIP message (100k sales / 80–100% collection / 60+ days,
+  // telegram-selectors.ts) is a different thing and is untouched.
   const customerHistory = new Map<
     string,
     {
       displayName: string;
       dates: Set<string>;
-      revenue60d: number;
-      totalRevenue112d: number;
+      totalSales: number;
     }
   >();
 
@@ -970,8 +979,7 @@ export function scanSalesPricingAndCreditAnomalies(
     const repDate = String(rep?.report?.report_date || "");
     const repMs = parseIsoDateMs(repDate);
     if (!Number.isFinite(repMs) || !Number.isFinite(latestMs)) continue;
-    const ageDays = Math.round((latestMs - repMs) / MS_PER_DAY);
-    if (ageDays < 0 || ageDays > 112) continue;
+    if (repMs > latestMs) continue; // future-dated report, ignore
 
     for (const c of rep.customers || []) {
       const custName = String(c?.customer_name || "").trim();
@@ -992,82 +1000,73 @@ export function scanSalesPricingAndCreditAnomalies(
         entry = {
           displayName: custName,
           dates: new Set<string>(),
-          revenue60d: 0,
-          totalRevenue112d: 0,
+          totalSales: 0,
         };
         customerHistory.set(norm, entry);
       }
       entry.dates.add(repDate);
-      entry.totalRevenue112d += salesAmount;
-      if (ageDays <= 60) {
-        entry.revenue60d += salesAmount;
-      }
+      entry.totalSales += salesAmount;
     }
   }
 
-  const rev60Values = Array.from(customerHistory.values())
-    .map((h) => h.revenue60d)
-    .filter((v) => v > 0)
-    .sort((a, b) => b - a);
-  const top20Cutoff =
-    rev60Values.length > 0
-      ? rev60Values[Math.max(0, Math.floor(rev60Values.length * 0.2) - 1)]
-      : Infinity;
-
+  const lateAnomalies: AgentAnomaly[] = [];
   for (const [, hist] of customerHistory.entries()) {
-    const isTop20 = hist.revenue60d > 0 && hist.revenue60d >= top20Cutoff;
-    const orderCount = hist.dates.size;
-    if (!isTop20 && orderCount < 5) continue;
-
     const sortedDatesAsc = Array.from(hist.dates).sort();
+    // A "normal time" needs at least 2 order dates to form a median gap.
+    if (sortedDatesAsc.length < 2) continue;
     const lastDate = sortedDatesAsc[sortedDatesAsc.length - 1];
     const lastMs = parseIsoDateMs(lastDate);
     if (!Number.isFinite(lastMs) || !Number.isFinite(latestMs)) continue;
     const daysSinceLastPurchase = Math.round((latestMs - lastMs) / MS_PER_DAY);
 
-    let medianOrderGapDays = 7;
-    if (sortedDatesAsc.length >= 2) {
-      const gaps: number[] = [];
-      for (let i = 1; i < sortedDatesAsc.length; i++) {
-        const d1 = parseIsoDateMs(sortedDatesAsc[i - 1]);
-        const d2 = parseIsoDateMs(sortedDatesAsc[i]);
-        if (Number.isFinite(d1) && Number.isFinite(d2)) {
-          gaps.push(Math.max(1, Math.round((d2 - d1) / MS_PER_DAY)));
-        }
-      }
-      if (gaps.length > 0) {
-        medianOrderGapDays = calcMedian(gaps);
+    const gaps: number[] = [];
+    for (let i = 1; i < sortedDatesAsc.length; i++) {
+      const d1 = parseIsoDateMs(sortedDatesAsc[i - 1]);
+      const d2 = parseIsoDateMs(sortedDatesAsc[i]);
+      if (Number.isFinite(d1) && Number.isFinite(d2)) {
+        gaps.push(Math.max(1, Math.round((d2 - d1) / MS_PER_DAY)));
       }
     }
+    if (gaps.length === 0) continue;
+    const medianOrderGapDays = calcMedian(gaps);
 
-    const churnThreshold = Math.max(7, 2 * medianOrderGapDays);
-    if (daysSinceLastPurchase > churnThreshold) {
-      anomalies.push({
-        id: `vip_churn_${latestDate}_${slugKey(hist.displayName)}`,
-        section: "sales",
-        category: "vip_churn",
-        severity: "warning",
-        title: `توقف شراء عميل مهم: ${hist.displayName}`,
-        message: `لم يطلب منذ ${daysSinceLastPurchase} يوم (آخر طلب ${lastDate})، بينما متوسط تكرار طلبه كل ${round2(medianOrderGapDays)} يوم (${orderCount} طلبات ومبيعات 60 يوم ${Math.round(hist.revenue60d).toLocaleString("en-US")} ج.م).`,
-        entityName: hist.displayName,
-        customerName: hist.displayName,
-        date: latestDate,
-        metricValue: daysSinceLastPurchase,
-        baselineValue: round2(medianOrderGapDays),
-        unit: "يوم",
-        route: "/dashboard",
-        meta: {
-          daysSinceLastPurchase,
-          medianOrderGapDays: round2(medianOrderGapDays),
-          churnThresholdDays: round2(churnThreshold),
-          orderCount112d: orderCount,
-          revenue60d: round2(hist.revenue60d),
-          isTop20Pct: isTop20,
-          lastPurchaseDate: lastDate,
-        },
-      });
-    }
+    const lateThreshold = Math.max(14, 2 * medianOrderGapDays);
+    if (daysSinceLastPurchase <= lateThreshold) continue;
+    const daysOverdue = Math.round(
+      daysSinceLastPurchase - medianOrderGapDays,
+    );
+    lateAnomalies.push({
+      id: `late_customers_${latestDate}_${slugKey(hist.displayName)}`,
+      section: "sales",
+      category: "late_customers",
+      severity: "warning",
+      title: `عميل متأخر عن موعد الشراء: ${hist.displayName}`,
+      message: `لم يطلب منذ ${daysSinceLastPurchase} يوم (آخر طلب ${lastDate})، بينما متوسط تكرار طلبه كل ${round2(medianOrderGapDays)} يوم (${sortedDatesAsc.length} طلبات، مبيعات تاريخية ${Math.round(hist.totalSales).toLocaleString("en-US")} ج.م) — متأخر ${daysOverdue} يوم عن موعده الطبيعي.`,
+      entityName: hist.displayName,
+      customerName: hist.displayName,
+      date: latestDate,
+      metricValue: daysSinceLastPurchase,
+      baselineValue: round2(medianOrderGapDays),
+      unit: "يوم",
+      route: "/dashboard",
+      meta: {
+        daysSinceLastPurchase,
+        medianOrderGapDays: round2(medianOrderGapDays),
+        lateThresholdDays: round2(lateThreshold),
+        daysOverdue,
+        orderCount: sortedDatesAsc.length,
+        totalSales: round2(hist.totalSales),
+        lastPurchaseDate: lastDate,
+      },
+    });
   }
+  // Longest absence first.
+  lateAnomalies.sort(
+    (a, b) =>
+      Number(b.meta?.daysSinceLastPurchase ?? 0) -
+      Number(a.meta?.daysSinceLastPurchase ?? 0),
+  );
+  anomalies.push(...lateAnomalies);
 
   // Step (e3): Accounting Reconciliation (`danger`)
   // 1) Report equation: opening_balance + total_sales - (total_receipts_qabd ?? total_collected) != total_receivables (±1)

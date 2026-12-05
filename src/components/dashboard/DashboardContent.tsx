@@ -140,7 +140,7 @@ const LIVE_ALERT_CATEGORIES = new Set<AnomalyCategory>([
   "unit_error",
   "price_deviation",
   "market_shift",
-  "vip_churn",
+  "late_customers",
   "reconciliation",
 ]);
 
@@ -149,7 +149,7 @@ const LIVE_CATEGORY_BADGES: Record<AnomalyCategory, string> = {
   price_deviation: "انحراف سعر",
   market_shift: "تحرك سوق",
   stop_supply: "إيقاف توريد",
-  vip_churn: "تراجع VIP",
+  late_customers: "متأخر عن موعد الشراء",
   reconciliation: "فرق اتزان",
   cashflow: "كاش فلو",
   inventory: "مخزون",

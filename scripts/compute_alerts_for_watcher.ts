@@ -4,7 +4,7 @@
  * the SAME deterministic TypeScript engine the report uses (data-worker.ts).
  *
  * DO NOT duplicate the alert rules in Python: the TS engine is the single
- * source of truth (pricing / unit-error / market-shift / VIP churn /
+ * source of truth (pricing / unit-error / market-shift / late customers /
  * reconciliation / cashflow / inventory). The watcher only reads this
  * script's JSON output and sends it.
  *

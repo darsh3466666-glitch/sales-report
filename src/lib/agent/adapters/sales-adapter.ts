@@ -620,7 +620,7 @@ const getSalesAnomaliesTool: AgentToolDefinition = {
   name: "get_sales_anomalies",
   section: "sales",
   description:
-    "استعراض تنبيهات التسعير، أخطاء الوحدات، توقف كبار العملاء، وعدم اتزان القيود.",
+    "استعراض تنبيهات التسعير، أخطاء الوحدات، العملاء المتأخرين عن موعد الشراء، وعدم اتزان القيود.",
   readOnly: true,
   parameters: {
     type: "object",
@@ -632,7 +632,7 @@ const getSalesAnomaliesTool: AgentToolDefinition = {
           "unit_error",
           "price_deviation",
           "market_shift",
-          "vip_churn",
+          "late_customers",
           "reconciliation",
         ],
       },

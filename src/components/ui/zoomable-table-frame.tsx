@@ -31,6 +31,7 @@ export function ZoomableTableFrame({
 }: ZoomableTableFrameProps) {
   const outerRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
+  const sizerRef = useRef<HTMLDivElement>(null);
 
   const [containerWidth, setContainerWidth] = useState<number>(0);
   const [contentHeight, setContentHeight] = useState<number>(0);
@@ -42,7 +43,22 @@ export function ZoomableTableFrame({
     active: boolean;
     startDist: number;
     startScale: number;
-  }>({ active: false, startDist: 0, startScale: 1 });
+    lastScale: number;
+  }>({ active: false, startDist: 0, startScale: 1, lastScale: 1 });
+
+  // Live values mirrored for the once-subscribed touch handlers (they read
+  // this ref instead of closing over render state, so the listeners are
+  // never torn down/re-added during a gesture).
+  const metricsRef = useRef({
+    fitScale: 1,
+    activeScale: 1,
+    maxScale,
+    isNarrowViewport: false,
+    contentHeight: 0,
+    containerWidth: 0,
+    desktopMinWidth,
+    isRtl: true,
+  });
 
   useEffect(() => {
     const outer = outerRef.current;
@@ -53,6 +69,10 @@ export function ZoomableTableFrame({
     setIsRtl(computedDir !== "ltr");
 
     const updateSizes = () => {
+      // Skip while a pinch is in progress: the gesture drives the DOM
+      // directly (see the touch effect) and a state update here would
+      // re-render and fight it mid-gesture.
+      if (pinchStateRef.current.active) return;
       const nextWidth = outer.clientWidth;
       const nextHeight = inner.scrollHeight;
       if (nextWidth > 0) setContainerWidth(nextWidth);
@@ -85,6 +105,19 @@ export function ZoomableTableFrame({
 
   const isNativeScale = !isNarrowViewport || Math.abs(activeScale - 1) < 0.005;
 
+  // Keep the touch handlers' live-value mirror up to date (cheap ref write,
+  // no re-render). The touch effect below subscribes once and reads this.
+  metricsRef.current = {
+    fitScale,
+    activeScale,
+    maxScale,
+    isNarrowViewport,
+    contentHeight,
+    containerWidth,
+    desktopMinWidth,
+    isRtl,
+  };
+
   const handleSetFit = useCallback(() => {
     setZoomMode("fit");
   }, []);
@@ -114,10 +147,16 @@ export function ZoomableTableFrame({
     setZoomMode("fit");
   }, [activeScale, fitScale]);
 
-  // Two-finger pinch-to-zoom scoped to this table viewport
+  // Two-finger pinch-to-zoom scoped to this table viewport.
+  // Performance-critical on low-end phones: during an active pinch the
+  // gesture mutates the DOM DIRECTLY (inner transform + sizer size) with
+  // NO React state updates, so no re-render/reflow happens per finger
+  // movement. The final scale is committed ONCE via setState on gesture
+  // end. Listeners subscribe ONCE (empty deps) and read live values from
+  // metricsRef, so they are never torn down/re-added mid-gesture.
   useEffect(() => {
     const el = outerRef.current;
-    if (!el || !isNarrowViewport) return;
+    if (!el) return;
 
     const getDistance = (touches: TouchList) => {
       const dx = touches[0].clientX - touches[1].clientX;
@@ -126,11 +165,13 @@ export function ZoomableTableFrame({
     };
 
     const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length === 2) {
+      if (e.touches.length === 2 && metricsRef.current.isNarrowViewport) {
+        const startScale = metricsRef.current.activeScale;
         pinchStateRef.current = {
           active: true,
           startDist: Math.max(10, getDistance(e.touches)),
-          startScale: activeScale,
+          startScale,
+          lastScale: startScale,
         };
       }
     };
@@ -138,24 +179,72 @@ export function ZoomableTableFrame({
     const onTouchMove = (e: TouchEvent) => {
       if (e.touches.length === 2 && pinchStateRef.current.active) {
         e.preventDefault();
+        const m = metricsRef.current;
         const dist = getDistance(e.touches);
         const ratio = dist / pinchStateRef.current.startDist;
         const nextScale = Math.max(
-          fitScale,
-          Math.min(maxScale, pinchStateRef.current.startScale * ratio)
+          m.fitScale,
+          Math.min(m.maxScale, pinchStateRef.current.startScale * ratio),
         );
-        if (nextScale <= fitScale + 0.015) {
-          setZoomMode("fit");
-        } else {
-          setZoomMode("custom");
-          setCustomScale(nextScale);
+        pinchStateRef.current.lastScale = nextScale;
+        // Direct DOM mutation only — no setState, no re-render.
+        const inner = innerRef.current;
+        if (inner) {
+          inner.style.transform = `scale(${nextScale})`;
+          inner.style.transformOrigin = m.isRtl ? "top right" : "top left";
         }
+        const sizer = sizerRef.current;
+        if (sizer && m.contentHeight > 0) {
+          sizer.style.width = `${Math.max(
+            m.containerWidth,
+            Math.ceil(m.desktopMinWidth * nextScale),
+          )}px`;
+          sizer.style.height = `${Math.ceil(m.contentHeight * nextScale)}px`;
+        }
+      }
+    };
+
+    const commitPinchEnd = () => {
+      const pinch = pinchStateRef.current;
+      if (!pinch.active) return;
+      pinch.active = false;
+      const m = metricsRef.current;
+      const finalScale = pinch.lastScale;
+      const committedScale =
+        finalScale <= m.fitScale + 0.015 ? m.fitScale : finalScale;
+      // Commit the final scale ONCE so the sizer height/width settle
+      // correctly. The direct DOM values written during the gesture
+      // already equal these, so there is no visual jump.
+      if (finalScale <= m.fitScale + 0.015) {
+        setZoomMode("fit");
+      } else {
+        setZoomMode("custom");
+        setCustomScale(finalScale);
+      }
+      // Align the direct DOM values with the committed React values, so
+      // the visuals stay exact even when the commit changes no state
+      // (React then skips re-rendering and would otherwise leave the
+      // last mid-gesture values in place).
+      const inner = innerRef.current;
+      if (inner) {
+        inner.style.transform = `scale(${committedScale})`;
+        inner.style.transformOrigin = m.isRtl ? "top right" : "top left";
+      }
+      const sizer = sizerRef.current;
+      if (sizer && m.contentHeight > 0) {
+        sizer.style.width = `${Math.max(
+          m.containerWidth,
+          Math.ceil(m.desktopMinWidth * committedScale),
+        )}px`;
+        sizer.style.height = `${Math.ceil(
+          m.contentHeight * committedScale,
+        )}px`;
       }
     };
 
     const onTouchEnd = (e: TouchEvent) => {
       if (e.touches.length < 2) {
-        pinchStateRef.current.active = false;
+        commitPinchEnd();
       }
     };
 
@@ -170,7 +259,8 @@ export function ZoomableTableFrame({
       el.removeEventListener("touchend", onTouchEnd);
       el.removeEventListener("touchcancel", onTouchEnd);
     };
-  }, [isNarrowViewport, activeScale, fitScale, maxScale]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const pctDisplay = Math.round(activeScale * 100);
   const scaledWidth = isNarrowViewport
@@ -259,6 +349,7 @@ export function ZoomableTableFrame({
         style={{ WebkitOverflowScrolling: "touch" }}
       >
         <div
+          ref={sizerRef}
           className="zoomable-table-sizer"
           style={
             isNarrowViewport
@@ -288,6 +379,9 @@ export function ZoomableTableFrame({
                       ...(isRtl ? { right: 0 } : { left: 0 }),
                       transform: `scale(${activeScale})`,
                       transformOrigin: isRtl ? "top right" : "top left",
+                      // Own compositor layer: scaling re-composites instead
+                      // of re-rastering the whole table (pinch perf).
+                      willChange: "transform",
                     }
                 : { width: "100%" }
             }

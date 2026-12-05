@@ -13,6 +13,8 @@
  *
  * Keys (see telegram-selectors.ts):
  *  - `due:2026-12-04` — due-today message, once per day.
+ *  - `late:2026-12-05` — late-customers message, once per day (daily
+ *    snapshot, like due-today).
  *  - `vip:<customer-slug>:<lastPurchaseDate>` — ONE key per VIP stoppage
  *    (CONFIRMED repeat policy, user 2026-12-04: no daily repeat. A
  *    message is sent only when a NEW VIP first crosses 60 days, and an
@@ -50,7 +52,12 @@ const MAX_ENTRIES = 400;
 export type TelegramSentLog = Record<string, { sentAt: string }>;
 
 const KEY_RE =
-  /^(due:\d{4}-\d{2}-\d{2}|vip:[^:]+:\d{4}-\d{2}-\d{2}|vip:\d{4}-\d{2}-\d{2})$/;
+  /^(due:\d{4}-\d{2}-\d{2}|late:\d{4}-\d{2}-\d{2}|vip:[^:]+:\d{4}-\d{2}-\d{2}|vip:\d{4}-\d{2}-\d{2})$/;
+
+/** Whether a key is accepted by the sent-log (same pattern as sanitizeLog). */
+export function isValidTelegramSentKey(key: string): boolean {
+  return KEY_RE.test(key);
+}
 
 function sanitizeLog(value: unknown): TelegramSentLog {
   if (!value || typeof value !== "object") return {};

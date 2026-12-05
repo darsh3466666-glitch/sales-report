@@ -12,8 +12,9 @@
  *    stopped >= 60 days. Sales/collection are computed from the customer's
  *    FULL history BEFORE they stopped — NOT from the last 60 days, because a
  *    customer who stopped 60 days ago has 0 sales in the last 60 days and
- *    the current `vip_churn` rule (top-20% of 60d revenue) misses them.
- *    The 112-day cap of the churn rule is also NOT applied here: the full
+ *    the old churn rule (top-20% of 60d revenue, replaced 2026-12-05 by
+ *    the late-customers rule) misses them.
+ *    The late-customers rule has no 112-day cap either: the full
  *    merged sales history is used, otherwise e.g. الحاج / ابراهيم ابو سريع
  *    (last purchase 2026-07-20) would be dropped.
  *  - VIP repeat policy (CONFIRMED by the user 2026-12-04): do NOT repeat
@@ -507,6 +508,64 @@ export function selectDueTodayCustomers(
 }
 
 /* ------------------------------------------------------------------ */
+/* Late customers (متأخرون عن موعد الشراء) — user decision 2026-12-05 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * One late customer, converted from an anomaly-engine `late_customers`
+ * anomaly (same rule, same list as the in-report alert — the engine is
+ * the single source of truth; see anomaly-engine.ts step (e2)):
+ * any customer late past his normal buying time, full merged history,
+ * >= 2 order dates, daysSinceLastPurchase > max(14, 2 * median gap).
+ */
+export interface LateCustomer {
+  customerName: string;
+  lastPurchaseDate: string;
+  /** Days since last purchase (vs latest report date). */
+  daysStopped: number;
+  /** Median days between his orders (his "normal time"). */
+  medianGapDays: number;
+  /** daysStopped − medianGapDays: how late past his usual time. */
+  daysOverdue: number;
+  /** Historical sales across the full merged history. */
+  totalSales: number;
+}
+
+/** Detailed rows shown in the late-customers table (same cap as due-today). */
+export const LATE_DETAIL_CAP = 20;
+
+export function lateCustomerFromAnomaly(
+  a: AgentAnomaly,
+): LateCustomer | null {
+  if (a.category !== "late_customers") return null;
+  const name = String(a.customerName || a.entityName || "").trim();
+  const meta = (a.meta ?? {}) as Record<string, unknown>;
+  const lastPurchaseDate = String(meta.lastPurchaseDate || "").slice(0, 10);
+  const daysStopped = Number(meta.daysSinceLastPurchase);
+  const medianGapDays = Number(meta.medianOrderGapDays);
+  const daysOverdue = Number(meta.daysOverdue);
+  const totalSales = Number(meta.totalSales);
+  if (
+    !name ||
+    !lastPurchaseDate ||
+    !Number.isFinite(daysStopped) ||
+    !Number.isFinite(medianGapDays) ||
+    !Number.isFinite(daysOverdue) ||
+    !Number.isFinite(totalSales)
+  ) {
+    return null;
+  }
+  return {
+    customerName: name,
+    lastPurchaseDate,
+    daysStopped,
+    medianGapDays,
+    daysOverdue,
+    totalSales,
+  };
+}
+
+/* ------------------------------------------------------------------ */
 /* Table specs (bot chat table shape → rendered as image or fallback)  */
 /* ------------------------------------------------------------------ */
 
@@ -554,6 +613,52 @@ export function buildVipTableSpec(
         customers.reduce((s, c) => s + c.totalSales, 0),
       ),
       collection: "",
+    },
+    generatedAt: dateStr,
+  };
+}
+
+export function buildLateTableSpec(
+  customers: LateCustomer[],
+  dateStr: string,
+): ExportTableSpec {
+  const detailed = customers.slice(0, LATE_DETAIL_CAP);
+  const overflow = customers.slice(LATE_DETAIL_CAP);
+  const totalSales = customers.reduce((s, c) => s + c.totalSales, 0);
+  return {
+    id: `late_customers_${dateStr}`,
+    title: `عملاء متأخرون عن موعد الشراء — ${dateStr}`,
+    subtitle:
+      `${customers.length} عميل` +
+      (overflow.length > 0
+        ? ` — موضح أدناه أعلى ${LATE_DETAIL_CAP} فقط`
+        : ""),
+    columns: [
+      { key: "rank", header: "#", type: "number", align: "center" },
+      { key: "customer", header: "العميل", type: "string" },
+      { key: "lastPurchase", header: "آخر شراء", type: "date", align: "center" },
+      { key: "daysStopped", header: "متوقف (يوم)", type: "number", align: "center" },
+      { key: "medianGap", header: "متوسط الفترة (يوم)", type: "number", align: "center" },
+      { key: "daysOverdue", header: "متأخر (يوم)", type: "number", align: "center" },
+      { key: "sales", header: "مبيعات تاريخية (ج.م)", type: "currency" },
+    ],
+    rows: detailed.map((c, i) => ({
+      rank: i + 1,
+      customer: c.customerName,
+      lastPurchase: c.lastPurchaseDate,
+      daysStopped: c.daysStopped,
+      medianGap: Math.round(c.medianGapDays * 10) / 10,
+      daysOverdue: c.daysOverdue,
+      sales: Math.round(c.totalSales),
+    })),
+    totalsRow: {
+      rank: "",
+      customer: "الإجمالي",
+      lastPurchase: "",
+      daysStopped: "",
+      medianGap: "",
+      daysOverdue: "",
+      sales: Math.round(totalSales),
     },
     generatedAt: dateStr,
   };
@@ -692,6 +797,48 @@ export function formatDueTodayTextBlock(
   return lines.join("\n").trim().slice(0, TELEGRAM_TEXT_LIMIT);
 }
 
+export function formatLateSummaryText(
+  customers: LateCustomer[],
+  dateStr: string,
+): string {
+  const overflow = customers.length - Math.min(customers.length, LATE_DETAIL_CAP);
+  return (
+    `عملاء متأخرون عن موعد الشراء — ${dateStr}\n` +
+    `${customers.length} عميل` +
+    (overflow > 0 ? ` — موضح في الجدول أعلى ${LATE_DETAIL_CAP} فقط` : "") +
+    `\nالتفاصيل في صورة الجدول المرفقة.`
+  ).slice(0, TELEGRAM_TEXT_LIMIT);
+}
+
+export function formatLateTextBlock(
+  customers: LateCustomer[],
+  dateStr: string,
+): string {
+  const detailed = customers.slice(0, LATE_DETAIL_CAP);
+  const overflow = customers.slice(LATE_DETAIL_CAP);
+  const lines: string[] = [
+    `عملاء متأخرون عن موعد الشراء — ${dateStr}`,
+    `${customers.length} عميل`,
+    "",
+  ];
+  detailed.forEach((c, i) => {
+    lines.push(`${i + 1}. ${c.customerName}`);
+    lines.push(
+      `آخر شراء: ${c.lastPurchaseDate} | غياب: ${c.daysStopped} يوم | متوسط الفترة: ${Math.round(c.medianGapDays * 10) / 10} يوم`,
+    );
+    lines.push(
+      `متأخر عن موعده: ${c.daysOverdue} يوم | مبيعات تاريخية: ${formatMoneyEn(c.totalSales)}`,
+    );
+    lines.push("");
+  });
+  if (overflow.length > 0) {
+    lines.push(
+      `و ${overflow.length} عملاء آخرين بإجمالي مبيعات تاريخية ${formatMoneyEn(overflow.reduce((s, c) => s + c.totalSales, 0))} ج.م`,
+    );
+  }
+  return lines.join("\n").trim().slice(0, TELEGRAM_TEXT_LIMIT);
+}
+
 /* ------------------------------------------------------------------ */
 /* Alerts summary (watcher) — danger + warning only, report priority   */
 /* ------------------------------------------------------------------ */
@@ -700,7 +847,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   unit_error: "خطأ وحدة",
   price_deviation: "انحراف سعر",
   market_shift: "تغيّر سوق",
-  vip_churn: "توقف عميل مهم",
+  late_customers: "متأخر عن موعد الشراء",
   reconciliation: "تسوية",
   cashflow: "كاش فلو",
   // Computed-cashflow overdue list (NOT the removed old per-customer
@@ -777,9 +924,10 @@ export function formatAlertsSummaryText(
 /* (browser) and in sales_watcher.py (watcher alerts).                 */
 /* ------------------------------------------------------------------ */
 
-/** Daily message key, e.g. `due:2026-12-04` (due-today repeats daily). */
+/** Daily message key, e.g. `due:2026-12-04` (due-today and late-customers
+ * repeat daily — each day's snapshot gets its own key). */
 export function dailySentKey(
-  kind: "vip" | "due",
+  kind: "vip" | "due" | "late",
   dateStr: string,
 ): string {
   return `${kind}:${dateStr.slice(0, 10)}`;

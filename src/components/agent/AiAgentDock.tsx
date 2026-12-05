@@ -28,6 +28,99 @@ export function AiAgentDock() {
 
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
+  // Mobile FAB (below `sm`): draggable, persists its bottom corner.
+  const FAB_SIDE_KEY = "gt_agent_dock_fab_side_v1";
+  type FabSide = "left" | "right";
+  const [fabSide, setFabSide] = useState<FabSide>(() => {
+    if (typeof window === "undefined") return "left";
+    try {
+      return window.localStorage.getItem(FAB_SIDE_KEY) === "right"
+        ? "right"
+        : "left";
+    } catch {
+      return "left";
+    }
+  });
+  const [fabDragPos, setFabDragPos] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+  const fabRef = useRef<HTMLButtonElement | null>(null);
+  const fabDragRef = useRef<{
+    startX: number;
+    startY: number;
+    moved: boolean;
+    pointerId: number;
+  } | null>(null);
+
+  const persistFabSide = useCallback((side: FabSide) => {
+    setFabSide(side);
+    try {
+      window.localStorage.setItem(FAB_SIDE_KEY, side);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const onFabPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    fabDragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      moved: false,
+      pointerId: e.pointerId,
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore capture errors
+    }
+  };
+
+  const onFabPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = fabDragRef.current;
+    if (!d || e.pointerId !== d.pointerId) return;
+    const dx = e.clientX - d.startX;
+    const dy = e.clientY - d.startY;
+    if (!d.moved && Math.hypot(dx, dy) < 8) return; // still a tap so far
+    d.moved = true;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    setFabDragPos({
+      x: Math.min(Math.max(e.clientX, 28), vw - 28),
+      y: Math.min(Math.max(e.clientY, 28), vh - 28),
+    });
+  };
+
+  const endFabDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = fabDragRef.current;
+    fabDragRef.current = null;
+    setFabDragPos(null);
+    if (!d) return;
+    if (!d.moved) {
+      // Real tap: open the drawer on the chat tab (alerts stay reachable
+      // via the drawer's own tabs).
+      if (fabRef.current) triggerRef.current = fabRef.current;
+      setActiveTab("chat");
+      setOpen(true);
+      return;
+    }
+    // Dragged: snap to the nearest bottom corner and remember it.
+    persistFabSide(
+      e.clientX < window.innerWidth / 2 ? "left" : "right",
+    );
+  };
+
+  const cancelFabDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = fabDragRef.current;
+    fabDragRef.current = null;
+    setFabDragPos(null);
+    if (d?.moved) {
+      persistFabSide(
+        e.clientX < window.innerWidth / 2 ? "left" : "right",
+      );
+    }
+  };
+
   const syncAnomalies = useCallback(async () => {
     try {
       const list = await getAgentAnomalies();
@@ -105,8 +198,10 @@ export function AiAgentDock() {
 
   return (
     <>
+      {/* Desktop pill (sm and up) — unchanged. Hidden on mobile, where
+          the compact draggable FAB below takes over. */}
       <div
-        className="fixed bottom-4 left-4 z-30 no-print pb-[env(safe-area-inset-bottom)] flex items-center gap-1.5"
+        className="fixed bottom-4 left-4 z-30 no-print pb-[env(safe-area-inset-bottom)] hidden sm:flex items-center gap-1.5"
         dir="rtl"
       >
         <div className="inline-flex items-center rounded-full bg-[var(--dock-bg)] text-[var(--dock-fg)] border-2 border-[var(--dock-border)] shadow-[var(--dock-shadow)] backdrop-blur-md p-1 gap-1">
@@ -158,6 +253,55 @@ export function AiAgentDock() {
             )}
           </button>
         </div>
+      </div>
+
+      {/* Mobile FAB (below `sm` only): one compact 48x48 circular button,
+          icon-only, with the active-alert count as a corner badge. Drag it
+          to either bottom corner; a tap opens the drawer on the chat tab.
+          `touch-none` applies only to this button, so page scrolling and
+          pinch-zoom elsewhere are untouched. */}
+      <div
+        className="fixed z-30 no-print sm:hidden"
+        style={
+          fabDragPos
+            ? {
+                left: fabDragPos.x,
+                top: fabDragPos.y,
+                transform: "translate(-50%, -50%)",
+              }
+            : {
+                bottom: "calc(1rem + env(safe-area-inset-bottom))",
+                ...(fabSide === "left" ? { left: "1rem" } : { right: "1rem" }),
+              }
+        }
+      >
+        <button
+          ref={fabRef}
+          type="button"
+          onPointerDown={onFabPointerDown}
+          onPointerMove={onFabPointerMove}
+          onPointerUp={endFabDrag}
+          onPointerCancel={cancelFabDrag}
+          aria-label="فتح المساعد المالي الذكي (Ctrl+K)"
+          title="المساعد المالي الذكي (Ctrl+K / Alt+A)"
+          className="relative w-12 h-12 rounded-full inline-flex items-center justify-center bg-[var(--dock-bg)] text-[var(--dock-fg)] border-2 border-[var(--dock-border)] shadow-[var(--dock-shadow)] backdrop-blur-md touch-none select-none cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Bot className="w-6 h-6 text-primary shrink-0" />
+          <span role="status" aria-atomic="true" className="sr-only">
+            {activeCount} تنبيهات نشطة
+          </span>
+          {activeCount > 0 && (
+            <span
+              className={`absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full text-[11px] font-black tabular-nums inline-flex items-center justify-center ${
+                dangerCount > 0
+                  ? "bg-[var(--dock-badge-bg)] text-[var(--dock-badge-fg)]"
+                  : "bg-accent text-accent-foreground"
+              }`}
+            >
+              {fmtNumber(activeCount)}
+            </span>
+          )}
+        </button>
       </div>
 
       <AiAgentDrawer

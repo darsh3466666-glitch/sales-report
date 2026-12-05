@@ -1,5 +1,6 @@
 /**
- * Daily Telegram sender — VIP stopped-customers + due-today collection.
+ * Daily Telegram sender — VIP stopped-customers + due-today collection +
+ * late customers (متأخرون عن موعد الشراء).
  *
  * Sender: the REPORT / BOT itself (user decision 2026-12-04), NOT the
  * watcher / work PC, because the reports are stable from the previous day.
@@ -15,15 +16,17 @@
  *    the computer already sent — if it did, the phone never resends; if
  *    not, the first phone opening at/after 10:15 sends.
  *  - if nobody opens it, wait until someone opens it and send immediately.
- *  - due-today: once per day (key `due:<date>`). VIP: once per STOPPAGE
- *    (key `vip:<customer>:<lastPurchaseDate>`) — an unchanged VIP list is
- *    NEVER resent. CONFIRMED by the user 2026-12-04: no daily repeat.
+ *  - due-today: once per day (key `due:<date>`). Late customers: once per
+ *    day too (key `late:<date>` — a daily snapshot, like due-today).
+ *    VIP: once per STOPPAGE (key `vip:<customer>:<lastPurchaseDate>`) —
+ *    an unchanged VIP list is NEVER resent. CONFIRMED by the user
+ *    2026-12-04: no daily repeat.
  *    The shared sent-log
  *    (telegram-sent-log.ts, localStorage + Firestore ai_settings/telegram_sent)
  *    is the single source of truth across devices: it stops a second
- *    device opening later the same day from duplicating a due-today
- *    message, and stops a VIP stoppage from ever re-alerting. The log is
- *    re-fetched from Firestore immediately before each message kind is
+ *    device opening later the same day from duplicating a due-today or
+ *    late message, and stops a VIP stoppage from ever re-alerting. The log
+ *    is re-fetched from Firestore immediately before each message kind is
  *    sent, so a send that landed seconds ago is seen before deciding.
  *
  * Called once per page load from __root.tsx (after initAgentDataHub).
@@ -34,7 +37,7 @@
  * device sends. If the vault is PIN-locked, tryAutoUnlockVault cannot
  * unlock it and the send is skipped for that opening.
  */
-import { getAgentDatasets } from "./data-hub";
+import { getAgentAnomalies, getAgentDatasets } from "./data-hub";
 import { sendTelegramAlert, sendTelegramPhoto } from "./llm-client";
 import {
   getUnlockedVaultSync,
@@ -48,19 +51,24 @@ import {
 import { renderTableSpecToPngBlob } from "./telegram-image";
 import {
   buildDueTodayTableSpec,
+  buildLateTableSpec,
   buildVipTableSpec,
   dailySentKey,
   DAILY_TELEGRAM_HOUR,
   filterNewVipStopped,
   formatDueTodaySummaryText,
   formatDueTodayTextBlock,
+  formatLateSummaryText,
+  formatLateTextBlock,
   formatVipSummaryText,
   formatVipTextBlock,
   isDailySendWindow,
+  lateCustomerFromAnomaly,
   selectDueTodayCustomers,
   selectVipStoppedCustomers,
   vipStoppageKey,
   type DueTodaySelection,
+  type LateCustomer,
   type VipStoppedCustomer,
 } from "./telegram-selectors";
 import type { ExportTableSpec, LocalSecretsVault } from "./types";
@@ -94,7 +102,7 @@ function localDateStr(d: Date): string {
 
 async function sendOneKind(
   vault: LocalSecretsVault,
-  kind: "vip" | "due",
+  kind: "vip" | "due" | "late",
   todayStr: string,
   summaryText: string,
   textBlock: string,
@@ -109,7 +117,7 @@ async function sendOneKind(
     return false;
   }
 
-  // 2) Table image (VIP + due-today only). On ANY image failure, fall back
+  // 2) Table image (VIP + due-today + late). On ANY image failure, fall back
   // to the organised per-customer text block — text is never lost.
   let image: Blob | null = null;
   try {
@@ -242,6 +250,41 @@ export async function maybeSendDailyTelegramMessages(
     }
   } catch (err) {
     console.warn("[telegram-daily] due-today send error:", err);
+  }
+
+  // ---- (D) Late customers (متأخرون عن موعد الشراء) ---------------------
+  // User decision 2026-12-05: this list is sent at 10:00 together with
+  // the VIP + due-today messages, in the SAME send flow (same trigger,
+  // same computer-priority window, same shared sent-log). Daily snapshot:
+  // once per day (key `late:<date>`, like due-today).
+  // Data: the anomaly-engine `late_customers` anomalies — the SAME rule
+  // and list as the in-report alert (no second implementation to drift).
+  try {
+    const lateKey = dailySentKey("late", todayStr);
+    // Re-fetch the SHARED log right before deciding (same reason as VIP).
+    const freshLog = await fetchTelegramSent().catch(() => sentLog);
+    if (!freshLog[lateKey]) {
+      const anomalies = await getAgentAnomalies().catch(() => []);
+      const late: LateCustomer[] = (Array.isArray(anomalies) ? anomalies : [])
+        .map((a) => lateCustomerFromAnomaly(a))
+        .filter((c): c is LateCustomer => c !== null);
+      if (late.length > 0) {
+        const ok = await sendOneKind(
+          vault,
+          "late",
+          todayStr,
+          formatLateSummaryText(late, todayStr),
+          formatLateTextBlock(late, todayStr),
+          buildLateTableSpec(late, todayStr),
+        );
+        if (ok) {
+          await markTelegramSent(lateKey);
+          sent.push("late");
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("[telegram-daily] late-customers send error:", err);
   }
 
   return {

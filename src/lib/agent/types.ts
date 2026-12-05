@@ -12,7 +12,7 @@ export type AnomalyCategory =
   | "price_deviation"
   | "market_shift"
   | "stop_supply"
-  | "vip_churn"
+  | "late_customers"
   | "reconciliation"
   | "cashflow"
   | "inventory";
@@ -409,7 +409,8 @@ const ALERT_SEVERITY_RANK: Record<AlertSeverity, number> = {
  * Priority rank for alerts (user decision 2026-12-04 — inventory moved up):
  * 0 = Pricing (`unit_error`, `price_deviation`, `market_shift`, or `section === "pricing"`)
  * 1 = Inventory shortages (`section === "inventory"` or `category === "inventory"`)
- * 2 = VIP Churn (`vip_churn`)
+ * 2 = Late customers (`late_customers`) — any customer late past his
+ *     normal buying time (user decision 2026-12-05; was VIP churn)
  * 3 = All other operational/cashflow alerts
  * Used by BOTH the report ordering (AlertsTab, data-worker) and the
  * Telegram alerts summary ordering (formatAlertsSummaryText) — one
@@ -430,14 +431,14 @@ export function getAlertPriorityRank(anomaly: AgentAnomaly): number {
   ) {
     return 1;
   }
-  if (anomaly.category === "vip_churn") {
+  if (anomaly.category === "late_customers") {
     return 2;
   }
   return 3;
 }
 
 /**
- * Shared alert comparator: Pricing first -> Inventory second -> VIP Churn
+ * Shared alert comparator: Pricing first -> Inventory second -> Late customers
  * third -> all others, then severity (`danger` -> `warning` -> `info`)
  * and magnitude descending.
  */

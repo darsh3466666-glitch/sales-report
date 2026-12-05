@@ -2047,8 +2047,8 @@ export function executeDeterministicQuery(
       filtered = allAnom.filter((a) => a.category === "reconciliation");
       label = "تنبيهات الاتزان المحاسبي";
     } else if (norm.includes("توقف") || norm.includes("غائب")) {
-      filtered = allAnom.filter((a) => a.category === "vip_churn");
-      label = "تنبيهات توقف كبار العملاء";
+      filtered = allAnom.filter((a) => a.category === "late_customers");
+      label = "تنبيهات العملاء المتأخرين عن موعد الشراء";
     } else if (norm.includes("كاش") || norm.includes("متاخر")) {
       filtered = allAnom.filter((a) => a.section === "cashflow");
       label = "تنبيهات الكاش فلو";

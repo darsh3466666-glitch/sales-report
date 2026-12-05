@@ -12,7 +12,7 @@
  *  2. Due-today selector on public/cashflow_data.json: exactly the 5
  *     customers due 2026-12-03, total required 2,172,815.
  *  3. Priority ordering (compareAlertsByPriority, user decision
- *     2026-12-04): pricing (0) before inventory (1) before vip_churn (2)
+ *     2026-12-04): pricing (0) before inventory (1) before late_customers (2)
  *     before rest (3); danger before warning; |deviation%| desc.
  *  4. Sent-log dedup: an alert ID already sent is never sent again; VIP
  *     stoppages are keyed per customer + last-purchase date (once per
@@ -24,7 +24,15 @@
  *     2026-12-04, high-deficit already gone).
  *  6. Engine end-to-end (same engine the watcher script uses): no
  *     stop_supply ids, no inv_recon_ ids, summary counts on the sample
- *     (danger 7, warning 47).
+ *     (danger 7, warning 61 — was 47 before the late-customers rule
+ *     replaced VIP churn on 2026-12-05: 19 late vs 5 old churn).
+ *  7. Daily summary (4th message) — deterministic, no alerts.
+ *  8. Late-customers message (user decision 2026-12-05): engine
+ *     `late_customers` anomalies on the sample (19, sorted longest
+ *     absence first, every entry satisfies daysStopped >
+ *     max(14, 2*median gap)); anomaly → LateCustomer conversion; table
+ *     spec (20-row cap + overflow); text formats; daily key `late:<date>`
+ *     accepted by the sent-log.
  *
  * NOTE on the VIP "required" numbers (read before changing the test):
  * The brief quoted required 137,350 for الحج جاب الله and 107,130 for
@@ -80,22 +88,30 @@ import path from "path";
 import { fileURLToPath } from "url";
 import {
   buildDueTodayTableSpec,
+  buildLateTableSpec,
   buildVipTableSpec,
   compareVipStoppedCustomers,
   dailySentKey,
   filterNewAlertIds,
   filterNewVipStopped,
   formatAlertsSummaryText,
+  formatLateSummaryText,
+  formatLateTextBlock,
   isDailySendWindow,
+  LATE_DETAIL_CAP,
+  lateCustomerFromAnomaly,
   resolveMasterBalance,
   selectDueTodayCustomers,
   selectVipStoppedCustomers,
   vipStoppageKey,
+  type LateCustomer,
 } from "../src/lib/agent/telegram-selectors";
 import {
   compareAlertsByPriority,
   type AgentAnomaly,
 } from "../src/lib/agent/types";
+import { scanSalesPricingAndCreditAnomalies } from "../src/lib/agent/anomaly-engine";
+import { isValidTelegramSentKey } from "../src/lib/agent/telegram-sent-log";
 import { createAgentWorkerEngine } from "../src/lib/agent/data-worker";
 import {
   buildDailySummaryText,
@@ -339,7 +355,7 @@ function anom(
 }
 const ordered = [
   anom({ id: "cashflow-info", section: "cashflow", category: "cashflow", severity: "info" }),
-  anom({ id: "vip-danger", section: "sales", category: "vip_churn", severity: "danger", deviationPct: 0 }),
+  anom({ id: "late-danger", section: "sales", category: "late_customers", severity: "danger", deviationPct: 0 }),
   anom({ id: "pricing-warning-10", section: "pricing", category: "price_deviation", severity: "warning", deviationPct: 10 }),
   anom({ id: "pricing-danger-5", section: "pricing", category: "price_deviation", severity: "danger", deviationPct: 5 }),
   anom({ id: "pricing-warning-25", section: "pricing", category: "price_deviation", severity: "warning", deviationPct: 25 }),
@@ -347,14 +363,14 @@ const ordered = [
   anom({ id: "inventory-danger", section: "inventory", category: "inventory", severity: "danger" }),
 ].sort(compareAlertsByPriority);
 check(
-  "Priority: pricing > inventory > vip_churn > rest (danger first, |dev| desc within rank)",
+  "Priority: pricing > inventory > late_customers > rest (danger first, |dev| desc within rank)",
   ordered.map((a) => a.id).join(",") ===
-    "pricing-danger-5,pricing-warning-25,pricing-warning-10,inventory-danger,inventory-warning,vip-danger,cashflow-info",
+    "pricing-danger-5,pricing-warning-25,pricing-warning-10,inventory-danger,inventory-warning,late-danger,cashflow-info",
   ordered.map((a) => a.id).join(","),
 );
 
 /* ---- 4. Sent-log dedup ---- */
-const sentIds = new Set(["price_dev_2026-12-03_x", "vip_churn_2026-12-03_y"]);
+const sentIds = new Set(["price_dev_2026-12-03_x", "late_customers_2026-12-03_y"]);
 check(
   "filterNewAlertIds drops already-sent IDs",
   JSON.stringify(
@@ -522,9 +538,9 @@ const dangerWarning = allAnomalies.filter(
   (a) => a.severity === "danger" || a.severity === "warning",
 );
 check(
-  "Engine sample: 7 danger + 47 warning (was 49 before moderate recon removal)",
+  "Engine sample: 7 danger + 61 warning (was 47 before the late-customers rule replaced VIP churn on 2026-12-05: 19 late vs 5 old churn)",
   dangerWarning.filter((a) => a.severity === "danger").length === 7 &&
-    dangerWarning.filter((a) => a.severity === "warning").length === 47,
+    dangerWarning.filter((a) => a.severity === "warning").length === 61,
   `danger=${dangerWarning.filter((a) => a.severity === "danger").length} warning=${dangerWarning.filter((a) => a.severity === "warning").length}`,
 );
 check(
@@ -638,6 +654,147 @@ check(
       !buildDailySummaryText(digest).includes("— الخزينة —"),
   );
 }
+
+/* ---- 8. Late-customers message (user decision 2026-12-05) ---- */
+/* Same engine the report/bot uses: the late list here must equal the
+ * in-report alert list (same rule, same sort). */
+const lateAnomalies = scanSalesPricingAndCreditAnomalies(
+  salesReports,
+  cashflow,
+).filter((a) => a.category === "late_customers");
+check(
+  "Late list on the sample: 19 customers (was 5 under the old VIP churn rule)",
+  lateAnomalies.length === 19,
+  lateAnomalies.map((a) => a.customerName).join(" | "),
+);
+check(
+  "Late list: every entry satisfies daysStopped > max(14, 2*median gap)",
+  lateAnomalies.every((a) => {
+    const m = (a.meta ?? {}) as Record<string, unknown>;
+    const stopped = Number(m.daysSinceLastPurchase);
+    const gap = Number(m.medianOrderGapDays);
+    return (
+      Number.isFinite(stopped) &&
+      Number.isFinite(gap) &&
+      stopped > Math.max(14, 2 * gap)
+    );
+  }),
+);
+check(
+  "Late list: every entry has >= 2 order dates (a normal time exists)",
+  lateAnomalies.every(
+    (a) => Number((a.meta as Record<string, unknown>).orderCount) >= 2,
+  ),
+);
+check(
+  "Late list: sorted by days stopped descending (longest absence first)",
+  lateAnomalies.every(
+    (a, i) =>
+      i === 0 ||
+      Number((lateAnomalies[i - 1]!.meta as Record<string, unknown>).daysSinceLastPurchase) >=
+        Number((a.meta as Record<string, unknown>).daysSinceLastPurchase),
+  ),
+  `first=${lateAnomalies[0]?.customerName} (${(lateAnomalies[0]?.meta as Record<string, unknown>).daysSinceLastPurchase}d) last=${lateAnomalies[lateAnomalies.length - 1]?.customerName} (${(lateAnomalies[lateAnomalies.length - 1]?.meta as Record<string, unknown>).daysSinceLastPurchase}d)`,
+);
+check(
+  "Late list: longest-absent first is حسن مصطفى حسن (136d, gap 1, overdue 135d)",
+  lateAnomalies[0]?.customerName === "حسن مصطفى حسن(منشأة الامراء)" &&
+    Number((lateAnomalies[0]?.meta as Record<string, unknown>).daysSinceLastPurchase) === 136 &&
+    Number((lateAnomalies[0]?.meta as Record<string, unknown>).daysOverdue) === 135,
+);
+check(
+  "Late list: د.محمد العسكري included (26d stopped, gap 12, overdue 14d)",
+  (() => {
+    const d = lateAnomalies.find(
+      (a) => a.customerName === "د.محمد العسكري (اطفيح)",
+    );
+    const m = (d?.meta ?? {}) as Record<string, unknown>;
+    return (
+      d !== undefined &&
+      Number(m.daysSinceLastPurchase) === 26 &&
+      Number(m.medianOrderGapDays) === 12 &&
+      Number(m.daysOverdue) === 14
+    );
+  })(),
+);
+check(
+  "Late list: old churn-only names are gone when the new rule excludes them (مرسي (مدشه) not late)",
+  !lateAnomalies.some((a) => a.customerName === "مرسي (مدشه)"),
+);
+check(
+  "Late list: no vip_churn anomalies remain anywhere in the engine output",
+  !scanSalesPricingAndCreditAnomalies(salesReports, cashflow).some(
+    (a) => (a as AgentAnomaly).category === ("vip_churn" as never),
+  ),
+);
+const lateCustomers: LateCustomer[] = lateAnomalies
+  .map((a) => lateCustomerFromAnomaly(a))
+  .filter((c): c is LateCustomer => c !== null);
+check(
+  "lateCustomerFromAnomaly converts all 19 engine anomalies",
+  lateCustomers.length === 19,
+);
+check(
+  "lateCustomerFromAnomaly returns null for a non-late anomaly",
+  lateCustomerFromAnomaly({
+    ...lateAnomalies[0]!,
+    category: "price_deviation",
+  } as AgentAnomaly) === null,
+);
+const lateTable = buildLateTableSpec(lateCustomers, TODAY);
+check(
+  "Late table spec: 19 rows (under the 20-row cap, no overflow) + totals",
+  lateTable.rows.length === 19 &&
+    lateTable.title === `عملاء متأخرون عن موعد الشراء — ${TODAY}` &&
+    (lateTable.totalsRow as Record<string, unknown>).customer === "الإجمالي",
+  `rows=${lateTable.rows.length} subtitle=${lateTable.subtitle}`,
+);
+check(
+  "Late table spec: overflow caps detail at 20 with a note",
+  (() => {
+    const many: LateCustomer[] = Array.from({ length: 25 }, (_, i) => ({
+      customerName: `عميل ${i + 1}`,
+      lastPurchaseDate: "2026-10-01",
+      daysStopped: 60 - i,
+      medianGapDays: 7,
+      daysOverdue: 53 - i,
+      totalSales: 1000 * (i + 1),
+    }));
+    const spec = buildLateTableSpec(many, TODAY);
+    return (
+      spec.rows.length === 20 &&
+      (spec.subtitle ?? "").includes(`أعلى ${LATE_DETAIL_CAP} فقط`)
+    );
+  })(),
+);
+check(
+  "Late summary text: title + count + image note",
+  formatLateSummaryText(lateCustomers, TODAY).includes(
+    `عملاء متأخرون عن موعد الشراء — ${TODAY}`,
+  ) &&
+    formatLateSummaryText(lateCustomers, TODAY).includes("19 عميل") &&
+    formatLateSummaryText(lateCustomers, TODAY).includes(
+      "التفاصيل في صورة الجدول المرفقة.",
+    ),
+);
+check(
+  "Late text block: first customer with overdue days + sales",
+  formatLateTextBlock(lateCustomers, TODAY).includes(
+    "حسن مصطفى حسن(منشأة الامراء)",
+  ) &&
+    formatLateTextBlock(lateCustomers, TODAY).includes("متأخر عن موعده: 135 يوم"),
+);
+check(
+  "dailySentKey late:2026-12-05",
+  dailySentKey("late", "2026-12-05") === "late:2026-12-05",
+);
+check(
+  "Sent-log accepts the late daily key (and rejects garbage)",
+  isValidTelegramSentKey("late:2026-12-05") &&
+    isValidTelegramSentKey("due:2026-12-04") &&
+    !isValidTelegramSentKey("late:tomorrow") &&
+    !isValidTelegramSentKey("random-key"),
+);
 
 console.log(failures === 0 ? "\nALL CHECKS PASSED" : `\n${failures} CHECK(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);

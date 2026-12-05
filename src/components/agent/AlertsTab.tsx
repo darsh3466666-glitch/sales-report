@@ -88,7 +88,7 @@ const CATEGORY_LABELS: Record<AnomalyCategory, string> = {
   price_deviation: "انحراف سعر",
   market_shift: "تحرك سوق جماعي",
   stop_supply: "إيقاف توريد",
-  vip_churn: "تراجع عميل VIP",
+  late_customers: "متأخر عن موعد الشراء",
   reconciliation: "فرق اتزان",
   cashflow: "كاش فلو",
   inventory: "مخزون",
@@ -110,7 +110,7 @@ function matchesSectionFilter(
   if (filter === "credit_recon") {
     return (
       anomaly.category === "stop_supply" ||
-      anomaly.category === "vip_churn" ||
+      anomaly.category === "late_customers" ||
       anomaly.category === "reconciliation"
     );
   }
