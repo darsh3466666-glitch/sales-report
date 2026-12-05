@@ -62,6 +62,7 @@ const pendingRpc = new Map<
 
 let workerInstance: Worker | null = null;
 let inlineEngine: ReturnType<typeof createAgentWorkerEngine> | null = null;
+let inlineInitPromise: Promise<void> | null = null;
 let initialized = false;
 let initPromise: Promise<void> | null = null;
 let currentBaseUrl = "./";
@@ -257,6 +258,7 @@ async function callWorker<T>(
   }
 
   const id = `rpc_${++rpcSeq}`;
+  const usedWorker = Boolean(worker);
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
       if (pendingRpc.has(id)) {
@@ -278,22 +280,35 @@ async function callWorker<T>(
 
     worker.postMessage({ id, type, payload });
   }).catch(async (err) => {
-    // Graceful inline fallback if Web Worker failed at runtime
-    if (workerInstance) {
+    // Graceful inline fallback if Web Worker failed at runtime (even when
+    // w.onerror already called switchToInlineFallback() and nulled workerInstance)
+    if (usedWorker) {
       console.warn(
         "Agent worker RPC failed, falling back to inline mode:",
         err,
       );
-      switchToInlineFallback();
+      if (workerInstance || !inlineEngine) {
+        switchToInlineFallback();
+      }
       const eng = ensureInlineEngine();
-      await eng.init({
-        baseUrl: currentBaseUrl,
-        pricingConfig: latestPricingConfig,
-        alertAcks: latestAlertAcks,
-        cashflowGoalOverride: latestCashflowGoalOverride,
-        longMemory: latestLongMemory,
-      });
-      return callWorker<T>(type, payload);
+      if (!inlineInitPromise) {
+        inlineInitPromise = (async () => {
+          const localSalesReports = await fetchBrowserLocalReportsSafe();
+          await eng.init({
+            baseUrl: currentBaseUrl,
+            pricingConfig: latestPricingConfig,
+            alertAcks: latestAlertAcks,
+            cashflowGoalOverride: latestCashflowGoalOverride,
+            longMemory: latestLongMemory,
+            localSalesReports,
+          });
+        })().catch((initErr) => {
+          inlineInitPromise = null;
+          throw initErr;
+        });
+      }
+      await inlineInitPromise;
+      return type === "init" ? ({ ok: true } as T) : callWorker<T>(type, payload);
     }
     throw err;
   });

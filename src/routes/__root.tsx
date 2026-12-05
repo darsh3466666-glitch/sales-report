@@ -15,8 +15,12 @@ import {
 } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
 import { toast } from "sonner";
-import { initAgentDataHub } from "@/lib/agent/data-hub";
-import { maybeSendDailyTelegramMessages } from "@/lib/agent/telegram-daily-sender";
+import { initAgentDataHub, subscribeAgentHub } from "@/lib/agent/data-hub";
+import {
+  getNextDailySendDelayMs,
+  maybeSendDailyTelegramMessages,
+  waitForPendingDailyTelegramSend,
+} from "@/lib/agent/telegram-daily-sender";
 import { AiAgentDock } from "@/components/agent/AiAgentDock";
 
 function NotFoundComponent() {
@@ -243,6 +247,9 @@ function useAppVersionAutoSync() {
           }
         }
 
+        await waitForPendingDailyTelegramSend();
+        if (cancelled) return;
+
         toast.info("تم توفر تحديث جديد للنظام، جاري التحديث تلقائياً...", {
           duration: 2000,
         });
@@ -286,10 +293,35 @@ function RootComponent() {
 
   useEffect(() => {
     initAgentDataHub({ baseUrl: import.meta.env.BASE_URL });
-    // Daily Telegram messages (VIP stopped + due-today, 10:00 AM rule):
+    // Daily Telegram messages (VIP stopped + due-today + late, 10:00 AM rule):
     // sent by the report/bot itself on first opening after 10 AM.
     // Runs in the background, silently; see telegram-daily-sender.ts.
-    void maybeSendDailyTelegramMessages();
+    let windowTimer: number | null = null;
+    const scheduleOrSend = () => {
+      void maybeSendDailyTelegramMessages();
+      const delayMs = getNextDailySendDelayMs();
+      if (delayMs !== null && windowTimer === null) {
+        windowTimer = window.setTimeout(() => {
+          windowTimer = null;
+          void maybeSendDailyTelegramMessages();
+        }, delayMs);
+      }
+    };
+    scheduleOrSend();
+    const unsubHub = subscribeAgentHub(scheduleOrSend);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        scheduleOrSend();
+      }
+    };
+    window.addEventListener("focus", scheduleOrSend);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      unsubHub();
+      window.removeEventListener("focus", scheduleOrSend);
+      document.removeEventListener("visibilitychange", onVisible);
+      if (windowTimer !== null) window.clearTimeout(windowTimer);
+    };
   }, []);
 
   return (

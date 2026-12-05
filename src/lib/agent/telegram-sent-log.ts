@@ -42,7 +42,7 @@
  * device himself (settings → Telegram). A device without them simply
  * skips sending; it is NOT a limitation of the log.
  */
-import { doc, getDoc, setDoc } from "firebase/firestore";
+import { doc, getDoc, getDocFromServer, setDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
 const LS_TELEGRAM_SENT_KEY = "gt_telegram_sent_v1";
@@ -108,18 +108,25 @@ export function getLocalTelegramSent(): TelegramSentLog {
   }
 }
 
-/** Merged local + shared (Firestore) sent log. Never throws. */
+/** Merged local + shared (Firestore) sent log. Server-first, never throws. */
 export async function fetchTelegramSent(): Promise<TelegramSentLog> {
   const local = getLocalTelegramSent();
   if (typeof window === "undefined") return local;
   try {
     const ref = doc(db, "ai_settings", FIRESTORE_DOC_ID);
-    const snap = await Promise.race([
-      getDoc(ref),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("Firestore timeout")), 4000),
-      ),
-    ]);
+    const withTimeout = <T>(p: Promise<T>) =>
+      Promise.race([
+        p,
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("Firestore timeout")), 4000),
+        ),
+      ]);
+    let snap;
+    try {
+      snap = await withTimeout(getDocFromServer(ref));
+    } catch {
+      snap = await withTimeout(getDoc(ref));
+    }
     if (snap.exists()) {
       const data = snap.data() as { sent?: unknown };
       const merged = pruneLog({ ...sanitizeLog(data?.sent), ...local });
@@ -132,18 +139,30 @@ export async function fetchTelegramSent(): Promise<TelegramSentLog> {
   return local;
 }
 
-/** Record a sent message locally AND in the shared doc. Never throws. */
-export async function markTelegramSent(key: string): Promise<TelegramSentLog> {
+/** Record one or more sent keys locally AND merge into the shared Firestore doc. Never throws. */
+export async function markTelegramSentMany(
+  keys: string[],
+): Promise<TelegramSentLog> {
+  const validKeys = keys.filter((k) => KEY_RE.test(k));
+  const nowIso = new Date().toISOString();
+  const patch: TelegramSentLog = {};
+  for (const k of validKeys) {
+    patch[k] = { sentAt: nowIso };
+  }
   const next = pruneLog({
     ...getLocalTelegramSent(),
-    [key]: { sentAt: new Date().toISOString() },
+    ...patch,
   });
   safeWriteLocal(JSON.stringify(next));
-  if (typeof window !== "undefined") {
+  if (typeof window !== "undefined" && validKeys.length > 0) {
     try {
       const ref = doc(db, "ai_settings", FIRESTORE_DOC_ID);
       await Promise.race([
-        setDoc(ref, { sent: next, updatedAt: new Date().toISOString() }),
+        setDoc(
+          ref,
+          { sent: patch, updatedAt: nowIso },
+          { merge: true },
+        ),
         new Promise((_, reject) =>
           setTimeout(() => reject(new Error("Firestore timeout")), 4000),
         ),
@@ -153,6 +172,11 @@ export async function markTelegramSent(key: string): Promise<TelegramSentLog> {
     }
   }
   return next;
+}
+
+/** Record a sent message locally AND in the shared doc. Never throws. */
+export async function markTelegramSent(key: string): Promise<TelegramSentLog> {
+  return markTelegramSentMany([key]);
 }
 
 export async function isTelegramSent(key: string): Promise<boolean> {

@@ -46,6 +46,7 @@ import {
 import {
   fetchTelegramSent,
   markTelegramSent,
+  markTelegramSentMany,
   type TelegramSentLog,
 } from "./telegram-sent-log";
 import { renderTableSpecToPngBlob } from "./telegram-image";
@@ -64,6 +65,7 @@ import {
   formatVipTextBlock,
   isDailySendWindow,
   lateCustomerFromAnomaly,
+  MOBILE_SEND_DELAY_MINUTES,
   selectDueTodayCustomers,
   selectVipStoppedCustomers,
   vipStoppageKey,
@@ -80,7 +82,10 @@ export interface DailySendOutcome {
   error?: string;
 }
 
-const attemptedDates = new Set<string>();
+type DailyKind = "vip" | "due" | "late";
+
+const checkedKindsForDate = new Map<string, Set<DailyKind>>();
+let inFlightPromise: Promise<DailySendOutcome> | null = null;
 
 /**
  * Desktop = work PC (priority sender). Mobile = phone/tablet, which waits
@@ -100,13 +105,43 @@ function localDateStr(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+/**
+ * Milliseconds until the daily send window opens for this device today,
+ * or null if the window is already open.
+ */
+export function getNextDailySendDelayMs(now = new Date()): number | null {
+  if (isDailySendWindow(now, isDesktopDevice())) return null;
+  const target = new Date(now);
+  target.setHours(
+    DAILY_TELEGRAM_HOUR,
+    isDesktopDevice() ? 0 : MOBILE_SEND_DELAY_MINUTES,
+    1,
+    0,
+  );
+  return Math.max(1000, target.getTime() - now.getTime());
+}
+
+/**
+ * Waits for any in-flight daily Telegram send to finish (bounded by maxWaitMs)
+ * so auto-update reloads never abort a send mid-flight.
+ */
+export async function waitForPendingDailyTelegramSend(
+  maxWaitMs = 15_000,
+): Promise<void> {
+  if (!inFlightPromise) return;
+  await Promise.race([
+    inFlightPromise.catch(() => undefined),
+    new Promise<void>((resolve) => setTimeout(resolve, maxWaitMs)),
+  ]);
+}
+
 async function sendOneKind(
   vault: LocalSecretsVault,
-  kind: "vip" | "due" | "late",
-  todayStr: string,
+  kind: DailyKind,
   summaryText: string,
   textBlock: string,
   table: ExportTableSpec,
+  onSummarySent: () => Promise<void>,
 ): Promise<boolean> {
   // 1) Short text summary first — it is the notification preview, it is
   // searchable/copyable in Telegram, and it is the guarantee that the
@@ -116,6 +151,10 @@ async function sendOneKind(
     console.warn(`[telegram-daily] ${kind} summary send failed:`, summaryRes.error);
     return false;
   }
+
+  // Record immediately once the summary is delivered so a mid-flight page
+  // reload or tab close during image rendering never triggers a duplicate.
+  await onSummarySent();
 
   // 2) Table image (VIP + due-today + late). On ANY image failure, fall back
   // to the organised per-customer text block — text is never lost.
@@ -137,7 +176,6 @@ async function sendOneKind(
   const blockRes = await sendTelegramAlert(textBlock, vault);
   if (!blockRes.ok) {
     console.warn(`[telegram-daily] ${kind} text-block send failed:`, blockRes.error);
-    return false;
   }
   return true;
 }
@@ -158,139 +196,190 @@ export async function maybeSendDailyTelegramMessages(
   if (!isDailySendWindow(now, isDesktopDevice())) {
     return { checked: false, sent: [], skipped: "mobile-waiting-for-computer" };
   }
-  if (attemptedDates.has(todayStr)) {
+
+  const checkedKinds = checkedKindsForDate.get(todayStr);
+  if (
+    checkedKinds &&
+    checkedKinds.has("vip") &&
+    checkedKinds.has("due") &&
+    checkedKinds.has("late")
+  ) {
     return { checked: false, sent: [], skipped: "already-attempted-this-load" };
   }
-  attemptedDates.add(todayStr);
 
-  const vault =
-    getUnlockedVaultSync() ?? (await tryAutoUnlockVault().catch(() => null));
-  if (!vault?.telegramBotToken) {
-    return { checked: false, sent: [], skipped: "no-telegram-token" };
-  }
-  if (!vault.telegramChatId && !vault.telegramManagementChatId) {
-    return { checked: false, sent: [], skipped: "no-telegram-chat-id" };
+  if (inFlightPromise) {
+    return inFlightPromise;
   }
 
-  let datasets: Record<string, unknown>;
-  try {
-    datasets = await getAgentDatasets();
-  } catch (err) {
-    console.warn("[telegram-daily] datasets not available:", err);
-    return { checked: false, sent: [], skipped: "no-datasets" };
-  }
+  const run = (async (): Promise<DailySendOutcome> => {
+    const vault =
+      getUnlockedVaultSync() ?? (await tryAutoUnlockVault().catch(() => null));
+    if (!vault?.telegramBotToken) {
+      return { checked: false, sent: [], skipped: "no-telegram-token" };
+    }
+    if (!vault.telegramChatId && !vault.telegramManagementChatId) {
+      return { checked: false, sent: [], skipped: "no-telegram-chat-id" };
+    }
 
-  const sentLog: TelegramSentLog = await fetchTelegramSent().catch(() => ({}));
-  const sent: string[] = [];
+    let datasets: Record<string, unknown>;
+    try {
+      datasets = await getAgentDatasets();
+    } catch (err) {
+      console.warn("[telegram-daily] datasets not available:", err);
+      return { checked: false, sent: [], skipped: "no-datasets" };
+    }
 
-  // ---- (B) VIP / stopped customers -------------------------------------
-  // Repeat policy (CONFIRMED by the user 2026-12-04): ONCE PER STOPPAGE,
-  // NO daily repeat. The message lists only the VIPs who FIRST crossed
-  // the 60-day threshold since the last send (keyed per customer +
-  // last-purchase date). An unchanged list is NEVER resent. A VIP who
-  // buys again and later stops again is a NEW stoppage (new key) and is
-  // alerted again; no separate "bought again" message is sent (contents
-  // never defined).
-  try {
-    const vip: VipStoppedCustomer[] = selectVipStoppedCustomers(
-      { salesReports: datasets.sales, cashflow: datasets.cashflow },
-      todayStr,
-    );
-    // Re-fetch the SHARED log right before deciding — a computer send
-    // that landed seconds ago must be seen, not the snapshot from above.
-    const freshLog = await fetchTelegramSent().catch(() => sentLog);
-    const sentKeys = new Set(Object.keys(freshLog));
-    const newVip = filterNewVipStopped(vip, sentKeys);
-    if (newVip.length > 0) {
-      const ok = await sendOneKind(
-        vault,
-        "vip",
-        todayStr,
-        formatVipSummaryText(newVip, todayStr, vip.length),
-        formatVipTextBlock(newVip, todayStr, vip.length),
-        buildVipTableSpec(newVip, todayStr, vip.length),
-      );
-      if (ok) {
-        for (const c of newVip) {
-          await markTelegramSent(
-            vipStoppageKey(c.customerName, c.lastPurchaseDate),
+    let done = checkedKindsForDate.get(todayStr);
+    if (!done) {
+      done = new Set<DailyKind>();
+      checkedKindsForDate.set(todayStr, done);
+    }
+
+    const sentLog: TelegramSentLog = await fetchTelegramSent().catch(() => ({}));
+    const sent: string[] = [];
+    const hasSales = Array.isArray(datasets.sales) && datasets.sales.length > 0;
+    const hasCashflow =
+      datasets.cashflow !== null &&
+      datasets.cashflow !== undefined &&
+      typeof datasets.cashflow === "object";
+
+    // ---- (B) VIP / stopped customers -----------------------------------
+    // Repeat policy (CONFIRMED by the user 2026-12-04): ONCE PER STOPPAGE,
+    // NO daily repeat. The message lists only the VIPs who FIRST crossed
+    // the 60-day threshold since the last send (keyed per customer +
+    // last-purchase date). An unchanged list is NEVER resent. A VIP who
+    // buys again and later stops again is a NEW stoppage (new key) and is
+    // alerted again; no separate "bought again" message is sent (contents
+    // never defined).
+    if (!done.has("vip") && hasSales) {
+      try {
+        const vip: VipStoppedCustomer[] = selectVipStoppedCustomers(
+          { salesReports: datasets.sales, cashflow: datasets.cashflow },
+          todayStr,
+        );
+        // Re-fetch the SHARED log right before deciding — a computer send
+        // that landed seconds ago must be seen, not the snapshot from above.
+        const freshLog = await fetchTelegramSent().catch(() => sentLog);
+        const sentKeys = new Set(Object.keys(freshLog));
+        const newVip = filterNewVipStopped(vip, sentKeys);
+        if (newVip.length > 0) {
+          const ok = await sendOneKind(
+            vault,
+            "vip",
+            formatVipSummaryText(newVip, todayStr, vip.length),
+            formatVipTextBlock(newVip, todayStr, vip.length),
+            buildVipTableSpec(newVip, todayStr, vip.length),
+            async () => {
+              await markTelegramSentMany(
+                newVip.map((c) =>
+                  vipStoppageKey(c.customerName, c.lastPurchaseDate),
+                ),
+              );
+            },
           );
+          if (ok) {
+            sent.push("vip");
+            done.add("vip");
+          }
+        } else {
+          done.add("vip");
         }
-        sent.push("vip");
+      } catch (err) {
+        console.warn("[telegram-daily] VIP send error:", err);
       }
     }
-  } catch (err) {
-    console.warn("[telegram-daily] VIP send error:", err);
-  }
 
-  // ---- (C) Due-today collection ----------------------------------------
-  try {
-    const dueKey = dailySentKey("due", todayStr);
-    // Re-fetch the SHARED log right before deciding (same reason as VIP).
-    const freshLog = await fetchTelegramSent().catch(() => sentLog);
-    if (!freshLog[dueKey]) {
-      const due: DueTodaySelection = selectDueTodayCustomers(
-        datasets.cashflow,
-        todayStr,
-      );
-      if (due.customers.length > 0) {
-        const ok = await sendOneKind(
-          vault,
-          "due",
-          todayStr,
-          formatDueTodaySummaryText(due, todayStr),
-          formatDueTodayTextBlock(due, todayStr),
-          buildDueTodayTableSpec(due, todayStr),
-        );
-        if (ok) {
-          await markTelegramSent(dueKey);
-          sent.push("due");
+    // ---- (C) Due-today collection --------------------------------------
+    if (!done.has("due") && hasCashflow) {
+      try {
+        const dueKey = dailySentKey("due", todayStr);
+        // Re-fetch the SHARED log right before deciding (same reason as VIP).
+        const freshLog = await fetchTelegramSent().catch(() => sentLog);
+        if (freshLog[dueKey]) {
+          done.add("due");
+        } else {
+          const due: DueTodaySelection = selectDueTodayCustomers(
+            datasets.cashflow,
+            todayStr,
+          );
+          if (due.customers.length > 0) {
+            const ok = await sendOneKind(
+              vault,
+              "due",
+              formatDueTodaySummaryText(due, todayStr),
+              formatDueTodayTextBlock(due, todayStr),
+              buildDueTodayTableSpec(due, todayStr),
+              async () => {
+                await markTelegramSent(dueKey);
+              },
+            );
+            if (ok) {
+              sent.push("due");
+              done.add("due");
+            }
+          } else {
+            // No customers due today — by design, do not send an empty message.
+            done.add("due");
+          }
         }
+      } catch (err) {
+        console.warn("[telegram-daily] due-today send error:", err);
       }
     }
-  } catch (err) {
-    console.warn("[telegram-daily] due-today send error:", err);
-  }
 
-  // ---- (D) Late customers (متأخرون عن موعد الشراء) ---------------------
-  // User decision 2026-12-05: this list is sent at 10:00 together with
-  // the VIP + due-today messages, in the SAME send flow (same trigger,
-  // same computer-priority window, same shared sent-log). Daily snapshot:
-  // once per day (key `late:<date>`, like due-today).
-  // Data: the anomaly-engine `late_customers` anomalies — the SAME rule
-  // and list as the in-report alert (no second implementation to drift).
-  try {
-    const lateKey = dailySentKey("late", todayStr);
-    // Re-fetch the SHARED log right before deciding (same reason as VIP).
-    const freshLog = await fetchTelegramSent().catch(() => sentLog);
-    if (!freshLog[lateKey]) {
-      const anomalies = await getAgentAnomalies().catch(() => []);
-      const late: LateCustomer[] = (Array.isArray(anomalies) ? anomalies : [])
-        .map((a) => lateCustomerFromAnomaly(a))
-        .filter((c): c is LateCustomer => c !== null);
-      if (late.length > 0) {
-        const ok = await sendOneKind(
-          vault,
-          "late",
-          todayStr,
-          formatLateSummaryText(late, todayStr),
-          formatLateTextBlock(late, todayStr),
-          buildLateTableSpec(late, todayStr),
-        );
-        if (ok) {
-          await markTelegramSent(lateKey);
-          sent.push("late");
+    // ---- (D) Late customers (متأخرون عن موعد الشراء) -------------------
+    // User decision 2026-12-05: this list is sent at 10:00 together with
+    // the VIP + due-today messages, in the SAME send flow (same trigger,
+    // same computer-priority window, same shared sent-log). Daily snapshot:
+    // once per day (key `late:<date>`, like due-today).
+    // Data: the anomaly-engine `late_customers` anomalies — the SAME rule
+    // and list as the in-report alert (no second implementation to drift).
+    if (!done.has("late") && hasSales) {
+      try {
+        const lateKey = dailySentKey("late", todayStr);
+        // Re-fetch the SHARED log right before deciding (same reason as VIP).
+        const freshLog = await fetchTelegramSent().catch(() => sentLog);
+        if (freshLog[lateKey]) {
+          done.add("late");
+        } else {
+          const anomalies = await getAgentAnomalies();
+          const late: LateCustomer[] = (Array.isArray(anomalies) ? anomalies : [])
+            .map((a) => lateCustomerFromAnomaly(a))
+            .filter((c): c is LateCustomer => c !== null);
+          if (late.length > 0) {
+            const ok = await sendOneKind(
+              vault,
+              "late",
+              formatLateSummaryText(late, todayStr),
+              formatLateTextBlock(late, todayStr),
+              buildLateTableSpec(late, todayStr),
+              async () => {
+                await markTelegramSent(lateKey);
+              },
+            );
+            if (ok) {
+              sent.push("late");
+              done.add("late");
+            }
+          } else {
+            done.add("late");
+          }
         }
+      } catch (err) {
+        console.warn("[telegram-daily] late-customers send error:", err);
       }
     }
-  } catch (err) {
-    console.warn("[telegram-daily] late-customers send error:", err);
-  }
 
-  return {
-    checked: true,
-    sent,
-    skipped: sent.length ? "" : "nothing-to-send",
-    error: undefined,
-  };
+    return {
+      checked: true,
+      sent,
+      skipped: sent.length ? "" : "nothing-to-send",
+      error: undefined,
+    };
+  })();
+
+  inFlightPromise = run.finally(() => {
+    inFlightPromise = null;
+  });
+  return inFlightPromise;
 }
