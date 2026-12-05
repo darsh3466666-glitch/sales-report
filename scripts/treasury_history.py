@@ -3,10 +3,21 @@
 """
 Shared weekly treasury snapshot fetcher and merger.
 
-Eliminates GitHub REST API rate-limit failures and single-day wipeouts by:
+A treasury day is republished many times (the treasurer's sheet renews
+during the day and a same-date snapshot can come back with DIFFERENT
+rows), so a day must never be replaced by its newest snapshot alone.
+This module therefore unions EVERY snapshot ever published for a date:
+
 1. Using a shallow bare Git mirror via Git Smart HTTP (zero REST API rate limit, zero pagination caps).
 2. Falling back to authenticated, paginated GitHub REST API requests with retries.
-3. Overlaying today's live treasury feed without ever discarding previously cached days of the active week.
+3. Merging all snapshots of a date (plus today's live feed, plus the
+   previous assembled cache) by (date, amount): for each amount the
+   multiplicity is the MAX seen in any single source, and the name comes
+   from the NEWEST source carrying that amount — so a corrected name
+   (same amount, new spelling, old spelling gone) counts once, while a
+   genuinely repeated payment of the same amount counts twice.
+   A re-published day can therefore never wipe earlier receipts, and a
+   name correction can never double-count them.
 """
 
 from functools import lru_cache
@@ -186,18 +197,21 @@ def _fetch_snapshots_via_git(week_start, week_end):
             creationflags=CREATE_NO_WINDOW,
         ).strip()
 
-        latest_sha_by_local_date = {}
+        # Every commit in the window matters: a day is republished many
+        # times and each snapshot can carry rows the others lack, so keep
+        # ALL of them (oldest first) instead of only the latest per day.
+        commits_in_window = []
         for line in log_out.splitlines():
             if "|" not in line:
                 continue
             sha, iso = line.split("|", 1)
             dt_local = iso.split("T")[0].strip()
-            if pad_start <= dt_local <= pad_end and dt_local not in latest_sha_by_local_date:
-                latest_sha_by_local_date[dt_local] = sha
+            if pad_start <= dt_local <= pad_end:
+                commits_in_window.append((sha.strip(), iso.strip()))
+        commits_in_window.reverse()  # git log is newest-first; we want oldest-first
 
         snapshots_by_date = {}
-        for dt_local in sorted(latest_sha_by_local_date.keys(), reverse=True):
-            sha = latest_sha_by_local_date[dt_local]
+        for sha, iso in commits_in_window:
             try:
                 raw_json = subprocess.check_output(
                     ["git", "-C", mirror_dir, "show", f"{sha}:data.json"],
@@ -207,11 +221,11 @@ def _fetch_snapshots_via_git(week_start, week_end):
                     creationflags=CREATE_NO_WINDOW,
                 )
                 snap_data = json.loads(raw_json)
-                rep_date = str(snap_data.get("reportDate", "")).strip() or dt_local
-                if week_start <= rep_date <= week_end and rep_date not in snapshots_by_date:
-                    snapshots_by_date[rep_date] = snap_data
+                rep_date = str(snap_data.get("reportDate", "")).strip() or iso.split("T")[0]
+                if week_start <= rep_date <= week_end:
+                    snapshots_by_date.setdefault(rep_date, []).append((iso, snap_data))
             except Exception as e_show:
-                print(f"Note: git show error for {dt_local}: {e_show}")
+                print(f"Note: git show error for {sha[:8]}: {e_show}")
 
         return snapshots_by_date, True
     except Exception as e_git:
@@ -247,23 +261,26 @@ def _fetch_snapshots_via_github_api(week_start, week_end):
             if len(batch) < 100:
                 break
 
-        latest_by_date = {}
+        # Every commit in the window matters (same reason as the git path):
+        # keep ALL snapshots per reportDate, oldest first. Cap the
+        # data.json fetches so a very busy window cannot spiral.
+        commits_in_window = []
         for c in all_commits:
             dt = _utc_iso_to_cairo_date(c["commit"]["author"]["date"])
-            if dt not in latest_by_date and week_start <= dt <= week_end:
-                latest_by_date[dt] = c["sha"]
+            if week_start <= dt <= week_end:
+                commits_in_window.append((c["sha"], c["commit"]["author"]["date"]))
+        commits_in_window.reverse()  # API lists newest-first; we want oldest-first
 
         snapshots_by_date = {}
-        for dt in sorted(latest_by_date.keys(), reverse=True):
-            sha = latest_by_date[dt]
+        for sha, author_date in commits_in_window[:200]:
             raw_url = f"{TREASURY_RAW_BASE}/{sha}/data.json"
             try:
                 snap_data = _http_get_json(raw_url, timeout=10, retries=2)
-                rep_date = str(snap_data.get("reportDate", "")).strip() or dt
-                if week_start <= rep_date <= week_end and rep_date not in snapshots_by_date:
-                    snapshots_by_date[rep_date] = snap_data
+                rep_date = str(snap_data.get("reportDate", "")).strip() or _utc_iso_to_cairo_date(author_date)
+                if week_start <= rep_date <= week_end:
+                    snapshots_by_date.setdefault(rep_date, []).append((author_date, snap_data))
             except Exception as e_snap:
-                print(f"Note: error fetching API snapshot for {dt}: {e_snap}")
+                print(f"Note: error fetching API snapshot for {sha[:8]}: {e_snap}")
 
         return snapshots_by_date, True
     except Exception as e_api:
@@ -283,8 +300,14 @@ def _fetch_live_today_snapshot(week_start, week_end):
         return None, None, False
 
 
-def _load_cached_by_date(cache_paths, week_start, week_end, fetched_dates):
-    """Load valid cached transactions from previous files for any active-week date not freshly fetched."""
+def _load_cached_by_date(cache_paths, week_start, week_end):
+    """Load valid cached transactions from previous files.
+
+    The cache is one more union source for every active-week date (it is
+    the only record of rows whose snapshots have already left the remote
+    history). It is merged by the same (date, amount) rule as the
+    snapshots — never skipped just because a date was freshly fetched.
+    """
     best_by_date = {}
     for c_path in cache_paths or []:
         if not c_path or not os.path.exists(c_path):
@@ -297,7 +320,7 @@ def _load_cached_by_date(cache_paths, week_start, week_end, fetched_dates):
             per_date = {}
             for idx, t in enumerate(prev_d.get("weeklyTreasuryTransactions") or []):
                 t_date = str(t.get("date", "")).strip()
-                if not t_date or not (week_start <= t_date <= week_end) or t_date in fetched_dates:
+                if not t_date or not (week_start <= t_date <= week_end):
                     continue
                 t_amt = float(t.get("amount", 0) or 0)
                 t_desc = str(t.get("description", "")).strip()
@@ -324,54 +347,92 @@ def _load_cached_by_date(cache_paths, week_start, week_end, fetched_dates):
     return best_by_date
 
 
+def _merge_tx_sources(sources):
+    """Union several tx lists for ONE date (oldest source first).
+
+    Receipts carry no stable ids, so a payment is identified by
+    (date, amount):
+    - its multiplicity is the MAX count seen in any single source: a
+      genuinely repeated payment of the same amount survives, while a
+      one-off row republished ten times counts once;
+    - its description comes from the NEWEST source carrying that
+      multiplicity, so a corrected name wins over the old spelling.
+    This is what makes a re-published day additive instead of
+    destructive, without double-counting name corrections.
+    Known limit: an AMOUNT correction (same person, new amount, old
+    amount gone) would keep both amounts — unobserved so far; name
+    corrections (same amount, new spelling) are the observed case and
+    are handled.
+    """
+    best = {}  # (date, amount) -> (count, [tx, ...])
+    for txs in sources:
+        per_amount = {}
+        for tx in txs:
+            key = (str(tx.get("date", "")).strip(), float(tx.get("amount", 0) or 0))
+            per_amount.setdefault(key, []).append(tx)
+        for key, items in per_amount.items():
+            prev = best.get(key)
+            # >= : on a tie the newer source wins (corrected name).
+            if prev is None or len(items) >= prev[0]:
+                best[key] = (len(items), list(items))
+    merged = []
+    for _key, (_count, items) in best.items():
+        merged.extend(items)
+    return merged
+
+
 def assemble_weekly_treasury_transactions(week_start, week_end, cache_paths=None, default_type="خزينة"):
     """
     Assemble all weekly treasury transactions across [week_start, week_end].
 
-    Guarantees past days of the active week are never wiped even when GitHub API fails or only today's live feed succeeds.
+    Unions EVERY snapshot ever published for each date (git history, API
+    fallback, live feed) plus the previous assembled cache, so a
+    re-published day can never wipe earlier receipts and a corrected
+    name can never double-count a payment. See _merge_tx_sources.
     """
     snapshots_by_date, git_ok = _fetch_snapshots_via_git(week_start, week_end)
     api_ok = False
     if not git_ok or not snapshots_by_date:
         api_snapshots, api_ok = _fetch_snapshots_via_github_api(week_start, week_end)
-        for dt, snap in api_snapshots.items():
-            snapshots_by_date.setdefault(dt, snap)
+        for dt, snaps in api_snapshots.items():
+            snapshots_by_date.setdefault(dt, []).extend(snaps)
+        for dt in snapshots_by_date:
+            snapshots_by_date[dt].sort(key=lambda item: item[0])
 
     live_date, live_data, live_ok = _fetch_live_today_snapshot(week_start, week_end)
-    if live_date and live_data is not None:
-        snapshots_by_date[live_date] = live_data
+
+    cached_by_date = _load_cached_by_date(cache_paths, week_start, week_end)
 
     if snapshots_by_date:
-        print(f"Discovered {len(snapshots_by_date)} daily treasury snapshots in active week: {sorted(snapshots_by_date.keys())}")
-
-    fetched_dates = set(snapshots_by_date.keys())
-    by_date_items = {}
-    for dt in sorted(fetched_dates):
-        by_date_items[dt] = _parse_snapshot_transactions(
-            snapshots_by_date[dt], dt, week_start, week_end, default_type=default_type
-        )
-
-    # Always preserve cached active-week days that were not returned by remote fetches
-    cached_by_date = _load_cached_by_date(cache_paths, week_start, week_end, fetched_dates)
-    if cached_by_date:
-        print(f"Preserved {len(cached_by_date)} cached treasury day(s) missing from remote: {sorted(cached_by_date.keys())}")
-        for dt, items in cached_by_date.items():
-            by_date_items[dt] = items
+        total_snaps = sum(len(v) for v in snapshots_by_date.values())
+        print(f"Discovered {total_snaps} treasury snapshots in active week: {sorted(snapshots_by_date.keys())}")
 
     all_weekly_tx = []
-    seen_tx_sigs = set()
-    for dt in sorted(by_date_items.keys()):
-        for sig, tx in by_date_items[dt]:
-            if sig not in seen_tx_sigs:
-                seen_tx_sigs.add(sig)
-                all_weekly_tx.append(tx)
+    preserved_cache_dates = []
+    for dt in sorted(set(snapshots_by_date) | set(cached_by_date)):
+        sources = []
+        if dt in cached_by_date:
+            sources.append([tx for _sig, tx in cached_by_date[dt]])
+            preserved_cache_dates.append(dt)
+        for _iso, snap in snapshots_by_date.get(dt, []):
+            sources.append([tx for _sig, tx in _parse_snapshot_transactions(
+                snap, dt, week_start, week_end, default_type=default_type
+            )])
+        if live_date == dt and live_data is not None:
+            sources.append([tx for _sig, tx in _parse_snapshot_transactions(
+                live_data, dt, week_start, week_end, default_type=default_type
+            )])
+        all_weekly_tx.extend(_merge_tx_sources(sources))
+
+    if preserved_cache_dates:
+        print(f"Merged cached treasury rows for: {sorted(preserved_cache_dates)}")
 
     meta = {
         "historyOk": git_ok or api_ok,
         "gitOk": git_ok,
         "apiOk": api_ok,
         "liveOk": live_ok,
-        "fetchedDates": sorted(fetched_dates),
-        "preservedCacheDates": sorted(cached_by_date.keys()),
+        "fetchedDates": sorted(snapshots_by_date.keys()),
+        "preservedCacheDates": sorted(preserved_cache_dates),
     }
     return all_weekly_tx, meta
