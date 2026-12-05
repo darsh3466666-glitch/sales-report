@@ -28,19 +28,31 @@ export function AiAgentDock() {
 
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
-  // Mobile FAB (below `sm`): draggable, persists its bottom corner.
-  const FAB_SIDE_KEY = "gt_agent_dock_fab_side_v1";
-  type FabSide = "left" | "right";
-  const [fabSide, setFabSide] = useState<FabSide>(() => {
-    if (typeof window === "undefined") return "left";
+  // Mobile FAB (below `sm`): draggable, persists its corner. The stored
+  // value used to be only the side ("left" | "right" = bottom corners);
+  // readFabCorner() migrates those to "bottom-left" | "bottom-right".
+  const FAB_CORNER_KEY = "gt_agent_dock_fab_side_v1";
+  type FabCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
+  const FAB_CORNERS: FabCorner[] = [
+    "top-left",
+    "top-right",
+    "bottom-left",
+    "bottom-right",
+  ];
+  function readFabCorner(): FabCorner {
+    if (typeof window === "undefined") return "bottom-left";
     try {
-      return window.localStorage.getItem(FAB_SIDE_KEY) === "right"
-        ? "right"
-        : "left";
+      const v = window.localStorage.getItem(FAB_CORNER_KEY);
+      if (v && (FAB_CORNERS as string[]).includes(v)) return v as FabCorner;
+      // Backward compat: old values stored only the side (bottom corners).
+      if (v === "left") return "bottom-left";
+      if (v === "right") return "bottom-right";
     } catch {
-      return "left";
+      // ignore storage errors
     }
-  });
+    return "bottom-left";
+  }
+  const [fabCorner, setFabCorner] = useState<FabCorner>(readFabCorner);
   const [fabDragPos, setFabDragPos] = useState<{
     x: number;
     y: number;
@@ -53,13 +65,22 @@ export function AiAgentDock() {
     pointerId: number;
   } | null>(null);
 
-  const persistFabSide = useCallback((side: FabSide) => {
-    setFabSide(side);
+  const persistFabCorner = useCallback((corner: FabCorner) => {
+    setFabCorner(corner);
     try {
-      window.localStorage.setItem(FAB_SIDE_KEY, side);
+      window.localStorage.setItem(FAB_CORNER_KEY, corner);
     } catch {
       // ignore storage errors
     }
+  }, []);
+
+  // Nearest of the four corners by release point (quadrant split: the
+  // corners are symmetric, so the quadrant boundary is the equidistant
+  // line; safe-area insets shift it by only a few px).
+  const snapCorner = useCallback((x: number, y: number): FabCorner => {
+    const vertical = y < window.innerHeight / 2 ? "top" : "bottom";
+    const horizontal = x < window.innerWidth / 2 ? "left" : "right";
+    return `${vertical}-${horizontal}` as FabCorner;
   }, []);
 
   const onFabPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -104,10 +125,8 @@ export function AiAgentDock() {
       setOpen(true);
       return;
     }
-    // Dragged: snap to the nearest bottom corner and remember it.
-    persistFabSide(
-      e.clientX < window.innerWidth / 2 ? "left" : "right",
-    );
+    // Dragged: snap to the nearest of the four corners and remember it.
+    persistFabCorner(snapCorner(e.clientX, e.clientY));
   };
 
   const cancelFabDrag = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -115,9 +134,7 @@ export function AiAgentDock() {
     fabDragRef.current = null;
     setFabDragPos(null);
     if (d?.moved) {
-      persistFabSide(
-        e.clientX < window.innerWidth / 2 ? "left" : "right",
-      );
+      persistFabCorner(snapCorner(e.clientX, e.clientY));
     }
   };
 
@@ -257,7 +274,7 @@ export function AiAgentDock() {
 
       {/* Mobile FAB (below `sm` only): one compact 48x48 circular button,
           icon-only, with the active-alert count as a corner badge. Drag it
-          to either bottom corner; a tap opens the drawer on the chat tab.
+          to any of the four corners; a tap opens the drawer on the chat tab.
           `touch-none` applies only to this button, so page scrolling and
           pinch-zoom elsewhere are untouched. */}
       <div
@@ -270,8 +287,14 @@ export function AiAgentDock() {
                 transform: "translate(-50%, -50%)",
               }
             : {
-                bottom: "calc(1rem + env(safe-area-inset-bottom))",
-                ...(fabSide === "left" ? { left: "1rem" } : { right: "1rem" }),
+                ...(fabCorner.startsWith("top")
+                  ? { top: "calc(1rem + env(safe-area-inset-top))" }
+                  : {
+                      bottom: "calc(1rem + env(safe-area-inset-bottom))",
+                    }),
+                ...(fabCorner.endsWith("left")
+                  ? { left: "1rem" }
+                  : { right: "1rem" }),
               }
         }
       >
