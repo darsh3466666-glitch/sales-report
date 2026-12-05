@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-05",
-  "generatedAt": "2026-12-05T10:28:40.735538",
+  "generatedAt": "2026-12-05T10:29:37.286861",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
@@ -2993,7 +2993,7 @@
     {
       "customerName": "المعلم/ عبد الفتاح ربيع",
       "currentBalance": 623410.0,
-      "dueDate": "2026-11-30",
+      "dueDate": "2026-12-12",
       "notes": "الاحد من كل اسبوع",
       "isActive2026": true,
       "isKhalis": false,
@@ -5153,20 +5153,6 @@
   ],
   "customers": [
     {
-      "customerName": "المعلم/ عبد الفتاح ربيع",
-      "normalizedName": "المعلم عبدالفتاح ربيع",
-      "currentBalance": 623410.0,
-      "expectedAmount": 150000.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-11-30",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 150000.0,
-      "notes": "الاحد من كل اسبوع",
-      "isPinned": true,
-      "index": 1
-    },
-    {
       "customerName": "عيد احمد عبد الفتاح(ابو السعود)",
       "normalizedName": "عيد احمد عبدالفتاح ابو السعود",
       "currentBalance": 571525.0,
@@ -5178,7 +5164,7 @@
       "remaining": 150000.0,
       "notes": "الاحد 22/11/2026",
       "isPinned": true,
-      "index": 2
+      "index": 1
     },
     {
       "customerName": "د.هاني محمود يوسف (طاميه)",
@@ -5192,7 +5178,7 @@
       "remaining": 1487531.0,
       "notes": "",
       "isPinned": true,
-      "index": 3
+      "index": 2
     },
     {
       "customerName": "مزرعه الخيرات",
@@ -5206,7 +5192,7 @@
       "remaining": 200000.0,
       "notes": "الخيرات بكرا 26/11/2026",
       "isPinned": true,
-      "index": 4
+      "index": 3
     },
     {
       "customerName": "ايمن محمود يوسف (طاميه)",
@@ -5220,7 +5206,7 @@
       "remaining": 150000.0,
       "notes": "وزود 123 الف عن بداية السنة",
       "isPinned": true,
-      "index": 5
+      "index": 4
     },
     {
       "customerName": "محمد يونس عبد اللطيف(قلمشاه)",
@@ -5234,7 +5220,7 @@
       "remaining": 200000.0,
       "notes": "خلال الاسبوع ده هيجيب من 450 ل500 الف",
       "isPinned": true,
-      "index": 6
+      "index": 5
     },
     {
       "customerName": "ايه بي ديري /هشام فؤادطارق حسن وشركاه",
@@ -5248,7 +5234,7 @@
       "remaining": 100000.0,
       "notes": "جهينة",
       "isPinned": true,
-      "index": 7
+      "index": 6
     },
     {
       "customerName": "بادية فارم (كوم ابو راضي)",
@@ -5262,7 +5248,7 @@
       "remaining": 29303.85713900067,
       "notes": "بكرا 23/11/2026",
       "isPinned": true,
-      "index": 8
+      "index": 7
     },
     {
       "customerName": "عبد التواب احمد( ميدوم )",
@@ -5276,7 +5262,7 @@
       "remaining": 120000.0,
       "notes": "الاثنين مكالمة تليفون  16/11/202680 الف",
       "isPinned": true,
-      "index": 9
+      "index": 8
     },
     {
       "customerName": "ابو حمزة للأعلاف",
@@ -5289,6 +5275,20 @@
       "status": "لم يسدد",
       "remaining": 140000.0,
       "notes": "عميل كاش",
+      "isPinned": true,
+      "index": 9
+    },
+    {
+      "customerName": "المعلم/ عبد الفتاح ربيع",
+      "normalizedName": "المعلم عبدالفتاح ربيع",
+      "currentBalance": 623410.0,
+      "expectedAmount": 150000.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-12",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 150000.0,
+      "notes": "الاحد من كل اسبوع",
       "isPinned": true,
       "index": 10
     },
