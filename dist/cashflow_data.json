@@ -1,14 +1,14 @@
 {
   "reportDate": "2026-12-05",
-  "generatedAt": "2026-12-05T14:00:46.875247",
+  "generatedAt": "2026-12-05T14:12:13.671553",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
-  "totalExpected": 11280985.66,
+  "totalExpected": 11272435.66,
   "totalCollected": 7105.0,
   "customerCount": 60,
   "remainingToTarget": 3992895.0,
-  "collectionRate": 0.0006298208520194148,
+  "collectionRate": 0.0006302985631767181,
   "masterCustomerNames": [
     "محمد سيف الترساوي(ابو شويقي)",
     "احمد صابر ضيف الله (ابوشويقي)",
@@ -4594,11 +4594,11 @@
     },
     {
       "customerName": "احمد عيد (مزرعة الدولية) كوم ابور راضي",
-      "currentBalance": 8550.0,
+      "currentBalance": 0.0,
       "dueDate": "2026-12-05",
       "notes": "",
       "isActive2026": true,
-      "isKhalis": false,
+      "isKhalis": true,
       "collectedFromSheet": 0.0
     },
     {
@@ -5771,13 +5771,13 @@
     {
       "customerName": "احمد عيد (مزرعة الدولية) كوم ابور راضي",
       "normalizedName": "احمد عيد مزرعه الدوليه كوم ابور راضي",
-      "currentBalance": 8550.0,
-      "expectedAmount": 8550.0,
+      "currentBalance": 0.0,
+      "expectedAmount": 0.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-12-05",
       "rate": 0.0,
       "status": "لم يسدد",
-      "remaining": 8550.0,
+      "remaining": 0.0,
       "notes": "",
       "isPinned": false,
       "index": 35
