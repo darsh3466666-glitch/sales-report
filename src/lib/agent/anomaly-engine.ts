@@ -16,6 +16,7 @@ import {
 } from "../treasury-matching";
 
 export const LATE_MIN_HISTORICAL_SALES = 10_000;
+export const LATE_MAX_ABSENCE_DAYS = 90;
 
 const UNIT_SCALE_FACTORS = [10, 25, 40, 50, 100, 1000] as const;
 const UNIT_SCALE_TOLERANCE = 0.1805; // ±18% with IEEE-754 float boundary epsilon
@@ -971,7 +972,8 @@ export function scanSalesPricingAndCreditAnomalies(
   // customer has no "normal time" and is excluded), no sales threshold,
   // no collection-ratio check. Flag when daysSinceLastPurchase >
   // max(14, 2 * medianOrderGapDays) — 14 days is the user-confirmed
-  // minimum absence. Sorted by daysSinceLastPurchase descending (longest
+  // minimum absence, and last purchase within LATE_MAX_ABSENCE_DAYS (90d
+  // recency window). Sorted by daysSinceLastPurchase descending (longest
   // absence first). This REPLACES the old VIP churn rule; the Telegram
   // VIP message (100k sales / 80–100% collection / 60+ days,
   // telegram-selectors.ts) is a different thing and is untouched.
@@ -1038,6 +1040,7 @@ export function scanSalesPricingAndCreditAnomalies(
     const lastMs = parseIsoDateMs(lastDate);
     if (!Number.isFinite(lastMs) || !Number.isFinite(latestMs)) continue;
     const daysSinceLastPurchase = Math.round((latestMs - lastMs) / MS_PER_DAY);
+    if (daysSinceLastPurchase > LATE_MAX_ABSENCE_DAYS) continue;
 
     const gaps: number[] = [];
     for (let i = 1; i < sortedDatesAsc.length; i++) {

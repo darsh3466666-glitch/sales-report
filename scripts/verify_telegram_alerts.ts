@@ -161,11 +161,15 @@ check(
   "high-volume VIP backed by prev_balance collection (>= 80%)",
 );
 check(
-  "VIP excludes الحاج / ابراهيم ابو سريع (0 post-2026-07-19 sales after fake-clone cleanup)",
-  !vipNames.includes("الحاج / ابراهيم ابو سريع"),
+  "VIP includes الحاج / ابراهيم ابو سريع naturally from Full-2026 numbers (no manual override)",
+  vipNames.includes("الحاج / ابراهيم ابو سريع"),
 );
 check(
-  "VIP excludes الحاج /ايمن منصور - البحيرة (65.2% collection after 2026-07-23 backfill & alias merge)",
+  "VIP includes احمد كردي as #1 stopped VIP (6.5M EGP sales, 2025 opening balance backed)",
+  vipNames[0] === "احمد كردي",
+);
+check(
+  "VIP excludes الحاج /ايمن منصور - البحيرة (78.9% recorded collection < 80%)",
   !vipNames.includes("الحاج /ايمن منصور - البحيرة") &&
     !vipNames.includes("ايمن منصور البحيرة(ياسر عبدالصمد)"),
 );
@@ -180,10 +184,10 @@ for (const bad of [
 }
 const pureFarm = vip.find((v) => v.customerName === "مزرعة بيور");
 check(
-  "VIP مزرعة بيور: sales ~1,448,398, collection capped 100% (prev_balance backed), gap 68d, required 0",
+  "VIP مزرعة بيور (Full 2026): sales ~5,280,428, collection capped 100%, gap 68d, required 0",
   Boolean(
     pureFarm &&
-      Math.round(pureFarm.totalSales) === 1448398 &&
+      Math.round(pureFarm.totalSales) === 5280428 &&
       Math.abs(pureFarm.collectionRatio - 1) < 0.001 &&
       pureFarm.lastPurchaseDate === "2026-09-26" &&
       pureFarm.daysStopped === 68 &&
@@ -191,12 +195,26 @@ check(
   ),
   pureFarm ? JSON.stringify(pureFarm) : "not found",
 );
+const ibrahim = vip.find((v) => v.customerName === "الحاج / ابراهيم ابو سريع");
+check(
+  "VIP ابراهيم ابو سريع (Full 2026): sales 436,270, coll 528,940 (100% capped), last 2026-07-15, req 130",
+  Boolean(
+    ibrahim &&
+      Math.round(ibrahim.totalSales) === 436270 &&
+      Math.round(ibrahim.totalCollected) === 528940 &&
+      Math.abs(ibrahim.collectionRatio - 1) < 0.001 &&
+      ibrahim.lastPurchaseDate === "2026-07-15" &&
+      ibrahim.daysStopped === 141 &&
+      ibrahim.requiredAmount === 130,
+  ),
+  ibrahim ? JSON.stringify(ibrahim) : "not found",
+);
 const gaballah = vip.find((v) => v.customerName === "الحج جاب الله (قصر الباسل)");
 check(
-  "VIP جاب الله: sales 195,850, collection 100%, last purchase 2026-09-26, gap 68d",
+  "VIP جاب الله (Full 2026): sales 371,825, collection 100%, last purchase 2026-09-26, gap 68d",
   Boolean(
     gaballah &&
-      Math.round(gaballah.totalSales) === 195850 &&
+      Math.round(gaballah.totalSales) === 371825 &&
       Math.abs(gaballah.collectionRatio - 1) < 0.001 &&
       gaballah.lastPurchaseDate === "2026-09-26" &&
       gaballah.daysStopped === 68,
@@ -204,10 +222,13 @@ check(
   gaballah ? JSON.stringify(gaballah) : "not found",
 );
 check(
-  "VIP sorted by historical sales desc (مزرعة بيور then الحج جاب الله)",
-  vip.map((v) => v.customerName).join(" | ") ===
-    "مزرعة بيور | الحج جاب الله (قصر الباسل)",
-  vip.map((v) => `${v.customerName} sales=${Math.round(v.totalSales)} coll=${Math.round(v.collectionRatio * 100)}% gap=${v.daysStopped}d req=${v.requiredAmount}`).join(" | "),
+  "VIP sorted by historical sales desc (20 VIPs, top 3: احمد كردي, مزرعة بيور, عبدالله الجمل)",
+  vip.length === 20 &&
+    vip[0]?.customerName === "احمد كردي" &&
+    vip[1]?.customerName === "مزرعة بيور" &&
+    vip[2]?.customerName === "عبدالله الجمل - كفر الشيخ" &&
+    vip.every((v, i, arr) => i === 0 || arr[i - 1]!.totalSales >= v.totalSales),
+  `count=${vip.length} top3=${vip.slice(0, 3).map((v) => `${v.customerName}=${Math.round(v.totalSales)}`).join(" | ")}`,
 );
 {
   const synVip = selectVipStoppedCustomers(
@@ -319,7 +340,7 @@ check(
   isDailySendWindow(new Date(2026, 11, 4, 10, 15), false),
 );
 const vipTable = buildVipTableSpec(vip, TODAY);
-check("VIP table spec has 2 rows + totals", vipTable.rows.length === 2);
+check("VIP table spec has 20 rows + totals", vipTable.rows.length === 20);
 
 /* ---- 2. Due-today selector ---- */
 const dueLiveSample = selectDueTodayCustomers(cashflow, TODAY);
@@ -440,15 +461,15 @@ check(
   vipStoppageKey("الحج جاب الله (قصر الباسل)", "2026-09-26"),
 );
 check(
-  "filterNewVipStopped: 1 of 2 stoppages already sent → only 1 new",
+  "filterNewVipStopped: 1 of 20 stoppages already sent → 19 new",
   (() => {
     const sent = new Set([
       vipStoppageKey("الحج جاب الله (قصر الباسل)", "2026-09-26"),
     ]);
     const fresh = filterNewVipStopped(vip, sent);
     return (
-      fresh.length === 1 &&
-      fresh[0]?.customerName === "مزرعة بيور"
+      fresh.length === vip.length - 1 &&
+      !fresh.some((v) => v.customerName === "الحج جاب الله (قصر الباسل)")
     );
   })(),
 );
@@ -605,10 +626,10 @@ const dangerWarning = allAnomalies.filter(
   (a) => a.severity === "danger" || a.severity === "warning",
 );
 check(
-  "Engine sample: 7 danger + 11 late_customers + >=45 warnings on live snapshot",
+  "Engine sample (Full 2026): 7 danger + 16 late_customers + >=50 warnings on live snapshot",
   dangerWarning.filter((a) => a.severity === "danger").length === 7 &&
-    dangerWarning.filter((a) => a.category === "late_customers").length === 11 &&
-    dangerWarning.filter((a) => a.severity === "warning").length >= 45,
+    dangerWarning.filter((a) => a.category === "late_customers").length === 16 &&
+    dangerWarning.filter((a) => a.severity === "warning").length >= 50,
   `danger=${dangerWarning.filter((a) => a.severity === "danger").length} warning=${dangerWarning.filter((a) => a.severity === "warning").length}`,
 );
 check(
@@ -775,12 +796,12 @@ const lateAnomalies = scanSalesPricingAndCreditAnomalies(
   cashflow,
 ).filter((a) => a.category === "late_customers");
 check(
-  "Late list on cleaned snapshot: 11 customers (>=10k EGP sales, post-clean)",
-  lateAnomalies.length === 11,
+  "Late list on Full-2026 snapshot: 16 customers (>=10k EGP sales, <=90d recency)",
+  lateAnomalies.length === 16,
   lateAnomalies.map((a) => a.customerName).join(" | "),
 );
 check(
-  "Late list: every entry satisfies daysStopped > max(14, 2*median gap)",
+  "Late list: every entry satisfies daysStopped > max(14, 2*median gap) and <= 90d",
   lateAnomalies.every((a) => {
     const m = (a.meta ?? {}) as Record<string, unknown>;
     const stopped = Number(m.daysSinceLastPurchase);
@@ -788,7 +809,8 @@ check(
     return (
       Number.isFinite(stopped) &&
       Number.isFinite(gap) &&
-      stopped > Math.max(14, 2 * gap)
+      stopped > Math.max(14, 2 * gap) &&
+      stopped <= 90
     );
   }),
 );
@@ -809,30 +831,45 @@ check(
   `first=${lateAnomalies[0]?.customerName} (${(lateAnomalies[0]?.meta as Record<string, unknown>).daysSinceLastPurchase}d) last=${lateAnomalies[lateAnomalies.length - 1]?.customerName} (${(lateAnomalies[lateAnomalies.length - 1]?.meta as Record<string, unknown>).daysSinceLastPurchase}d)`,
 );
 check(
-  "Late list: longest-absent first is الحاج /ايمن منصور - البحيرة (99d, gap 34, overdue 65d)",
-  lateAnomalies[0]?.customerName === "الحاج /ايمن منصور - البحيرة" &&
-    Number((lateAnomalies[0]?.meta as Record<string, unknown>).daysSinceLastPurchase) === 99 &&
-    Number((lateAnomalies[0]?.meta as Record<string, unknown>).daysOverdue) === 65 &&
-    Number((lateAnomalies[0]?.meta as Record<string, unknown>).currentBalance) === 155750,
+  "Late list: longest-absent first (<=90d) is مصطفى محمد حسن (الحطي) (89d, gap 23.5, overdue 66d)",
+  lateAnomalies[0]?.customerName === "مصطفى محمد حسن (الحطي)" &&
+    Number((lateAnomalies[0]?.meta as Record<string, unknown>).daysSinceLastPurchase) === 89 &&
+    Number((lateAnomalies[0]?.meta as Record<string, unknown>).daysOverdue) === 66 &&
+    Number((lateAnomalies[0]?.meta as Record<string, unknown>).currentBalance) === 3375,
 );
 check(
-  "Late list excludes cleaned aliases & sub-10k (حسن مصطفى / ابراهيم / مفرح)",
+  "Late list excludes >90d customers (أيمن منصور / احمد كردي / ابراهيم) & boundary 90d vs 91d holds",
+  !lateAnomalies.some((a) => /ايمن\s*منصور|احمد\s*كردي|ابراهيم\s*ابو\s*سريع/.test(a.customerName || "")) &&
+    (() => {
+      // Synthetic 90d vs 91d check relative to latest report 2026-12-03
+      const rep90 = [
+        { report: { report_date: "2026-08-30" }, customers: [{ customer_name: "عميل 90 يوم", sales_amount: 15000, collected_amount: 0, outstanding_amount: 15000 }, { customer_name: "عميل 91 يوم", sales_amount: 15000, collected_amount: 0, outstanding_amount: 15000 }] },
+        { report: { report_date: "2026-09-03" }, customers: [{ customer_name: "عميل 91 يوم", sales_amount: 15000, collected_amount: 0, outstanding_amount: 30000 }] }, // 91d before 2026-12-03
+        { report: { report_date: "2026-09-04" }, customers: [{ customer_name: "عميل 90 يوم", sales_amount: 15000, collected_amount: 0, outstanding_amount: 30000 }] }, // 90d before 2026-12-03
+        { report: { report_date: "2026-12-03" }, customers: [] },
+      ];
+      const out = scanSalesPricingAndCreditAnomalies(rep90, cashflow).filter((a) => a.category === "late_customers");
+      return out.some((a) => a.customerName === "عميل 90 يوم") && !out.some((a) => a.customerName === "عميل 91 يوم");
+    })(),
+);
+check(
+  "Late list excludes cleaned aliases & sub-10k (حسن مصطفى / مفرح) & full-year non-late (العسكري)",
   !lateAnomalies.some((a) =>
-    /حسن\s*مصطف|ابراهيم\s*ابو\s*سريع|مفرح/.test(a.customerName || ""),
+    /حسن\s*مصطف|ابراهيم\s*ابو\s*سريع|مفرح|العسكري/.test(a.customerName || ""),
   ),
 );
 check(
-  "Late list: د.محمد العسكري included (26d stopped, gap 12, overdue 14d)",
+  "Late list (Full 2026): محمد رجب عبد الشفيق (قيصر) included (31d stopped, 29 orders, 797,780 sales)",
   (() => {
     const d = lateAnomalies.find(
-      (a) => a.customerName === "د.محمد العسكري (اطفيح)",
+      (a) => a.customerName === "محمد رجب عبد الشفيق (قيصر)",
     );
     const m = (d?.meta ?? {}) as Record<string, unknown>;
     return (
       d !== undefined &&
-      Number(m.daysSinceLastPurchase) === 26 &&
-      Number(m.medianOrderGapDays) === 12 &&
-      Number(m.daysOverdue) === 14
+      Number(m.daysSinceLastPurchase) === 31 &&
+      Number(m.orderCount) === 29 &&
+      Math.round(Number(m.totalSales)) === 797780
     );
   })(),
 );
@@ -850,8 +887,8 @@ const lateCustomers: LateCustomer[] = lateAnomalies
   .map((a) => lateCustomerFromAnomaly(a))
   .filter((c): c is LateCustomer => c !== null);
 check(
-  "lateCustomerFromAnomaly converts all 11 engine anomalies with currentBalance",
-  lateCustomers.length === 11 && lateCustomers[0]?.currentBalance === 155750,
+  "lateCustomerFromAnomaly converts all 16 engine anomalies with currentBalance",
+  lateCustomers.length === 16 && lateCustomers[0]?.currentBalance === 3375,
 );
 check(
   "lateCustomerFromAnomaly returns null for a non-late anomaly",
@@ -862,8 +899,8 @@ check(
 );
 const lateTable = buildLateTableSpec(lateCustomers, TODAY);
 check(
-  "Late table spec: 11 rows (under the 20-row cap, no overflow) + totals + balance col",
-  lateTable.rows.length === 11 &&
+  "Late table spec: 16 rows (under the 20-row cap, no overflow) + totals + balance col",
+  lateTable.rows.length === 16 &&
     lateTable.columns.some((col) => col.key === "balance") &&
     lateTable.title === `عملاء متأخرون عن موعد الشراء — ${TODAY}` &&
     (lateTable.totalsRow as Record<string, unknown>).customer === "الإجمالي",
@@ -892,7 +929,7 @@ check(
   formatLateSummaryText(lateCustomers, TODAY).includes(
     `عملاء متأخرون عن موعد الشراء — ${TODAY}`,
   ) &&
-    formatLateSummaryText(lateCustomers, TODAY).includes("11 عميل") &&
+    formatLateSummaryText(lateCustomers, TODAY).includes("16 عميل") &&
     formatLateSummaryText(lateCustomers, TODAY).includes(
       "التفاصيل في صورة الجدول المرفقة.",
     ),
@@ -900,10 +937,10 @@ check(
 check(
   "Late text block: first customer with balance, overdue days + sales",
   formatLateTextBlock(lateCustomers, TODAY).includes(
-    "الحاج /ايمن منصور - البحيرة",
+    "مصطفى محمد حسن (الحطي)",
   ) &&
-    formatLateTextBlock(lateCustomers, TODAY).includes("الرصيد: 155,750") &&
-    formatLateTextBlock(lateCustomers, TODAY).includes("متأخر عن موعده: 65 يوم"),
+    formatLateTextBlock(lateCustomers, TODAY).includes("الرصيد: 3,375") &&
+    formatLateTextBlock(lateCustomers, TODAY).includes("متأخر عن موعده: 66 يوم"),
 );
 check(
   "dailySentKey late:2026-12-05",
