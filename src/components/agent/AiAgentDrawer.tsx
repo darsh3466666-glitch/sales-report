@@ -186,15 +186,27 @@ function makeMessageId(): string {
 
 function buildAgentHistory(
   items: ChatMessage[],
-  maxItems = 10,
+  maxItems = 12,
 ): AgentChatHistoryItem[] {
   const out: AgentChatHistoryItem[] = [];
   for (const m of items.slice(-maxItems)) {
     let content = (m.text || "").trim();
     if (!content) continue;
     const tableTitle = m.result?.table?.title?.trim();
-    if (m.role === "assistant" && tableTitle && !content.includes(tableTitle)) {
-      content = `${content}\n[جدول: ${tableTitle}]`;
+    if (m.role === "assistant") {
+      const kpiSummary = m.result?.kpis?.length
+        ? m.result.kpis
+            .slice(0, 4)
+            .map((k) => `${k.label}: ${k.value}`)
+            .join(" | ")
+        : "";
+      const rowsCount = m.result?.table?.rows?.length ?? 0;
+      if (kpiSummary) {
+        content = `${content}\n[مؤشرات: ${kpiSummary}]`;
+      }
+      if (tableTitle && !content.includes(tableTitle)) {
+        content = `${content}\n[جدول: ${tableTitle} (${rowsCount} صف)]`;
+      }
     }
     out.push({ role: m.role, content });
   }

@@ -145,14 +145,9 @@ async function runAiPath(
   }
 
   const toolContext = await buildMainThreadToolContext({ readOnlyMode });
-  const isAnalysisOrOpinion =
-    Boolean(options.forceAi) || isAdvisoryQuery(normalizeQueryText(prompt));
-  const allTools = getAllAgentTools({
+  const tools = getAllAgentTools({
     readOnlyOnly: readOnlyMode,
   });
-  const tools = isAnalysisOrOpinion
-    ? allTools
-    : allTools.filter((t) => t.name !== "query_source_db_sql");
 
   try {
     // Unified long-term memory: at most 5 facts relevant to this
@@ -168,6 +163,7 @@ async function runAiPath(
       toolContext,
       vault,
       readOnlyMode,
+      activeSection: options.section,
       history: options.history,
       ...(relevantFacts.length ? { facts: relevantFacts } : {}),
     });
@@ -363,12 +359,17 @@ export async function askAiAboutResult(
     section: priorResult.section,
     kpis: priorResult.kpis,
     tableTitle: priorResult.table?.title,
-    sampleRows: priorResult.table?.rows.slice(0, 15),
-    anomalies: priorResult.anomalies?.slice(0, 10).map((a) => ({
+    tableSubtitle: priorResult.table?.subtitle,
+    totalsRow: priorResult.table?.totalsRow,
+    sampleRows: priorResult.table?.rows.slice(0, 30),
+    anomalies: priorResult.anomalies?.slice(0, 15).map((a) => ({
       severity: a.severity,
       category: a.category,
       title: a.title,
       message: a.message,
+      date: a.date,
+      metricValue: a.metricValue,
+      baselineValue: a.baselineValue,
     })),
   };
 
@@ -377,7 +378,7 @@ export async function askAiAboutResult(
 البيانات الدقيقة المستخرجة محلياً (التزم بهذه الأرقام حرفياً ولا تخترع أرقاماً أخرى):
 ${JSON.stringify(compactPrior)}
 
-المطلوب: قدّم قراءة تنفيذية موجزة: ما أبرز المخاطر أو الدلالات في هذه الأرقام، وما القرارات العملية المقترحة؟`;
+المطلوب: فكّر بعمق وراجع الأدلة المتاحة — وإذا احتجت لربط السبب ببيانات إضافية (مثل كشف حساب عميل، نطاق أسعار 14/60 يوماً، أو وضع الكاش فلو/المخزون) استدعِ الأداة المناسبة أولاً، ثم قدّم قراءة تنفيذية مركزة: ما السبب الجذري، ما أبرز المخاطر أو الفجوات بالأرقام، وما القرار العملي المقترح؟`;
 
   const res = await runAiPath(prompt, {
     ...options,
