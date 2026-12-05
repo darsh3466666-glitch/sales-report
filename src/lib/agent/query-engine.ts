@@ -2307,7 +2307,7 @@ export function executeDeterministicQuery(
     }
   }
 
-  // 9. CashFlow status / overdue / treasury
+  // 9. CashFlow status / overdue / anomalies / treasury
   if (
     hasArabicTerm(norm, [
       "كاش فلو",
@@ -2321,11 +2321,52 @@ export function executeDeterministicQuery(
       "متاخرين",
       "دوره الاسبوع",
       "نقدي وبنك",
+      "ارصده سالبه",
+      "رصيد سالب",
+      "ارصده دائنه",
+      "رصيد دائن",
+      "دليل العملاء",
+      "عملاء خالص",
+      "مثبتين",
       "cashflow",
       "cash flow",
       "collection rate",
     ])
   ) {
+    if (
+      hasArabicTerm(norm, [
+        "سالب",
+        "سالبه",
+        "دائن",
+        "دائنه",
+        "خالص",
+        "مثبت",
+        "مثبتين",
+        "تنبيه",
+        "تنبيهات",
+        "انذار",
+        "مخالفات",
+        "دليل العملاء",
+        "master",
+      ])
+    ) {
+      const cfAnomTool = cashflowAdapter
+        .getTools()
+        .find((t) => t.name === "get_cashflow_anomalies");
+      if (cfAnomTool) {
+        const category = hasArabicTerm(norm, ["سالب", "سالبه", "دائن", "دائنه"])
+          ? "negative_balance"
+          : norm.includes("خالص")
+            ? "khalis_nonzero"
+            : hasArabicTerm(norm, ["مثبت", "مثبتين"])
+              ? "pinned_gt_balance"
+              : "all";
+        return attachStandardActions(
+          cfAnomTool.execute({ category }, context) as AgentQueryResult,
+          "تنبيهات الكاش فلو",
+        );
+      }
+    }
     if (norm.includes("متاخر")) {
       const tool = cashflowAdapter
         .getTools()

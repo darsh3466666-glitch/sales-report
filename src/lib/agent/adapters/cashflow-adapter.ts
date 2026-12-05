@@ -376,11 +376,109 @@ const getCashflowStatusTool: AgentToolDefinition = {
   },
 };
 
+function buildCashflowOverdueResult(
+  anomalies: AgentAnomaly[],
+  cf: any,
+  minRemaining = 0,
+): AgentQueryResult {
+  const overdue = anomalies
+    .filter((a) => a.id.startsWith("cf_overdue_"))
+    .filter((a) => (Number(a.metricValue) || 0) >= minRemaining);
+
+  const names = overdue
+    .map(
+      (a) =>
+        `${a.customerName || a.entityName} (استحقاق ${a.date}، متبقٍ ${Math.round(Number(a.metricValue) || 0).toLocaleString("en-US")} ج.م)`,
+    )
+    .join("، ");
+
+  return {
+    answer: overdue.length
+      ? minRemaining > 0
+        ? `يوجد ${overdue.length} عميل متأخر يبلغ المتبقي عليه ${Math.round(minRemaining).toLocaleString("en-US")} ج.م فأكثر في الكاش فلو: ${names}.`
+        : `يوجد ${overdue.length} عميل متأخر عن موعد الاستحقاق في الكاش فلو: ${names}.`
+      : minRemaining > 0
+        ? `لا يوجد عملاء متأخرون يبلغ المتبقي عليهم ${Math.round(minRemaining).toLocaleString("en-US")} ج.م فأكثر في دورة الكاش فلو الحالية.`
+        : "لا يوجد عملاء متأخرون عن السداد في دورة الكاش فلو الحالية.",
+    source: "deterministic",
+    section: "cashflow",
+    anomalies: overdue,
+    table: overdue.length
+      ? {
+          title: "العملاء المتأخرون في الكاش فلو",
+          sheetName: "متأخرو الكاش فلو",
+          columns: [
+            { key: "customer", header: "العميل", type: "string", width: 28 },
+            { key: "dueDate", header: "الاستحقاق", type: "date", width: 13 },
+            { key: "remaining", header: "المتبقي", type: "currency", width: 16 },
+            { key: "expected", header: "المتوقع", type: "currency", width: 16 },
+          ],
+          rows: overdue.map((a) => ({
+            customer: a.customerName || a.entityName || "",
+            dueDate: a.date || "",
+            remaining: a.metricValue ?? 0,
+            expected: a.baselineValue ?? 0,
+          })),
+          rowTones: overdue.map((a) => a.severity),
+        }
+      : undefined,
+    citations: cf?.reportDate
+      ? [
+          {
+            label: `كاش فلو ${cf.reportDate}`,
+            section: "cashflow",
+            date: cf.reportDate,
+          },
+        ]
+      : undefined,
+  };
+}
+
+function buildMasterItemsTable(
+  title: string,
+  sheetName: string,
+  items: Array<{ customerName?: unknown; currentBalance?: unknown; dueDate?: unknown }>,
+): ExportTableSpec | undefined {
+  if (items.length === 0) return undefined;
+  return {
+    title,
+    sheetName,
+    columns: [
+      { key: "customer", header: "العميل", type: "string", width: 30 },
+      { key: "balance", header: "الرصيد الحالي", type: "currency", width: 16 },
+      { key: "dueDate", header: "الاستحقاق", type: "date", width: 13 },
+    ],
+    rows: items.map((item) => ({
+      customer: String(item.customerName || ""),
+      balance: Number(item.currentBalance) || 0,
+      dueDate: String(item.dueDate || ""),
+    })),
+    rowTones: items.map(() => "warning" as const),
+  };
+}
+
+const CASHFLOW_ANOMALY_CATEGORY_LABELS: Record<string, string> = {
+  negative_balance: "أرصدة سالبة/دائنة",
+  khalis_nonzero: "عملاء خالص بأرصدة",
+  pinned_gt_balance: "تثبيت > الرصيد الحي",
+  overdue: "متأخرو الاستحقاق",
+  weekly_goal_gap: "فجوة المستهدف",
+};
+
+function anomalyCategoryKey(a: AgentAnomaly): string {
+  if (a.id.startsWith("cf_master_negative_")) return "negative_balance";
+  if (a.id.startsWith("cf_master_khalis_")) return "khalis_nonzero";
+  if (a.id.startsWith("cf_pinned_gt_bal_")) return "pinned_gt_balance";
+  if (a.id.startsWith("cf_overdue_")) return "overdue";
+  if (a.id.startsWith("cf_weekly_goal_gap_")) return "weekly_goal_gap";
+  return "other";
+}
+
 const getCashflowOverdueTool: AgentToolDefinition = {
   name: "get_cashflow_overdue",
   section: "cashflow",
   description:
-    "استعراض العملاء المتأخرين عن السداد في الكاش فلو وأخطاء المثبتين والأرصدة السالبة/خالص.",
+    "استعراض العملاء المتأخرين عن موعد الاستحقاق في الكاش فلو فقط (لا تستخدمها للأرصدة السالبة أو خالص أو أخطاء المثبتين).",
   readOnly: true,
   parameters: {
     type: "object",
@@ -397,54 +495,165 @@ const getCashflowOverdueTool: AgentToolDefinition = {
     const cf = context.datasets?.cashflow as any;
     const minRemaining =
       Number(args?.minRemaining) > 0 ? Number(args.minRemaining) : 0;
-    const overdue = anomalies
-      .filter((a) => a.id.startsWith("cf_overdue_"))
-      .filter((a) => (Number(a.metricValue) || 0) >= minRemaining);
+    return buildCashflowOverdueResult(anomalies, cf, minRemaining);
+  },
+};
 
-    const names = overdue
-      .map(
-        (a) =>
-          `${a.customerName || a.entityName} (استحقاق ${a.date}، متبقٍ ${Math.round(Number(a.metricValue) || 0).toLocaleString("en-US")} ج.م)`,
-      )
-      .join("، ");
+const getCashflowAnomaliesTool: AgentToolDefinition = {
+  name: "get_cashflow_anomalies",
+  section: "cashflow",
+  description:
+    "استعراض تنبيهات ومخالفات الكاش فلو وإرجاع الجدول المطابق لكل فئة: الأرصدة الدائنة/السالبة في الدليل (negative_balance)، عملاء خالص بأرصدة غير صفرية (khalis_nonzero)، تثبيت متوقع أكبر من الرصيد الحي (pinned_gt_balance)، المتأخرون (overdue)، فجوة المستهدف (weekly_goal_gap)، أو الكل (all).",
+  readOnly: true,
+  parameters: {
+    type: "object",
+    properties: {
+      category: {
+        type: "string",
+        description: "فئة التنبيه المطلوبة (الافتراضي all).",
+        enum: [
+          "negative_balance",
+          "khalis_nonzero",
+          "pinned_gt_balance",
+          "overdue",
+          "weekly_goal_gap",
+          "all",
+        ],
+      },
+    },
+  },
+  execute(args, context): AgentQueryResult {
+    const anomalies = scanCashflowAnomalies(context);
+    const cf = context.datasets?.cashflow as any;
+    const category =
+      typeof args?.category === "string" && args.category.trim()
+        ? args.category.trim()
+        : "all";
+    const citations = cf?.reportDate
+      ? [
+          {
+            label: `كاش فلو ${cf.reportDate}`,
+            section: "cashflow" as const,
+            date: cf.reportDate,
+          },
+        ]
+      : undefined;
+
+    if (category === "overdue") {
+      return buildCashflowOverdueResult(anomalies, cf, 0);
+    }
+
+    if (category === "negative_balance" || category === "khalis_nonzero") {
+      const matched = anomalies.filter(
+        (a) => anomalyCategoryKey(a) === category,
+      );
+      const items = matched.flatMap((a) =>
+        Array.isArray(a.meta?.items)
+          ? (a.meta.items as Array<{
+              customerName?: unknown;
+              currentBalance?: unknown;
+              dueDate?: unknown;
+            }>)
+          : [],
+      );
+      const isNegative = category === "negative_balance";
+      const title = isNegative
+        ? "العملاء ذوو الأرصدة الدائنة/السالبة في الدليل"
+        : 'عملاء "خالص" بأرصدة غير صفرية';
+      const sheetName = isNegative ? "أرصدة دائنة سالبة" : "عملاء خالص";
+      const emptyMsg = isNegative
+        ? "لا يوجد عملاء بأرصدة دائنة/سالبة في دليل العملاء حالياً."
+        : 'لا يوجد عملاء موسومون "خالص" ولديهم أرصدة غير صفرية حالياً.';
+
+      return {
+        answer: matched.length
+          ? matched.map((a) => `${a.title}: ${a.message}`).join(" | ")
+          : emptyMsg,
+        source: "deterministic",
+        section: "cashflow",
+        anomalies: matched,
+        table: buildMasterItemsTable(title, sheetName, items),
+        citations,
+      };
+    }
+
+    if (category === "pinned_gt_balance") {
+      const pinned = anomalies.filter(
+        (a) => anomalyCategoryKey(a) === "pinned_gt_balance",
+      );
+      return {
+        answer: pinned.length
+          ? `تم رصد ${pinned.length} عميل مثبت بمبلغ متوقع أكبر من رصيده الحي الفعلي.`
+          : "لا توجد حالات تثبيت متوقع أكبر من الرصيد الحي حالياً.",
+        source: "deterministic",
+        section: "cashflow",
+        anomalies: pinned,
+        table: pinned.length
+          ? {
+              title: "تثبيت متوقع أكبر من الرصيد الحي",
+              sheetName: "أخطاء المثبتين",
+              columns: [
+                { key: "customer", header: "العميل", type: "string", width: 28 },
+                { key: "expected", header: "المتوقع المثبت", type: "currency", width: 16 },
+                { key: "balance", header: "الرصيد الحي", type: "currency", width: 16 },
+                { key: "diff", header: "الفرق", type: "currency", width: 15 },
+              ],
+              rows: pinned.map((a) => {
+                const exp = Number(a.metricValue) || 0;
+                const bal = Number(a.baselineValue) || 0;
+                return {
+                  customer: a.customerName || a.entityName || "",
+                  expected: exp,
+                  balance: bal,
+                  diff: Math.max(0, exp - Math.max(0, bal)),
+                };
+              }),
+              rowTones: pinned.map((a) => a.severity),
+            }
+          : undefined,
+        citations,
+      };
+    }
+
+    const filtered =
+      category === "all"
+        ? anomalies
+        : anomalies.filter((a) => anomalyCategoryKey(a) === category);
 
     return {
-      answer: overdue.length
-        ? minRemaining > 0
-          ? `يوجد ${overdue.length} عميل متأخر يبلغ المتبقي عليه ${Math.round(minRemaining).toLocaleString("en-US")} ج.م فأكثر في الكاش فلو: ${names}.`
-          : `يوجد ${overdue.length} عميل متأخر عن موعد الاستحقاق في الكاش فلو: ${names}.`
-        : minRemaining > 0
-          ? `لا يوجد عملاء متأخرون يبلغ المتبقي عليهم ${Math.round(minRemaining).toLocaleString("en-US")} ج.م فأكثر في دورة الكاش فلو الحالية.`
-          : "لا يوجد عملاء متأخرون عن السداد في دورة الكاش فلو الحالية.",
+      answer: filtered.length
+        ? `تم رصد ${filtered.length} تنبيه في الكاش فلو (${filtered.filter((a) => a.severity === "warning" || a.severity === "danger").length} تحذير/حرج).`
+        : "لا توجد تنبيهات نشطة في الكاش فلو حالياً.",
       source: "deterministic",
       section: "cashflow",
-      anomalies,
-      table: {
-        title: "العملاء المتأخرون في الكاش فلو",
-        sheetName: "متأخرو الكاش فلو",
-        columns: [
-          { key: "customer", header: "العميل", type: "string", width: 28 },
-          { key: "dueDate", header: "الاستحقاق", type: "date", width: 13 },
-          { key: "remaining", header: "المتبقي", type: "currency", width: 16 },
-          { key: "expected", header: "المتوقع", type: "currency", width: 16 },
-        ],
-        rows: overdue.map((a) => ({
-          customer: a.customerName || a.entityName || "",
-          dueDate: a.date || "",
-          remaining: a.metricValue ?? 0,
-          expected: a.baselineValue ?? 0,
-        })),
-        rowTones: overdue.map((a) => a.severity),
-      },
-      citations: cf?.reportDate
-        ? [
-            {
-              label: `كاش فلو ${cf.reportDate}`,
-              section: "cashflow",
-              date: cf.reportDate,
-            },
-          ]
+      anomalies: filtered.slice(0, 30),
+      table: filtered.length
+        ? {
+            title: "تنبيهات ومخالفات الكاش فلو",
+            sheetName: "تنبيهات الكاش فلو",
+            columns: [
+              { key: "severity", header: "الأولوية", type: "string", width: 10 },
+              { key: "category", header: "الفئة", type: "string", width: 18 },
+              { key: "title", header: "العنوان", type: "string", width: 32 },
+              { key: "message", header: "التفاصيل", type: "string", width: 45 },
+            ],
+            rows: filtered.slice(0, 40).map((a) => ({
+              severity:
+                a.severity === "danger"
+                  ? "حرج"
+                  : a.severity === "warning"
+                    ? "تحذير"
+                    : "معلومة",
+              category:
+                CASHFLOW_ANOMALY_CATEGORY_LABELS[anomalyCategoryKey(a)] ||
+                "كاش فلو",
+              title: a.title,
+              message: a.message,
+            })),
+            rowTones: filtered.slice(0, 40).map((a) => a.severity),
+          }
         : undefined,
+      citations,
     };
   },
 };
@@ -544,6 +753,7 @@ export const cashflowAdapter: SectionAdapter = {
     return [
       getCashflowStatusTool,
       getCashflowOverdueTool,
+      getCashflowAnomaliesTool,
       proposeCashflowGoalTool,
     ];
   },

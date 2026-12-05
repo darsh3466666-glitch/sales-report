@@ -32,6 +32,10 @@ const TOOL_COMMAND_MAP: Record<string, AgentCommandAction> = {
     label: "فحص متأخري الكاش فلو",
     prompt: "من هم العملاء المتأخرون في الكاش فلو؟",
   },
+  get_cashflow_anomalies: {
+    label: "عرض تنبيهات الكاش فلو",
+    prompt: "عرض تنبيهات الكاش فلو",
+  },
   get_inventory_status: {
     label: "أصناف المخزون الحرجة",
     prompt: "أصناف المخزون الحرجة",
@@ -63,7 +67,7 @@ const TOOL_COMMAND_MAP: Record<string, AgentCommandAction> = {
 };
 
 const TOOL_TOKEN_REGEX =
-  /(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|\b(?:get_sales_overview|get_customer_statement|get_product_price_range|get_sales_anomalies|get_cashflow_status|get_cashflow_overdue|get_inventory_status|get_inventory_reconciliations|get_source_db_schema|search_source_db|query_source_db_sql|propose_pricing_config_update|propose_cashflow_goal)\b)/g;
+  /(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|\b(?:get_sales_overview|get_customer_statement|get_product_price_range|get_sales_anomalies|get_cashflow_status|get_cashflow_overdue|get_cashflow_anomalies|get_inventory_status|get_inventory_reconciliations|get_source_db_schema|search_source_db|query_source_db_sql|propose_pricing_config_update|propose_cashflow_goal)\b)/g;
 
 function renderActionChip(
   action: AgentCommandAction,
