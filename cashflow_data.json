@@ -1,14 +1,14 @@
 {
   "reportDate": "2026-12-05",
-  "generatedAt": "2026-12-05T14:19:54.646924",
+  "generatedAt": "2026-12-05T14:21:02.220154",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
-  "totalExpected": 11265685.66,
+  "totalExpected": 11247985.66,
   "totalCollected": 7105.0,
   "customerCount": 60,
   "remainingToTarget": 3992895.0,
-  "collectionRate": 0.0006306762157608435,
+  "collectionRate": 0.000631668657372737,
   "masterCustomerNames": [
     "محمد سيف الترساوي(ابو شويقي)",
     "احمد صابر ضيف الله (ابوشويقي)",
@@ -2912,7 +2912,7 @@
     {
       "customerName": "علي سيد - الخواجات",
       "currentBalance": 17700.0,
-      "dueDate": "2026-12-08",
+      "dueDate": "2027-01-04",
       "notes": "",
       "isActive2026": true,
       "isKhalis": false,
@@ -6035,20 +6035,6 @@
       "index": 53
     },
     {
-      "customerName": "علي سيد - الخواجات",
-      "normalizedName": "علي سيد الخواجات",
-      "currentBalance": 17700.0,
-      "expectedAmount": 17700.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-08",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 17700.0,
-      "notes": "",
-      "isPinned": false,
-      "index": 54
-    },
-    {
       "customerName": "فرج محمد مسلم (السحابه)",
       "normalizedName": "فرج محمد مسلم السحابه",
       "currentBalance": 50.0,
@@ -6060,7 +6046,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 55
+      "index": 54
     },
     {
       "customerName": "طارق ايوب (باديه فارم)",
@@ -6074,7 +6060,7 @@
       "remaining": 0.0,
       "notes": "مطالبة تاني حتى التصفية",
       "isPinned": false,
-      "index": 56
+      "index": 55
     },
     {
       "customerName": "احمد سلامه (حلوان)",
@@ -6083,6 +6069,20 @@
       "expectedAmount": 0.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-12-25",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "",
+      "isPinned": false,
+      "index": 56
+    },
+    {
+      "customerName": "علي سيد - الخواجات",
+      "normalizedName": "علي سيد الخواجات",
+      "currentBalance": 17700.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2027-01-04",
       "rate": 0.0,
       "status": "لم يسدد",
       "remaining": 0.0,
