@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-05",
-  "generatedAt": "2026-12-05T14:56:34.317417",
+  "generatedAt": "2026-12-05T15:33:45.540543",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
@@ -4919,8 +4919,8 @@
     {
       "customerName": "طارق عطية رزق (الهداهدة)",
       "currentBalance": 2600.0,
-      "dueDate": "2026-12-04",
-      "notes": "",
+      "dueDate": "2026-12-06",
+      "notes": "بكرا",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
