@@ -354,13 +354,13 @@ check(
     !formatVipTextBlock(vip, TODAY, vip.length).includes("المطلوب"),
 );
 
-/* ---- 2. Due-today selector ---- */
+/* ---- 2. Due-today + overdue selector ---- */
 const dueLiveSample = selectDueTodayCustomers(cashflow, TODAY);
 check(
-  "Due-today live cashflow: all returned items match date, have requiredAmount > 0, and are sorted desc",
+  "Due-today+overdue live cashflow: all returned items have dueDate <= TODAY, requiredAmount > 0, and are sorted desc",
   dueLiveSample.customers.every(
     (c, i, arr) =>
-      c.dueDate === TODAY &&
+      c.dueDate <= TODAY &&
       c.requiredAmount > 0 &&
       (i === 0 || arr[i - 1]!.requiredAmount >= c.requiredAmount),
   ),
@@ -371,9 +371,12 @@ check(
     customers: [
       { customerName: "مجدي محمد عبد العال", currentBalance: 1723185, expectedAmount: 1723185, collectedFromSheet: 0, remaining: 1723185, dueDate: "2026-12-03", notes: "موعد 3/12/2026" },
       { customerName: "احمد فرحات عبد الحميد (منشأة دمو)", currentBalance: 325000, expectedAmount: 325000, collectedFromSheet: 0, remaining: null, dueDate: "2026-12-03", notes: "ملاحظة فرحات" },
+      { customerName: "عميل متأخر عن الاستحقاق", currentBalance: 150000, expectedAmount: 150000, collectedFromSheet: 0, remaining: 150000, dueDate: "2026-12-01", notes: "متأخر" },
       { customerName: "محمد سيد (مصطفي الصعيدي)", currentBalance: 72000, expectedAmount: 72000, collectedFromSheet: 0, remaining: 72000, dueDate: "2026-12-03", notes: "" },
       { customerName: "جمعه محمد حسن (الحطي)", currentBalance: 32630, expectedAmount: 32630, collectedFromSheet: 0, remaining: 32630, dueDate: "2026-12-03", notes: "" },
       { customerName: "جمعه محمد (مصطفى الصعيدي)", currentBalance: 20000, expectedAmount: 20000, collectedFromSheet: 0, remaining: 20000, dueDate: "2026-12-03", notes: "" },
+      // Paid >= 90% overdue: must be EXCLUDED (matches CashFlowTable overdue threshold)
+      { customerName: "عميل متأخر سدد 95%", currentBalance: 100000, expectedAmount: 100000, collectedFromSheet: 95000, remaining: 5000, rate: 0.95, dueDate: "2026-12-01", notes: "" },
       // Paid in full via Treasury: remaining === 0 even though collectedFromSheet === 0 → must be EXCLUDED!
       { customerName: "عميل مسدد بالكامل خزينة", currentBalance: 100000, expectedAmount: 100000, collectedFromSheet: 0, totalCollected: 100000, remaining: 0, dueDate: "2026-12-03", notes: "" },
     ],
@@ -381,10 +384,13 @@ check(
   const due = selectDueTodayCustomers(fixtureDueCashflow, TODAY);
   const dueNames = due.customers.map((c) => c.customerName);
   check(
-    "Due-today returns exactly 5 customers and excludes remaining===0",
-    due.customers.length === 5 &&
+    "Due-today+overdue returns 6 customers (5 today + 1 overdue) and excludes >=90% paid & remaining===0",
+    due.customers.length === 6 &&
+      due.dueTodayCount === 5 &&
+      due.overdueCount === 1 &&
       due.overflowCount === 0 &&
-      !dueNames.includes("عميل مسدد بالكامل خزينة"),
+      !dueNames.includes("عميل مسدد بالكامل خزينة") &&
+      !dueNames.includes("عميل متأخر سدد 95%"),
     dueNames.join(" | "),
   );
   check(
@@ -392,8 +398,8 @@ check(
     dueNames.includes("احمد فرحات عبد الحميد (منشأة دمو)"),
   );
   check(
-    "Due-today total required = 2,172,815",
-    Math.round(due.totalRequired) === 2172815,
+    "Due-today+overdue total required = 2,322,815",
+    Math.round(due.totalRequired) === 2322815,
     `got ${Math.round(due.totalRequired)}`,
   );
   check(
@@ -406,11 +412,14 @@ check(
     (due.customers[0]?.notes || "").includes("3/12/2026"),
   );
   const dueTable = buildDueTodayTableSpec(due, TODAY);
-  check("Due-today table spec has 5 rows", dueTable.rows.length === 5);
+  check(
+    "Due-today table spec has 6 rows + dueDate column",
+    dueTable.rows.length === 6 && dueTable.columns.some((c) => c.key === "dueDate"),
+  );
 }
 check(
-  "Due-today empty day returns no customers",
-  selectDueTodayCustomers(cashflow, "2026-12-25").customers.length === 0,
+  "Due-today empty cashflow returns no customers",
+  selectDueTodayCustomers({ customers: [] }, "2026-12-25").customers.length === 0,
 );
 
 /* ---- 3. Priority ordering ---- */

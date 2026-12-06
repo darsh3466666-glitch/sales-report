@@ -310,7 +310,7 @@ export function selectVipStoppedCustomers(
 }
 
 /* ------------------------------------------------------------------ */
-/* Due-today collection                                                */
+/* Due-today + overdue collection                                      */
 /* ------------------------------------------------------------------ */
 
 export interface DueTodayCustomer {
@@ -321,12 +321,16 @@ export interface DueTodayCustomer {
   /** expected − collected, as recorded on the weekly list (`remaining`). */
   requiredAmount: number;
   dueDate: string;
+  /** True when dueDate < todayStr (past-due collection). */
+  isOverdue: boolean;
   notes: string;
 }
 
 export interface DueTodaySelection {
   customers: DueTodayCustomer[];
   totalRequired: number;
+  dueTodayCount: number;
+  overdueCount: number;
   overflowCount: number;
   overflowTotal: number;
 }
@@ -344,7 +348,8 @@ export function selectDueTodayCustomers(
     const dueDate = String(
       (c as { dueDate?: unknown })?.dueDate || "",
     ).slice(0, 10);
-    if (dueDate !== todayStr) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate) || dueDate > todayStr) continue;
+    const isOverdue = dueDate < todayStr;
     const notes = String((c as { notes?: unknown })?.notes || "");
     if (isSettledNotes(notes)) continue;
     const expectedAmount =
@@ -365,6 +370,14 @@ export function selectDueTodayCustomers(
         ? remaining
         : expectedAmount - collectedFromSheet;
     if (requiredAmount <= 0) continue;
+    const rawRate = Number((c as { rate?: unknown })?.rate);
+    const rate = Number.isFinite(rawRate)
+      ? rawRate
+      : expectedAmount > 0
+        ? collectedFromSheet / expectedAmount
+        : 0;
+    // Match CashFlowTable overdue threshold (< 90% collected).
+    if (isOverdue && rate >= 0.9) continue;
     matched.push({
       customerName: String(
         (c as { customerName?: unknown })?.customerName || "",
@@ -375,17 +388,22 @@ export function selectDueTodayCustomers(
       collectedFromSheet,
       requiredAmount,
       dueDate,
+      isOverdue,
       notes,
     });
   }
 
   matched.sort((a, b) => b.requiredAmount - a.requiredAmount);
   const totalRequired = matched.reduce((s, c) => s + c.requiredAmount, 0);
+  const dueTodayCount = matched.filter((c) => !c.isOverdue).length;
+  const overdueCount = matched.length - dueTodayCount;
   const detailed = matched.slice(0, DUE_TODAY_DETAIL_CAP);
   const overflow = matched.slice(DUE_TODAY_DETAIL_CAP);
   return {
     customers: detailed,
     totalRequired,
+    dueTodayCount,
+    overdueCount,
     overflowCount: overflow.length,
     overflowTotal: overflow.reduce((s, c) => s + c.requiredAmount, 0),
   };
@@ -553,22 +571,33 @@ export function buildLateTableSpec(
   };
 }
 
+function dueBreakdownLabel(selection: DueTodaySelection): string {
+  const { dueTodayCount, overdueCount } = selection;
+  if (dueTodayCount > 0 && overdueCount > 0) {
+    return ` (${dueTodayCount} اليوم + ${overdueCount} متأخر)`;
+  }
+  if (overdueCount > 0) return " (متأخر)";
+  return "";
+}
+
 export function buildDueTodayTableSpec(
   selection: DueTodaySelection,
   dateStr: string,
 ): ExportTableSpec {
   const totalCount = selection.customers.length + selection.overflowCount;
+  const breakdown = dueBreakdownLabel(selection);
   return {
     id: `due_today_${dateStr}`,
-    title: `تحصيل اليوم — ${dateStr}`,
+    title: `تحصيل اليوم والمتأخرون — ${dateStr}`,
     subtitle:
-      `${totalCount} عميل — إجمالي المطلوب ${formatMoneyEn(selection.totalRequired)} ج.م` +
+      `${totalCount} عميل${breakdown} — إجمالي المطلوب ${formatMoneyEn(selection.totalRequired)} ج.م` +
       (selection.overflowCount > 0
         ? ` — موضح أدناه أعلى ${DUE_TODAY_DETAIL_CAP} فقط`
         : ""),
     columns: [
       { key: "rank", header: "#", type: "number", align: "center" },
       { key: "customer", header: "العميل", type: "string" },
+      { key: "dueDate", header: "الاستحقاق", type: "string", align: "center" },
       { key: "balance", header: "الرصيد (ج.م)", type: "currency" },
       { key: "required", header: "المطلوب (ج.م)", type: "currency" },
       { key: "notes", header: "ملاحظات", type: "string" },
@@ -576,6 +605,7 @@ export function buildDueTodayTableSpec(
     rows: selection.customers.map((c, i) => ({
       rank: i + 1,
       customer: c.customerName,
+      dueDate: c.isOverdue ? `${c.dueDate} (متأخر)` : `${c.dueDate} (اليوم)`,
       balance: Math.round(c.currentBalance),
       required: Math.round(c.requiredAmount),
       notes: c.notes,
@@ -583,6 +613,7 @@ export function buildDueTodayTableSpec(
     totalsRow: {
       rank: "",
       customer: "الإجمالي",
+      dueDate: "",
       balance: Math.round(
         selection.customers.reduce((s, c) => s + c.currentBalance, 0),
       ),
@@ -651,9 +682,10 @@ export function formatDueTodaySummaryText(
   dateStr: string,
 ): string {
   const totalCount = selection.customers.length + selection.overflowCount;
+  const breakdown = dueBreakdownLabel(selection);
   return (
-    `تحصيل اليوم — ${dateStr}\n` +
-    `${totalCount} عميل — إجمالي المطلوب ${formatMoneyEn(selection.totalRequired)} ج.م\n` +
+    `تحصيل اليوم والمتأخرون — ${dateStr}\n` +
+    `${totalCount} عميل${breakdown} — إجمالي المطلوب ${formatMoneyEn(selection.totalRequired)} ج.م\n` +
     `التفاصيل في صورة الجدول المرفقة.`
   ).slice(0, TELEGRAM_TEXT_LIMIT);
 }
@@ -663,15 +695,16 @@ export function formatDueTodayTextBlock(
   dateStr: string,
 ): string {
   const totalCount = selection.customers.length + selection.overflowCount;
+  const breakdown = dueBreakdownLabel(selection);
   const lines: string[] = [
-    `تحصيل اليوم — ${dateStr}`,
-    `${totalCount} عميل — إجمالي المطلوب ${formatMoneyEn(selection.totalRequired)} ج.م`,
+    `تحصيل اليوم والمتأخرون — ${dateStr}`,
+    `${totalCount} عميل${breakdown} — إجمالي المطلوب ${formatMoneyEn(selection.totalRequired)} ج.م`,
     "",
   ];
   selection.customers.forEach((c, i) => {
     lines.push(`${i + 1}. ${c.customerName}`);
     lines.push(
-      `الرصيد: ${formatMoneyEn(c.currentBalance)} | المطلوب: ${formatMoneyEn(c.requiredAmount)}`,
+      `الاستحقاق: ${c.dueDate} (${c.isOverdue ? "متأخر" : "اليوم"}) | الرصيد: ${formatMoneyEn(c.currentBalance)} | المطلوب: ${formatMoneyEn(c.requiredAmount)}`,
     );
     if (c.notes.trim()) lines.push(`ملاحظة: ${c.notes.trim()}`);
     lines.push("");
