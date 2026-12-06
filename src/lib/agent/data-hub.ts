@@ -435,6 +435,41 @@ async function ensureReady(): Promise<void> {
   }
 }
 
+export interface NodeLiveStateOverride {
+  liveCashflow?: unknown;
+  alertAcks?: AlertAcksMap;
+  pricingConfig?: PriceRangeConfig;
+  cashflowGoalOverride?: CashflowGoalOverride | null;
+  longMemory?: LongMemoryFact[];
+}
+
+/**
+ * Applies live Firestore/local overrides inside Node CLI runners (such as
+ * telegram_bot_bridge.ts) without touching browser localStorage or DOM.
+ */
+export async function applyNodeLiveState(
+  state: NodeLiveStateOverride,
+): Promise<void> {
+  await ensureReady();
+  if (state.pricingConfig) latestPricingConfig = state.pricingConfig;
+  if (state.alertAcks) latestAlertAcks = state.alertAcks;
+  if (state.cashflowGoalOverride !== undefined) {
+    latestCashflowGoalOverride = state.cashflowGoalOverride;
+  }
+  if (Array.isArray(state.longMemory)) latestLongMemory = state.longMemory;
+
+  await callWorker("updateSettings", {
+    pricingConfig: latestPricingConfig,
+    alertAcks: latestAlertAcks,
+    cashflowGoalOverride: latestCashflowGoalOverride,
+    longMemory: latestLongMemory,
+    ...(state.liveCashflow !== undefined
+      ? { liveCashflow: state.liveCashflow }
+      : {}),
+  });
+  notifySubscribers();
+}
+
 /**
  * Initializes the main-thread Agent Data Hub and Web Worker (or inline Node fallback).
  */

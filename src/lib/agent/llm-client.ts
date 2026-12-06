@@ -11,6 +11,7 @@ import type {
   AgentChatHistoryItem,
   AgentCitation,
   AgentErrorCode,
+  AgentImageInput,
   AgentQueryResult,
   AgentTokenUsage,
   AgentToolContext,
@@ -20,6 +21,9 @@ import type {
   CloudKeyEntry,
   CompactContextDigest,
   ExportTableSpec,
+  ExtractedInvoiceLine,
+  ExtractedInvoicePayload,
+  InvoiceUnit,
   LocalSecretsVault,
 } from "./types";
 import {
@@ -232,13 +236,21 @@ function isValidHttpUrl(raw: string): boolean {
   }
 }
 
+export const FREELLM_VISION_MODELS = [
+  "gemini-2.5-flash",
+  "qwen2.5-vl-72b",
+  "gemini-flash",
+  "gemini-3-flash-preview",
+  "llama-3.2-90b-vision",
+] as const;
+
 async function isLocalProxyReachable(localBaseUrl: string): Promise<boolean> {
-  if (typeof window === "undefined") return false;
+  if (typeof fetch !== "function") return false;
   try {
     const healthUrl = `${localBaseUrl.replace(/\/v1\/?$/, "")}/health`;
     const res = await fetch(healthUrl, {
       method: "GET",
-      signal: AbortSignal.timeout(400),
+      signal: AbortSignal.timeout(500),
     });
     return res.ok;
   } catch {
@@ -250,14 +262,29 @@ function expandCloudCandidates(
   vault: LocalSecretsVault,
   liveTunnelUrl?: string | null,
   preferLocalProxy = false,
+  options?: { requireVision?: boolean },
 ): CloudCandidate[] {
+  const requireVision = Boolean(options?.requireVision);
   const pool = buildOrderedCloudPool(vault);
   const candidates: CloudCandidate[] = [];
   for (const entry of pool) {
-    const chain = AUTO_MODEL_CHAINS[entry.provider] ?? ["auto"];
+    const baseChain = AUTO_MODEL_CHAINS[entry.provider] ?? ["auto"];
+    const chain =
+      requireVision && entry.provider === "freellmapi"
+        ? [...FREELLM_VISION_MODELS]
+        : requireVision && entry.provider === "openrouter"
+          ? [
+              "google/gemma-3-27b-it:free",
+              ...baseChain.filter((m) => m !== "google/gemma-3-27b-it:free"),
+            ]
+          : baseChain;
     const requested = (entry.model || "").trim();
     const models =
-      requested && requested !== "auto"
+      requested &&
+      requested !== "auto" &&
+      (!requireVision ||
+        entry.provider !== "freellmapi" ||
+        (FREELLM_VISION_MODELS as readonly string[]).includes(requested))
         ? [requested, ...chain.filter((m) => m !== requested)]
         : chain;
 
@@ -316,21 +343,27 @@ function expandCloudCandidates(
 async function runWithCloudAutoFailover<T>(
   vault: LocalSecretsVault,
   executor: (candidate: CloudCandidate) => Promise<T>,
+  options?: { requireVision?: boolean },
 ): Promise<{ result: T; candidate: CloudCandidate }> {
   const pool = buildOrderedCloudPool(vault);
   let liveTunnelUrl: string | null =
     getLocalFreellmTunnelUrl()?.url ?? null;
   let preferLocalProxy = false;
   if (pool.some((k) => k.provider === "freellmapi")) {
-    const [fetched, localOk] = await Promise.all([
-      fetchFreellmTunnelUrl().catch(() => null),
-      isLocalProxyReachable("http://127.0.0.1:31416/v1"),
-    ]);
-    if (fetched?.url) liveTunnelUrl = fetched.url;
+    const localOk = await isLocalProxyReachable("http://127.0.0.1:31416/v1");
     preferLocalProxy = localOk;
+    if (!localOk) {
+      const fetched = await fetchFreellmTunnelUrl().catch(() => null);
+      if (fetched?.url) liveTunnelUrl = fetched.url;
+    }
   }
 
-  const candidates = expandCloudCandidates(vault, liveTunnelUrl, preferLocalProxy);
+  const candidates = expandCloudCandidates(
+    vault,
+    liveTunnelUrl,
+    preferLocalProxy,
+    options,
+  );
   const deadApiKeys = new Set<string>();
   let lastError: LlmClientError | null = null;
   let sawFreeLlm = false;
@@ -682,6 +715,8 @@ export interface CallLlmWithToolsParams {
   history?: AgentChatHistoryItem[];
   /** At most 5 long-memory facts relevant to this question (never the whole store). */
   facts?: LongMemoryFact[];
+  /** Optional invoice or document images attached to this turn. */
+  images?: AgentImageInput[];
 }
 
 /**
@@ -741,8 +776,10 @@ export async function callLlmWithTools(
     activeSection,
     history,
     facts,
+    images,
   } = params;
   ensureVaultAndBudget(vault);
+  const hasImages = Boolean(images && images.length > 0);
 
   const allowedTools = readOnlyMode
     ? tools.filter((t) => t.readOnly !== false)
@@ -756,7 +793,9 @@ export async function callLlmWithTools(
   const systemPrompt = `${ANTI_HALLUCINATION_SYSTEM_PROMPT}${sectionBlock}\n\nملخص البيانات الحية المرجعي (JSON):\n${JSON.stringify(digest)}${factsBlock}`;
   const normalizedHistory = normalizeLlmHistory(history, 12);
 
-  const { result } = await runWithCloudAutoFailover(vault, async (candidate) => {
+  const { result } = await runWithCloudAutoFailover(
+    vault,
+    async (candidate) => {
     const collectedActions: AgentAction[] = [];
     const collectedCitations: AgentCitation[] = [];
     let collectedTable: ExportTableSpec | undefined;
@@ -818,13 +857,22 @@ export async function callLlmWithTools(
     const maxRounds = 6;
 
     if (candidate.entry.provider !== "gemini") {
+      const userContent: unknown = hasImages
+        ? [
+            { type: "text", text: prompt },
+            ...(images || []).map((img) => ({
+              type: "image_url",
+              image_url: { url: img.dataUrl },
+            })),
+          ]
+        : prompt;
       const openAiMessages: Array<Record<string, unknown>> = [
         { role: "system", content: systemPrompt },
         ...normalizedHistory.map((h) => ({
           role: h.role,
           content: h.content,
         })),
-        { role: "user", content: prompt },
+        { role: "user", content: userContent },
       ];
       const openAiTools = toOpenAiTools(allowedTools);
       let finalText = "";
@@ -906,12 +954,27 @@ export async function callLlmWithTools(
     const declarations = toGeminiDeclarations(allowedTools);
     let useThinking = supportsGeminiThinking(candidate.model);
 
+    const geminiUserParts: Array<Record<string, unknown>> = [
+      { text: prompt },
+      ...(images || []).map((img) => {
+        const commaIdx = img.dataUrl.indexOf(",");
+        const base64Data =
+          commaIdx >= 0 ? img.dataUrl.slice(commaIdx + 1) : img.dataUrl;
+        return {
+          inlineData: {
+            data: base64Data,
+            mimeType: img.mimeType || "image/jpeg",
+          },
+        };
+      }),
+    ];
+
     const contents: Content[] = [
       ...normalizedHistory.map((h) => ({
         role: h.role === "assistant" ? "model" : "user",
         parts: [{ text: h.content }],
       })),
-      { role: "user", parts: [{ text: prompt }] },
+      { role: "user", parts: geminiUserParts as Content["parts"] },
     ];
 
     const callGeminiRound = async (includeTools: boolean) => {
@@ -1032,7 +1095,288 @@ export async function callLlmWithTools(
       actions: collectedActions,
       citations: collectedCitations,
     };
-  });
+  },
+    { requireVision: hasImages },
+  );
+
+  return result;
+}
+
+const INVOICE_EXTRACTION_SYSTEM_PROMPT = `أنت مدقق استخراج فواتير دقيق جداً لشركة أعلاف وخامات في مصر.
+المطلوب قراءة صور الفواتير المرفقة وإخراج JSON صالح فقط بدون أي نص إضافي خارج JSON.
+
+قواعد صارمة لا تقبل الاستثناء:
+1. ممنوع منعاً باتاً تخمين أو استنتاج أي رقم أو وزن شيكارة أو اسم صنف أو وحدة غير مكتوبة بوضوح في الصورة.
+2. إذا كان أي رقم أو كلمة مشوشة أو مقصوصة أو غير واضحة: اجعل الحقل null وأضف وصفاً واضحاً في unclearFields واجعل clarity = "unclear".
+3. إذا احتوى الألبوم على أكثر من فاتورة منفصلة (مثلاً صورتان لفاتورتين مختلفتين)، أخرج كل فاتورة كعنصر مستقل في مصفوفة invoices. وإذا كانت الصور صفحات متعددة لنفس الفاتورة، ادمجها في فاتورة واحدة.
+4. فصل وحدة الكمية عن وحدة السعر:
+   - unit: وحدة الكمية المكتوبة في خانة الكمية ("kg" للكيلو/كجم، "ton" للطن، "bag" للشيكارة/ش، أو "unknown" إذا لم تُذكر).
+   - bagWeightKg: وزن الشيكارة بالكيلوجرام فقط إذا كُتب صراحة في الفاتورة أو في اسم الصنف (مثل "ذرة 50 كجم" أو "شيكارة 25 ك"). إذا لم يُذكر صراحة اجعله null ولا تخمّنه!
+   - priceUnit: وحدة السعر التي حُسب بها unitPrice ("kg" أو "ton" أو "bag" أو "unknown"). لاحظ أن فواتير الأعلاف تكتب أحياناً الكمية بالطن أو الشيكارة بينما السعر بالكيلو، أو الكمية بالكيلو والسعر بالطن؛ استنبطه من السياق المطبوع فقط وإلا اجعله "unknown".
+5. لا تقم بتعديل الأرقام لتصحيح أخطاء حسابية موجودة على الورقة — انقل الأرقام المطبوعة/المكتوبة حرفياً كما هي ليتم فحصها بالكود.
+
+صيغة JSON المطلوبة بالضبط:
+{
+  "invoices": [
+    {
+      "invoiceType": "sales" | "purchase" | "unknown",
+      "partyName": string | null,
+      "invoiceDate": string | null,
+      "invoiceNumber": string | null,
+      "lines": [
+        {
+          "rawName": string,
+          "qty": number | null,
+          "unit": "kg" | "ton" | "bag" | "unknown",
+          "bagWeightKg": number | null,
+          "unitPrice": number | null,
+          "priceUnit": "kg" | "ton" | "bag" | "unknown",
+          "lineTotal": number | null,
+          "clarity": "clear" | "unclear",
+          "clarityNote": string
+        }
+      ],
+      "subtotal": number | null,
+      "discount": number | null,
+      "freight": number | null,
+      "tax": number | null,
+      "printedTotal": number | null,
+      "previousBalanceOrReturn": number | null,
+      "unclearFields": string[]
+    }
+  ]
+}`;
+
+function toWesternArabicDigits(raw: string): string {
+  const map: Record<string, string> = {
+    "٠": "0",
+    "١": "1",
+    "٢": "2",
+    "٣": "3",
+    "٤": "4",
+    "٥": "5",
+    "٦": "6",
+    "٧": "7",
+    "٨": "8",
+    "٩": "9",
+    "٫": ".",
+    "٬": "",
+  };
+  return raw.replace(/[٠-٩٫٬]/g, (ch) => map[ch] ?? ch);
+}
+
+function parseNullableNumber(val: unknown): number | null {
+  if (val === null || val === undefined || val === "") return null;
+  if (typeof val === "number") return Number.isFinite(val) ? val : null;
+  if (typeof val === "string") {
+    const cleaned = toWesternArabicDigits(val)
+      .replace(/,/g, "")
+      .replace(/[^\d.-]/g, "")
+      .trim();
+    if (!cleaned || cleaned === "-" || cleaned === ".") return null;
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+function normalizeInvoiceUnit(raw: unknown): InvoiceUnit {
+  const s = String(raw || "").trim().toLowerCase();
+  if (s === "kg" || s === "كيلو" || s === "كجم") return "kg";
+  if (s === "ton" || s === "طن") return "ton";
+  if (s === "bag" || s === "شيكارة" || s === "شكارة") return "bag";
+  return "unknown";
+}
+
+function parseJsonObjectFromText(rawText: string): Record<string, unknown> {
+  const trimmed = stripThinkTags(rawText);
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  try {
+    return JSON.parse(candidate) as Record<string, unknown>;
+  } catch {
+    const start = candidate.indexOf("{");
+    const end = candidate.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      return JSON.parse(candidate.slice(start, end + 1)) as Record<
+        string,
+        unknown
+      >;
+    }
+    throw new Error("تعذر قراءة JSON مستخلص من صورة الفاتورة.");
+  }
+}
+
+function normalizeExtractedLine(raw: unknown): ExtractedInvoiceLine {
+  const obj = (raw && typeof raw === "object" ? raw : {}) as Record<
+    string,
+    unknown
+  >;
+  const rawName = String(obj.rawName ?? obj.name ?? "").trim();
+  const clarity: "clear" | "unclear" =
+    obj.clarity === "unclear" || !rawName ? "unclear" : "clear";
+  const clarityNote =
+    typeof obj.clarityNote === "string" && obj.clarityNote.trim()
+      ? obj.clarityNote.trim()
+      : undefined;
+  return {
+    rawName: rawName || "صنف غير واضح",
+    qty: parseNullableNumber(obj.qty),
+    unit: normalizeInvoiceUnit(obj.unit),
+    bagWeightKg: parseNullableNumber(obj.bagWeightKg),
+    unitPrice: parseNullableNumber(obj.unitPrice),
+    priceUnit: normalizeInvoiceUnit(obj.priceUnit),
+    lineTotal: parseNullableNumber(obj.lineTotal),
+    clarity,
+    ...(clarityNote ? { clarityNote } : {}),
+  };
+}
+
+function normalizeExtractedInvoice(raw: unknown): ExtractedInvoicePayload {
+  const obj = (raw && typeof raw === "object" ? raw : {}) as Record<
+    string,
+    unknown
+  >;
+  const invType =
+    obj.invoiceType === "sales" || obj.invoiceType === "purchase"
+      ? obj.invoiceType
+      : "unknown";
+  const rawLines = Array.isArray(obj.lines) ? obj.lines : [];
+  const rawUnclear = Array.isArray(obj.unclearFields)
+    ? obj.unclearFields.map((x) => String(x || "").trim()).filter(Boolean)
+    : [];
+  return {
+    invoiceType: invType,
+    partyName:
+      typeof obj.partyName === "string" && obj.partyName.trim()
+        ? obj.partyName.trim()
+        : null,
+    invoiceDate:
+      typeof obj.invoiceDate === "string" && obj.invoiceDate.trim()
+        ? obj.invoiceDate.trim()
+        : null,
+    invoiceNumber:
+      typeof obj.invoiceNumber === "string" && obj.invoiceNumber.trim()
+        ? obj.invoiceNumber.trim()
+        : null,
+    lines: rawLines.map(normalizeExtractedLine),
+    subtotal: parseNullableNumber(obj.subtotal),
+    discount: parseNullableNumber(obj.discount),
+    freight: parseNullableNumber(obj.freight),
+    tax: parseNullableNumber(obj.tax),
+    printedTotal: parseNullableNumber(obj.printedTotal),
+    previousBalanceOrReturn: parseNullableNumber(obj.previousBalanceOrReturn),
+    unclearFields: rawUnclear,
+  };
+}
+
+/**
+ * Extracts one or more structured invoices from uploaded invoice images
+ * using a vision-capable model without guessing unclear fields.
+ */
+export async function extractInvoicesFromImages(
+  images: AgentImageInput[],
+  caption: string | undefined,
+  vault: LocalSecretsVault,
+): Promise<{
+  invoices: ExtractedInvoicePayload[];
+  tokenUsage: AgentTokenUsage;
+  usedProvider?: AiProviderId;
+  usedModel?: string;
+}> {
+  ensureVaultAndBudget(vault);
+  if (!images || images.length === 0) {
+    throw new Error("لا توجد صور فواتير للاستخراج.");
+  }
+
+  const userPrompt = caption?.trim()
+    ? `اقرأ الفاتورة/الفواتير في الصور المرفقة بدقة وأخرج JSON فقط. ملاحظة المستخدم المرفقة: ${caption.trim()}`
+    : "اقرأ الفاتورة/الفواتير في الصور المرفقة بدقة وأخرج JSON فقط بدون تخمين أي رقم غير واضح.";
+
+  const { result } = await runWithCloudAutoFailover(
+    vault,
+    async (candidate) => {
+      if (candidate.entry.provider !== "gemini") {
+        const res = await callOpenAiChat(
+          candidate,
+          [
+            { role: "system", content: INVOICE_EXTRACTION_SYSTEM_PROMPT },
+            {
+              role: "user",
+              content: [
+                { type: "text", text: userPrompt },
+                ...images.map((img) => ({
+                  type: "image_url",
+                  image_url: { url: img.dataUrl },
+                })),
+              ],
+            },
+          ],
+          undefined,
+          { allowToolFallback: false, allowReasoning: false },
+        );
+        const parsed = parseJsonObjectFromText(res.content);
+        const rawList = Array.isArray(parsed.invoices)
+          ? parsed.invoices
+          : [parsed];
+        return {
+          invoices: rawList.map(normalizeExtractedInvoice),
+          tokenUsage: res.usage,
+          usedProvider: candidate.entry.provider,
+          usedModel: res.actualModel || candidate.model,
+        };
+      }
+
+      const ai = new GoogleGenAI({ apiKey: candidate.entry.apiKey });
+      const parts: Array<Record<string, unknown>> = [
+        { text: userPrompt },
+        ...images.map((img) => {
+          const commaIdx = img.dataUrl.indexOf(",");
+          const base64Data =
+            commaIdx >= 0 ? img.dataUrl.slice(commaIdx + 1) : img.dataUrl;
+          return {
+            inlineData: {
+              data: base64Data,
+              mimeType: img.mimeType || "image/jpeg",
+            },
+          };
+        }),
+      ];
+      try {
+        const response = await ai.models.generateContent({
+          model: candidate.model,
+          contents: [{ role: "user", parts: parts as Content["parts"] }],
+          config: {
+            systemInstruction: INVOICE_EXTRACTION_SYSTEM_PROMPT,
+            temperature: 0.1,
+            responseMimeType: "application/json",
+            abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          },
+        });
+        const promptTokens =
+          Number(response.usageMetadata?.promptTokenCount) || 0;
+        const completionTokens =
+          Number(response.usageMetadata?.candidatesTokenCount) || 0;
+        const totalTokens =
+          Number(response.usageMetadata?.totalTokenCount) ||
+          promptTokens + completionTokens;
+        addTokenUsage({ promptTokens, completionTokens, totalTokens });
+        const parsed = parseJsonObjectFromText(response.text || "");
+        const rawList = Array.isArray(parsed.invoices)
+          ? parsed.invoices
+          : [parsed];
+        return {
+          invoices: rawList.map(normalizeExtractedInvoice),
+          tokenUsage: { promptTokens, completionTokens, totalTokens },
+          usedProvider: candidate.entry.provider,
+          usedModel: candidate.model,
+        };
+      } catch (err) {
+        throw classifyError(err);
+      }
+    },
+    { requireVision: true },
+  );
 
   return result;
 }

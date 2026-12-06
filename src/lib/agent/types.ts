@@ -253,6 +253,41 @@ export type AgentErrorCode =
   | "BUDGET_EXCEEDED"
   | "NETWORK";
 
+export type InvoiceUnit = "kg" | "ton" | "bag" | "unknown";
+
+export interface AgentImageInput {
+  dataUrl: string;
+  mimeType: "image/jpeg" | "image/png" | "image/webp";
+  caption?: string;
+}
+
+export interface ExtractedInvoiceLine {
+  rawName: string;
+  qty: number | null;
+  unit: InvoiceUnit;
+  bagWeightKg: number | null;
+  unitPrice: number | null;
+  priceUnit: InvoiceUnit;
+  lineTotal: number | null;
+  clarity: "clear" | "unclear";
+  clarityNote?: string;
+}
+
+export interface ExtractedInvoicePayload {
+  invoiceType: "sales" | "purchase" | "unknown";
+  partyName: string | null;
+  invoiceDate: string | null;
+  invoiceNumber: string | null;
+  lines: ExtractedInvoiceLine[];
+  subtotal: number | null;
+  discount: number | null;
+  freight: number | null;
+  tax: number | null;
+  printedTotal: number | null;
+  previousBalanceOrReturn: number | null;
+  unclearFields: string[];
+}
+
 export interface AgentQueryResult {
   answer: string;
   source: "deterministic" | "llm" | "fallback";
@@ -266,6 +301,8 @@ export interface AgentQueryResult {
   tokenUsage?: AgentTokenUsage;
   usedProvider?: AiProviderId;
   usedModel?: string;
+  visionModel?: string;
+  visionTokens?: number;
   errorCode?: AgentErrorCode;
 }
 

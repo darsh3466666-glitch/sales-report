@@ -21,6 +21,8 @@ export interface AnswerNumberSources {
   digest?: unknown;
   /** The user prompt itself (its numbers come from prior verified results). */
   prompt?: string;
+  /** Optional extra verified numbers (e.g. extracted directly from invoice images). */
+  extraAllowedNumbers?: number[];
   table?: {
     rows?: Array<Record<string, unknown>>;
     totalRows?: number;
@@ -103,6 +105,9 @@ export function collectAllowedNumbers(sources: AnswerNumberSources): Set<number>
   const allowed = new Set<number>();
   collectNumbers(sources.digest, allowed);
   if (sources.prompt) collectNumbers(sources.prompt, allowed);
+  if (sources.extraAllowedNumbers?.length) {
+    collectNumbers(sources.extraAllowedNumbers, allowed);
+  }
   if (sources.table?.rows) {
     allowed.add(sources.table.rows.length);
     if (typeof sources.table.totalRows === "number") {

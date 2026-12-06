@@ -80,15 +80,24 @@ function stripV1Suffix(url: string): string {
 
 async function resolveSourceDbBaseUrls(): Promise<string[]> {
   const urls: string[] = [];
+  const isNodeEnv =
+    typeof window === "undefined" &&
+    typeof process !== "undefined" &&
+    Boolean(process.versions?.node);
+  if (isNodeEnv) {
+    urls.push(LOCAL_PROXY_FALLBACK);
+  }
   const localCached = getLocalFreellmTunnelUrl();
   if (localCached?.url) {
-    urls.push(stripV1Suffix(localCached.url));
+    const clean = stripV1Suffix(localCached.url);
+    if (!urls.includes(clean)) urls.push(clean);
   }
   const remote = await fetchFreellmTunnelUrl().catch(() => null);
   if (remote?.url) {
     const clean = stripV1Suffix(remote.url);
     if (!urls.includes(clean)) {
-      urls.unshift(clean);
+      if (isNodeEnv) urls.push(clean);
+      else urls.unshift(clean);
     }
   }
   if (typeof window !== "undefined" && !urls.includes(LOCAL_PROXY_FALLBACK)) {

@@ -75,7 +75,7 @@ export function getCustomerLookupKeys(name: string): string[] {
   return Array.from(keys);
 }
 
-function isServiceLine(
+export function isServiceLine(
   customerName?: string | null,
   productName?: string | null,
 ): boolean {
@@ -278,7 +278,7 @@ function computeTierStats(
   };
 }
 
-function detectUnitScaleMismatch(
+export function detectUnitScaleMismatch(
   price: number,
   rawMedian: number,
 ): {
@@ -318,7 +318,7 @@ function sortReportsDescending(salesReports: any[]): any[] {
     );
 }
 
-function findProductOverride(
+export function findProductOverride(
   config: PriceRangeConfig,
   productKey: string,
   displayName: string,
@@ -571,7 +571,7 @@ export function computeProductPriceBaselines(
   };
 }
 
-function chooseLineBaseline(
+export function chooseLineBaseline(
   baseline: ProductPriceBaseline,
   tier: "retail" | "wholesale",
 ): {
@@ -639,7 +639,7 @@ function chooseLineBaseline(
   };
 }
 
-function resolveOverrideBounds(
+export function resolveOverrideBounds(
   override: ProductPriceOverride | undefined,
   tier: "retail" | "wholesale",
 ): { min?: number; max?: number; deviationPct?: number } | null {

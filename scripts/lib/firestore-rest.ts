@@ -11,6 +11,10 @@ import type {
   PriceRangeConfig,
 } from "../../src/lib/agent/types";
 import { DEFAULT_PRICE_RANGE_CONFIG } from "../../src/lib/agent/types";
+import {
+  normalizeLongMemory,
+  type LongMemoryFact,
+} from "../../src/lib/agent/long-memory";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -138,15 +142,18 @@ export interface WatcherLiveState {
   alertAcks: AlertAcksMap;
   pricingConfig: PriceRangeConfig;
   cashflowGoalOverride: CashflowGoalOverride | null;
+  longMemory: LongMemoryFact[];
 }
 
 export async function loadWatcherLiveState(): Promise<WatcherLiveState> {
-  const [activeCycle, acksDoc, pricingDoc, goalDoc] = await Promise.all([
-    fetchFirestoreDoc("cashflow_settings", "active_cycle"),
-    fetchFirestoreDoc("ai_settings", "alert_acks"),
-    fetchFirestoreDoc("ai_settings", "pricing_config"),
-    fetchFirestoreDoc("ai_settings", "cashflow_goal_override"),
-  ]);
+  const [activeCycle, acksDoc, pricingDoc, goalDoc, longMemDoc] =
+    await Promise.all([
+      fetchFirestoreDoc("cashflow_settings", "active_cycle"),
+      fetchFirestoreDoc("ai_settings", "alert_acks"),
+      fetchFirestoreDoc("ai_settings", "pricing_config"),
+      fetchFirestoreDoc("ai_settings", "cashflow_goal_override"),
+      fetchFirestoreDoc("ai_settings", "long_memory"),
+    ]);
 
   let liveCashflow: Record<string, unknown> | null = null;
   if (activeCycle && Array.isArray(activeCycle.customers)) {
@@ -207,11 +214,14 @@ export async function loadWatcherLiveState(): Promise<WatcherLiveState> {
         } as CashflowGoalOverride)
       : null;
 
+  const longMemory = longMemDoc ? normalizeLongMemory(longMemDoc) : [];
+
   return {
     liveCashflow,
     alertAcks,
     pricingConfig,
     cashflowGoalOverride,
+    longMemory,
   };
 }
 

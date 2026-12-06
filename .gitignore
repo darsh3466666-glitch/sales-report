@@ -19,3 +19,7 @@ graphify-out/
 watcher_telegram.json
 .telegram_alerts_sent.json
 .watcher_eod_state.json
+.tg_bot_heartbeat
+.tg_bot.lock
+.telegram_bot_sessions.json
+.telegram_bot_sessions.*.tmp

@@ -1,6 +1,7 @@
 import type {
   AgentAction,
   AgentChatHistoryItem,
+  AgentImageInput,
   AgentQueryResult,
   AgentSectionId,
   CompactContextDigest,
@@ -32,10 +33,18 @@ import {
   isTokenBudgetExceeded,
   tryAutoUnlockVault,
 } from "./vault-crypto";
-import { callLlmWithTools, LlmClientError } from "./llm-client";
+import {
+  callLlmWithTools,
+  extractInvoicesFromImages,
+  LlmClientError,
+} from "./llm-client";
 import { verifyLlmAnswerNumbers } from "./answer-verify";
 import { appendAgentQueryLog } from "./query-log";
 import { findRelevantFacts } from "./long-memory";
+import {
+  reviewExtractedInvoices,
+  type ReviewInvoicesOutput,
+} from "./invoice-review";
 
 export interface AskAgentOptions {
   forceAi?: boolean;
@@ -176,7 +185,6 @@ async function runAiPath(
       digest,
       prompt,
       table: out.table,
-      kpis: out.kpis,
       anomalies: out.anomalies,
     });
 
@@ -391,4 +399,186 @@ ${JSON.stringify(compactPrior)}
     section: res.section ?? priorResult.section,
     table: res.table ?? priorResult.table,
   };
+}
+
+export interface ReviewInvoiceImagesOutput {
+  result: AgentQueryResult;
+  reviewMeta?: ReviewInvoicesOutput;
+}
+
+/**
+ * Extracts invoice(s) from uploaded image(s), runs deterministic pricing + arithmetic
+ * checks against live report data, and skips the 2nd LLM call when no caption/question
+ * was provided (0 extra tokens beyond vision extraction).
+ */
+export async function reviewInvoiceImagesWithAgent(
+  images: AgentImageInput[],
+  caption?: string,
+  options: AskAgentOptions = {},
+): Promise<ReviewInvoiceImagesOutput> {
+  ensureMainThreadAdapters();
+  const readOnlyMode = options.readOnlyMode ?? true;
+  const cleanCaption = String(caption || "").trim();
+  const vault = await resolveUsableVault(options.vault);
+
+  if (!vault || !hasAnyConfiguredAiKey(vault)) {
+    return {
+      result: {
+        answer:
+          "لا يوجد مفتاح AI متاح لقراءة صورة الفاتورة حالياً. تأكد من تشغيل FreeLLMAPI أو إضافة مفتاح Gemini.",
+        source: "fallback",
+        section: "pricing",
+        errorCode: "NO_KEY",
+      },
+    };
+  }
+  if (isTokenBudgetExceeded(vault.dailyTokenCap)) {
+    return {
+      result: {
+        answer: "تم استهلاك الحد اليومي للتوكنز المحدد في الإعدادات.",
+        source: "fallback",
+        section: "pricing",
+        errorCode: "BUDGET_EXCEEDED",
+      },
+    };
+  }
+
+  try {
+    const extracted = await extractInvoicesFromImages(
+      images,
+      cleanCaption || undefined,
+      vault,
+    );
+    const toolContext = await buildMainThreadToolContext({ readOnlyMode });
+    const reviewOut = reviewExtractedInvoices(extracted.invoices, toolContext);
+    const visionTokens = extracted.tokenUsage.totalTokens;
+
+    // Point 2: When no caption/question was sent, return deterministic review directly (0 extra tokens)
+    if (!cleanCaption) {
+      return {
+        reviewMeta: reviewOut,
+        result: {
+          ...reviewOut.result,
+          source: "llm",
+          tokenUsage: extracted.tokenUsage,
+          usedProvider: extracted.usedProvider,
+          usedModel: extracted.usedModel,
+          visionModel: extracted.usedModel,
+          visionTokens,
+        },
+      };
+    }
+
+    // Caption / question present: run reasoning LLM constrained to verified audit data + read-only tools
+    const digest = await getAgentDigest();
+    const tools = getAllAgentTools({ readOnlyOnly: readOnlyMode });
+    const relevantFacts = findRelevantFacts(toolContext.longMemory, cleanCaption);
+    const auditSnapshot = {
+      reviews: reviewOut.reviews.map((r) => ({
+        invoiceType: r.invoiceType,
+        partyName: r.partyName,
+        invoiceDate: r.invoiceDate,
+        invoiceNumber: r.invoiceNumber,
+        tier: r.tier,
+        invoiceTotalKg: r.invoiceTotalKg,
+        verdict: r.verdict,
+        printedTotal: r.printedTotal,
+        expectedNetTotal: r.expectedNetTotal,
+        discount: r.discount,
+        freight: r.freight,
+        tax: r.tax,
+        previousBalanceOrReturn: r.previousBalanceOrReturn,
+        totalStatus: r.totalStatus,
+        totalNote: r.totalNote,
+        unclearFields: r.unclearFields,
+        lines: r.lines,
+      })),
+    };
+
+    const reasoningPrompt = `سؤال المستخدم على الفاتورة المرفقة: ${cleanCaption}
+
+نتيجة التدقيق الحتمي من محرك التقرير (التزم بهذه الأرقام حرفياً، ولا تخمّن أي حقل غير واضح):
+${JSON.stringify(auditSnapshot)}
+
+الخلاصة الحتمية المختصرة:
+${reviewOut.result.answer}
+
+التعليمات:
+- أجب عن سؤال المستخدم بدقة واعرض حكم الفاتورة (الأسعار والحسابات) باختصار واضح للموبايل.
+- لا تذكر كشف حساب العميل أو رصيد المخزون أو مطابقة السيستم إلا إذا طلبها سؤال المستخدم صراحة.
+- إن احتجت لبيانات إضافية للإجابة عن سؤال المستخدم (مثل نطاق أسعار 14/60 يوم أو كشف عميل)، استدعِ الأداة المناسبة أولاً.`;
+
+    const out = await callLlmWithTools({
+      prompt: reasoningPrompt,
+      digest,
+      tools,
+      toolContext,
+      vault,
+      readOnlyMode,
+      activeSection: "pricing",
+      history: options.history,
+      images,
+      ...(relevantFacts.length ? { facts: relevantFacts } : {}),
+    });
+
+    const verified = verifyLlmAnswerNumbers(out.text, {
+      digest,
+      prompt: cleanCaption,
+      extraAllowedNumbers: reviewOut.extractedNumbers,
+      table: out.table ?? reviewOut.result.table,
+      kpis: reviewOut.result.kpis,
+      anomalies: out.anomalies ?? reviewOut.result.anomalies,
+    });
+
+    const totalUsage = {
+      promptTokens:
+        extracted.tokenUsage.promptTokens + out.tokenUsage.promptTokens,
+      completionTokens:
+        extracted.tokenUsage.completionTokens + out.tokenUsage.completionTokens,
+      totalTokens:
+        extracted.tokenUsage.totalTokens + out.tokenUsage.totalTokens,
+    };
+
+    const combinedModel =
+      out.usedModel &&
+      extracted.usedModel &&
+      out.usedModel !== extracted.usedModel
+        ? `رؤية: ${extracted.usedModel} + تحليل: ${out.usedModel}`
+        : out.usedModel || extracted.usedModel;
+
+    return {
+      reviewMeta: reviewOut,
+      result: {
+        answer: verified.text,
+        source: "llm",
+        section: "pricing",
+        kpis: reviewOut.result.kpis,
+        table: out.table ?? reviewOut.result.table,
+        anomalies: out.anomalies ?? reviewOut.result.anomalies,
+        citations: out.citations,
+        actions: sanitizeReadOnlyActions(out.actions, readOnlyMode),
+        tokenUsage: totalUsage,
+        usedProvider: out.usedProvider ?? extracted.usedProvider,
+        usedModel: combinedModel,
+        visionModel: extracted.usedModel,
+        visionTokens,
+      },
+    };
+  } catch (err) {
+    const classified =
+      err instanceof LlmClientError
+        ? err
+        : new LlmClientError(
+            "NETWORK",
+            err instanceof Error ? err.message : String(err),
+          );
+    return {
+      result: {
+        answer: `تعذر قراءة أو مراجعة صورة الفاتورة: ${classified.message}`,
+        source: "fallback",
+        section: "pricing",
+        errorCode: classified.code,
+      },
+    };
+  }
 }
