@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-06",
-  "generatedAt": "2026-12-06T12:02:42.786319",
+  "generatedAt": "2026-12-06T12:28:21.760420",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
@@ -1544,8 +1544,8 @@
     {
       "customerName": "احمد سيد جبالى مهدى بيه",
       "currentBalance": 47355.0,
-      "dueDate": "2026-12-05",
-      "notes": "السبت 5/12/2026",
+      "dueDate": "2026-12-06",
+      "notes": "20 الف حد هيجبها والباقي +تصفية ف شهر رمضان",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -5769,20 +5769,6 @@
       "index": 32
     },
     {
-      "customerName": "احمد سيد جبالى مهدى بيه",
-      "normalizedName": "احمد سيد جبالي مهدي بيه",
-      "currentBalance": 47355.0,
-      "expectedAmount": 47355.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-05",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 47355.0,
-      "notes": "السبت 5/12/2026",
-      "isPinned": false,
-      "index": 33
-    },
-    {
       "customerName": "احمد عيد (مزرعة الدولية) كوم ابور راضي",
       "normalizedName": "احمد عيد مزرعه الدوليه كوم ابور راضي",
       "currentBalance": 0.0,
@@ -5794,7 +5780,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 34
+      "index": 33
     },
     {
       "customerName": "حماده ابو خضره سيلا",
@@ -5808,7 +5794,7 @@
       "remaining": 1450635.0,
       "notes": "بكرا 6/12/2026",
       "isPinned": false,
-      "index": 35
+      "index": 34
     },
     {
       "customerName": "راضي عبدالفتاح (اللاطة)",
@@ -5822,7 +5808,7 @@
       "remaining": 815340.0,
       "notes": "مطابة غدا",
       "isPinned": false,
-      "index": 36
+      "index": 35
     },
     {
       "customerName": "مفرح سيد فهيم",
@@ -5836,7 +5822,7 @@
       "remaining": 151500.0,
       "notes": "مفرح يوم الاثنين  10/11/2026",
       "isPinned": false,
-      "index": 37
+      "index": 36
     },
     {
       "customerName": "الحاج /شريف الديب - البحيرة",
@@ -5850,7 +5836,7 @@
       "remaining": 129600.0,
       "notes": "كل ١٥ يوم هيحول 50 الف من العلف اللي هياخده  اتصال من مصطفى",
       "isPinned": false,
-      "index": 38
+      "index": 37
     },
     {
       "customerName": "نزيه حسني (الخرابة)",
@@ -5864,7 +5850,7 @@
       "remaining": 125860.0,
       "notes": "ع يوم الأحد  6/12/2026",
       "isPinned": false,
-      "index": 39
+      "index": 38
     },
     {
       "customerName": "شحات قرني البسيونيه",
@@ -5878,7 +5864,7 @@
       "remaining": 87470.0,
       "notes": "",
       "isPinned": false,
-      "index": 40
+      "index": 39
     },
     {
       "customerName": "عبد الرحمن علي - مصطفى الصعيدي",
@@ -5891,6 +5877,20 @@
       "status": "لم يسدد",
       "remaining": 80580.0,
       "notes": "وبعد 15 يوم هيجهز 20 : 30 الف وخلال 3 شهور قبل رمضان  تصفية الحساب",
+      "isPinned": false,
+      "index": 40
+    },
+    {
+      "customerName": "احمد سيد جبالى مهدى بيه",
+      "normalizedName": "احمد سيد جبالي مهدي بيه",
+      "currentBalance": 47355.0,
+      "expectedAmount": 47355.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-06",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 47355.0,
+      "notes": "20 الف حد هيجبها والباقي +تصفية ف شهر رمضان",
       "isPinned": false,
       "index": 41
     },
