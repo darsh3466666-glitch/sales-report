@@ -86,7 +86,7 @@ export const VIP_MAX_COLLECTION_RATIO = 1.0;
 export const VIP_MIN_STOPPED_DAYS = 60;
 export const DAILY_TELEGRAM_HOUR = 10;
 export const ALERTS_SUMMARY_DETAIL_COUNT = 5;
-export const DUE_TODAY_DETAIL_CAP = 20;
+export const DUE_TODAY_DETAIL_CAP = 80;
 export const TELEGRAM_TEXT_LIMIT = 4000;
 export const TELEGRAM_CAPTION_LIMIT = 1024;
 
@@ -696,25 +696,42 @@ export function formatDueTodayTextBlock(
 ): string {
   const totalCount = selection.customers.length + selection.overflowCount;
   const breakdown = dueBreakdownLabel(selection);
-  const lines: string[] = [
+  const header = [
     `تحصيل اليوم والمتأخرون — ${dateStr}`,
     `${totalCount} عميل${breakdown} — إجمالي المطلوب ${formatMoneyEn(selection.totalRequired)} ج.م`,
     "",
-  ];
-  selection.customers.forEach((c, i) => {
-    lines.push(`${i + 1}. ${c.customerName}`);
-    lines.push(
+  ].join("\n");
+
+  const blocks: string[] = [];
+  let usedLen = header.length;
+  let omittedCount = selection.overflowCount;
+  let omittedTotal = selection.overflowTotal;
+
+  for (let i = 0; i < selection.customers.length; i++) {
+    const c = selection.customers[i]!;
+    const blockLines = [
+      `${i + 1}. ${c.customerName}`,
       `الاستحقاق: ${c.dueDate} (${c.isOverdue ? "متأخر" : "اليوم"}) | الرصيد: ${formatMoneyEn(c.currentBalance)} | المطلوب: ${formatMoneyEn(c.requiredAmount)}`,
-    );
-    if (c.notes.trim()) lines.push(`ملاحظة: ${c.notes.trim()}`);
-    lines.push("");
-  });
-  if (selection.overflowCount > 0) {
-    lines.push(
-      `و ${selection.overflowCount} عملاء آخرين بإجمالي ${formatMoneyEn(selection.overflowTotal)} ج.م`,
-    );
+      ...(c.notes.trim() ? [`ملاحظة: ${c.notes.trim()}`] : []),
+    ];
+    const block = blockLines.join("\n") + "\n\n";
+    // Reserve room for an overflow footer line if needed.
+    if (usedLen + block.length > TELEGRAM_TEXT_LIMIT - 120) {
+      for (let j = i; j < selection.customers.length; j++) {
+        omittedCount += 1;
+        omittedTotal += selection.customers[j]!.requiredAmount;
+      }
+      break;
+    }
+    blocks.push(block);
+    usedLen += block.length;
   }
-  return lines.join("\n").trim().slice(0, TELEGRAM_TEXT_LIMIT);
+
+  let out = header + "\n" + blocks.join("");
+  if (omittedCount > 0) {
+    out += `و ${omittedCount} عملاء آخرين بإجمالي ${formatMoneyEn(omittedTotal)} ج.م`;
+  }
+  return out.trim().slice(0, TELEGRAM_TEXT_LIMIT);
 }
 
 export function formatLateSummaryText(

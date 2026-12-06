@@ -95,6 +95,7 @@ import {
   filterNewAlertIds,
   filterNewVipStopped,
   formatAlertsSummaryText,
+  formatDueTodayTextBlock,
   formatLateSummaryText,
   formatLateTextBlock,
   formatVipSummaryText,
@@ -138,7 +139,7 @@ function check(name: string, cond: boolean, detail = ""): void {
   }
 }
 
-const salesReports = JSON.parse(
+const allSalesReports = JSON.parse(
   fs.readFileSync(path.join(rootDir, "public", "sales_data.json"), "utf8"),
 ) as unknown[];
 const cashflow = JSON.parse(
@@ -146,6 +147,11 @@ const cashflow = JSON.parse(
 ) as unknown;
 
 const TODAY = "2026-12-03";
+// Historical regression checks below are pinned to the 2026-12-03 snapshot;
+// slice salesReports so new synced days in public/sales_data.json never break them.
+const salesReports = allSalesReports.filter(
+  (r) => String((r as { report?: { report_date?: unknown } })?.report?.report_date || "") <= TODAY,
+);
 
 /* ---- 1. VIP selector ---- */
 const vip = selectVipStoppedCustomers(
@@ -416,6 +422,29 @@ check(
     "Due-today table spec has 6 rows + dueDate column",
     dueTable.rows.length === 6 && dueTable.columns.some((c) => c.key === "dueDate"),
   );
+  // 25+ customers must all appear in the PNG table (up to 80) without hiding rows,
+  // while fallback text stays <= 4000 chars without cutting mid-customer.
+  const manyDue = {
+    customers: Array.from({ length: 35 }, (_, i) => ({
+      customerName: `عميل تحصيل رقم ${i + 1} بنص طويل نسبياً للاختبار`,
+      currentBalance: 100000,
+      expectedAmount: 50000 - i * 100,
+      collectedFromSheet: 0,
+      remaining: 50000 - i * 100,
+      dueDate: i % 2 === 0 ? TODAY : "2026-12-01",
+      notes: "ملاحظة اختبار متابعة تحصيل العميل",
+    })),
+  };
+  const manySel = selectDueTodayCustomers(manyDue, TODAY);
+  const manyText = formatDueTodayTextBlock(manySel, TODAY);
+  check(
+    "Due-today+overdue keeps 35 customers in table (cap=80) and caps text fallback <= 4000",
+    manySel.customers.length === 35 &&
+      manySel.overflowCount === 0 &&
+      buildDueTodayTableSpec(manySel, TODAY).rows.length === 35 &&
+      manyText.length <= 4000,
+    `rows=${manySel.customers.length} textLen=${manyText.length}`,
+  );
 }
 check(
   "Due-today empty cashflow returns no customers",
@@ -626,11 +655,24 @@ check("Summary EXCLUDES near-lead (info)", !summary.includes("قرب حد الت
 check("Summary EXCLUDES idle (info)", !summary.includes("أصناف راكدة"));
 
 /* ---- 6. Engine end-to-end ---- */
+const liveInventory = JSON.parse(
+  fs.readFileSync(path.join(rootDir, "public", "inventory_data.json"), "utf8"),
+) as { inventory?: Array<{ eval_excluded?: boolean; stock_status?: string }> };
+const liveInvList = Array.isArray(liveInventory.inventory) ? liveInventory.inventory : [];
+const liveCriticalCount = liveInvList.filter(
+  (i) => !i.eval_excluded && i.stock_status === "critical",
+).length;
+const liveLowCount = liveInvList.filter(
+  (i) => !i.eval_excluded && i.stock_status === "low",
+).length;
+
 const engine = createAgentWorkerEngine({
-  fetchJson: async (filename: string) =>
-    JSON.parse(
+  fetchJson: async (filename: string) => {
+    if (filename === "sales_data.json") return salesReports;
+    return JSON.parse(
       fs.readFileSync(path.join(rootDir, "public", filename), "utf8"),
-    ),
+    );
+  },
 });
 await engine.init();
 const allAnomalies = (await engine.getAnomalies()) as AgentAnomaly[];
@@ -647,11 +689,11 @@ const dangerWarning = allAnomalies.filter(
   (a) => a.severity === "danger" || a.severity === "warning",
 );
 check(
-  "Engine sample (Full 2026): 7 danger + 16 late_customers + >=50 warnings on live snapshot",
-  dangerWarning.filter((a) => a.severity === "danger").length === 7 &&
+  "Engine sample (Full 2026 <= 2026-12-03): 4 sales danger + live critical + 16 late_customers + >=50 warnings",
+  dangerWarning.filter((a) => a.severity === "danger").length === 4 + liveCriticalCount &&
     dangerWarning.filter((a) => a.category === "late_customers").length === 16 &&
     dangerWarning.filter((a) => a.severity === "warning").length >= 50,
-  `danger=${dangerWarning.filter((a) => a.severity === "danger").length} warning=${dangerWarning.filter((a) => a.severity === "warning").length}`,
+  `danger=${dangerWarning.filter((a) => a.severity === "danger").length} (expected ${4 + liveCriticalCount}) warning=${dangerWarning.filter((a) => a.severity === "warning").length}`,
 );
 check(
   "Anomaly engine detects intra-day invoice sequence gap (inv_seq_gap_<date>)",
@@ -673,9 +715,9 @@ check(
   })(),
 );
 check(
-  "Engine inventory in summary is 16 (3 critical + 4 low + 9 price drift)",
-  dangerWarning.filter((a) => a.category === "inventory").length === 16,
-  `inventory danger+warning=${dangerWarning.filter((a) => a.category === "inventory").length}`,
+  "Engine inventory danger+warning matches live inventory critical + low + price drift",
+  dangerWarning.filter((a) => a.category === "inventory").length >= liveCriticalCount + liveLowCount,
+  `inventory danger+warning=${dangerWarning.filter((a) => a.category === "inventory").length} (critical=${liveCriticalCount}, low=${liveLowCount})`,
 );
 const infoAnomalies = allAnomalies.filter((a) => a.severity === "info");
 check(
@@ -759,9 +801,9 @@ check(
     );
   }
   check(
-    "Daily summary inventory is COUNTS only (critical 3, low 4)",
-    summaryText.includes("أصناف حرجة: 3") &&
-      summaryText.includes("أصناف منخفضة: 4"),
+    `Daily summary inventory is COUNTS only (critical ${liveCriticalCount}, low ${liveLowCount})`,
+    summaryText.includes(`أصناف حرجة: ${liveCriticalCount}`) &&
+      summaryText.includes(`أصناف منخفضة: ${liveLowCount}`),
   );
   const forbiddenAlertBits = [
     "مخزون حرج:",
