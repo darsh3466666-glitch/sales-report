@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-06",
-  "generatedAt": "2026-12-06T12:39:36.554237",
+  "generatedAt": "2026-12-06T12:41:55.076719",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
@@ -942,7 +942,7 @@
       "customerName": "عدلي عبدالهادي (ابو شويقي)",
       "currentBalance": 187185.0,
       "dueDate": "2026-12-07",
-      "notes": "عدلي عبد الهادي بكره",
+      "notes": "عدلي عبد الهادي بكره  7/12/2026",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -3209,8 +3209,8 @@
     {
       "customerName": "كرم مسعود ابو بكر (الهداهده)",
       "currentBalance": 72280.0,
-      "dueDate": "2026-12-07",
-      "notes": "الاحد 6/12/2026 +دورة جديدة  ودفعة الفلوس الجاية ف او اسبوع رمضان",
+      "dueDate": "2026-12-08",
+      "notes": "الاثنين او الثلاثاء +دورة جديدة  ودفعة الفلوس الجاية ف او اسبوع رمضان",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -5939,7 +5939,7 @@
       "rate": 0.0,
       "status": "لم يسدد",
       "remaining": 187185.0,
-      "notes": "عدلي عبد الهادي بكره",
+      "notes": "عدلي عبد الهادي بكره  7/12/2026",
       "isPinned": false,
       "index": 44
     },
@@ -5958,20 +5958,6 @@
       "index": 45
     },
     {
-      "customerName": "كرم مسعود ابو بكر (الهداهده)",
-      "normalizedName": "كرم مسعود ابو بكر الهداهده",
-      "currentBalance": 72280.0,
-      "expectedAmount": 72280.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-07",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 72280.0,
-      "notes": "الاحد 6/12/2026 +دورة جديدة  ودفعة الفلوس الجاية ف او اسبوع رمضان",
-      "isPinned": false,
-      "index": 46
-    },
-    {
       "customerName": "هاني مبروك - قمن العروس",
       "normalizedName": "هاني مبروك قمن العروس",
       "currentBalance": 56414.0,
@@ -5983,7 +5969,7 @@
       "remaining": 56414.0,
       "notes": "الباقي الاربعاء 2/12",
       "isPinned": false,
-      "index": 47
+      "index": 46
     },
     {
       "customerName": "الحمد للاعلاف",
@@ -5997,7 +5983,7 @@
       "remaining": 40200.0,
       "notes": "لو محمولش نزله ل ا علي",
       "isPinned": false,
-      "index": 48
+      "index": 47
     },
     {
       "customerName": "سمحي ابو زيد عبد الرحمن (الهداهده)",
@@ -6011,7 +5997,7 @@
       "remaining": 13165.0,
       "notes": "بلاغ  اا احمد",
       "isPinned": false,
-      "index": 49
+      "index": 48
     },
     {
       "customerName": "جمال مختار - قمن العروس",
@@ -6024,6 +6010,20 @@
       "status": "لم يسدد",
       "remaining": 6425.0,
       "notes": "الاثتين 7/12/2026",
+      "isPinned": false,
+      "index": 49
+    },
+    {
+      "customerName": "كرم مسعود ابو بكر (الهداهده)",
+      "normalizedName": "كرم مسعود ابو بكر الهداهده",
+      "currentBalance": 72280.0,
+      "expectedAmount": 72280.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-08",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 72280.0,
+      "notes": "الاثنين او الثلاثاء +دورة جديدة  ودفعة الفلوس الجاية ف او اسبوع رمضان",
       "isPinned": false,
       "index": 50
     },
