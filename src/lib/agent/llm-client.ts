@@ -522,7 +522,7 @@ async function callOpenAiChat(
         model,
         messages,
         temperature: 0.2,
-        ...(allowReasoning ? { reasoning_effort: "high" } : {}),
+        ...(allowReasoning ? { reasoning_effort: "medium" } : {}),
         ...(tools && tools.length > 0 ? { tools, tool_choice: "auto" } : {}),
       }),
       signal: AbortSignal.timeout(
