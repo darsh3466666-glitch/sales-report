@@ -325,7 +325,29 @@ class CorsProxyHandler(http.server.BaseHTTPRequestHandler):
 
 class ThreadingCorsServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
-    allow_reuse_address = True
+    # On Windows, SO_REUSEADDR (allow_reuse_address=True) permits multiple
+    # processes to bind the same port concurrently. Keep False on nt.
+    allow_reuse_address = os.name != "nt"
+
+
+_TUNNEL_MUTEX_HANDLE = None
+
+
+def acquire_single_instance_lock() -> bool:
+    global _TUNNEL_MUTEX_HANDLE
+    if os.name != "nt":
+        return True
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        mutex = kernel32.CreateMutexW(None, False, "Local\\FreeLLMTunnelMutex_Nour")
+        if kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+            return False
+        _TUNNEL_MUTEX_HANDLE = mutex
+        return True
+    except Exception as e:
+        log(f"Warning acquiring tunnel mutex: {e}")
+        return True
 
 
 def start_cors_proxy() -> ThreadingCorsServer:
@@ -357,6 +379,10 @@ def cleanup_orphan_cloudflared() -> None:
 
 
 def main() -> None:
+    if not acquire_single_instance_lock():
+        log("Another instance of freellm_tunnel is already running. Exiting cleanly.")
+        return
+
     script_mtime = os.path.getmtime(__file__)
     write_heartbeat(script_mtime)
 
@@ -388,16 +414,18 @@ def main() -> None:
     threading.Thread(target=heartbeat_loop, daemon=True).start()
     threading.Thread(target=source_index_loop, daemon=True).start()
 
+    backoff_seconds = 5
     while not stop_flag.is_set():
         cf_bin = find_cloudflared()
         if not cf_bin:
             log("cloudflared.exe not found yet; waiting 15s...")
-            time.sleep(15)
+            stop_flag.wait(15)
             continue
 
         cleanup_orphan_cloudflared()
         log(f"Starting cloudflared Quick Tunnel (http2) via {cf_bin} ...")
         flags = CREATE_NO_WINDOW if os.name == "nt" else 0
+        started_at = time.time()
         proc = subprocess.Popen(
             [
                 cf_bin,
@@ -417,9 +445,16 @@ def main() -> None:
         )
 
         published_url = None
+        saw_rate_limit = False
+        last_line = ""
         try:
             assert proc.stdout is not None
             for line in proc.stdout:
+                stripped = line.strip()
+                if stripped:
+                    last_line = stripped
+                if "429" in line or "Too Many Requests" in line:
+                    saw_rate_limit = True
                 m = TRYCLOUDFLARE_RE.search(line)
                 if m and not published_url:
                     published_url = m.group(0)
@@ -428,8 +463,17 @@ def main() -> None:
             log(f"Error reading cloudflared output: {e}")
 
         code = proc.wait()
-        log(f"cloudflared exited with code {code}; restarting in 5s...")
-        time.sleep(5)
+        uptime = time.time() - started_at
+        if published_url and uptime >= 30:
+            backoff_seconds = 5
+        elif saw_rate_limit:
+            backoff_seconds = min(600, max(90, backoff_seconds * 2))
+        else:
+            backoff_seconds = min(120, max(5, backoff_seconds * 2))
+
+        detail = f" ({last_line})" if (not published_url and last_line) else ""
+        log(f"cloudflared exited with code {code}{detail}; restarting in {backoff_seconds}s...")
+        stop_flag.wait(backoff_seconds)
 
 
 if __name__ == "__main__":
