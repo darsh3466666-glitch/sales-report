@@ -63,12 +63,20 @@ export interface DailyTokenUsage {
   requests: number;
 }
 
+export interface DetectedApiKeyItem {
+  apiKey: string;
+  provider: Exclude<AiProviderId, "auto-cloud">;
+  baseUrl: string;
+  model: string;
+}
+
 export interface DetectedApiKeyResult {
   found: boolean;
   apiKey?: string;
   provider?: AiProviderId;
   baseUrl?: string;
   model?: string;
+  detectedKeys?: DetectedApiKeyItem[];
   telegramBotToken?: string;
   redactedText: string;
 }
@@ -86,7 +94,13 @@ export const AUTO_MODEL_CHAINS: Record<
   string[]
 > = {
   gemini: ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"],
-  groq: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
+  groq: [
+    "qwen/qwen3.8-27b",
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "llama-3.3-70b-versatile",
+    "llama-3.1-8b-instant",
+  ],
   openrouter: [
     "openrouter/auto",
     "meta-llama/llama-3.3-70b-instruct:free",
@@ -411,10 +425,23 @@ function normalizeVaultPayload(
   };
 }
 
+const PROVIDER_FAILOVER_PRIORITY: Record<
+  Exclude<AiProviderId, "auto-cloud">,
+  number
+> = {
+  freellmapi: 0,
+  gemini: 1,
+  groq: 2,
+  openrouter: 3,
+  "openai-compatible": 4,
+};
+
 /**
- * Returns enabled keys in priority order:
- * - FreeLLMAPI (uses live Cloudflare HTTPS tunnel + local CORS proxy) and remote cloud providers
- *   in the order configured by the user (newly added key first).
+ * Returns enabled keys in strict failover priority order:
+ * 1) FreeLLMAPI (primary when host PC / tunnel is online)
+ * 2) Gemini (only when FreeLLMAPI is unreachable / host PC is off)
+ * 3) Groq (tertiary fallback)
+ * 4) Other OpenAI-compatible / OpenRouter providers
  */
 export function buildOrderedCloudPool(
   vault: LocalSecretsVault | null | undefined,
@@ -424,12 +451,14 @@ export function buildOrderedCloudPool(
   const enabled = (normalized.cloudKeys ?? []).filter(
     (k) => k.enabled !== false && Boolean(k.apiKey.trim()),
   );
-  // Keep FreeLLMAPI first as the primary engine when enabled, followed by
-  // remote cloud keys in user order as automatic failover.
-  return [
-    ...enabled.filter((k) => k.provider === "freellmapi"),
-    ...enabled.filter((k) => k.provider !== "freellmapi"),
-  ];
+  return enabled
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => {
+      const pa = PROVIDER_FAILOVER_PRIORITY[a.entry.provider] ?? 99;
+      const pb = PROVIDER_FAILOVER_PRIORITY[b.entry.provider] ?? 99;
+      return pa !== pb ? pa - pb : a.index - b.index;
+    })
+    .map((item) => item.entry);
 }
 
 export function hasAnyConfiguredAiKey(
@@ -942,42 +971,44 @@ export function detectAndExtractApiKey(text: string): DetectedApiKeyResult {
     return { found: false, redactedText: "" };
   }
 
-  let apiKey: string | undefined;
-  let provider: AiProviderId | undefined;
-  let baseUrl: string | undefined;
-  let model: string | undefined;
   let telegramBotToken: string | undefined;
 
-  const freeMatches = text.match(new RegExp(FREELLM_KEY_REGEX.source, "gi"));
-  if (freeMatches && freeMatches.length > 0) {
-    apiKey = freeMatches[0];
-    const spec = inferProviderFromKey(apiKey);
-    provider = spec?.provider ?? "freellmapi";
-    baseUrl = spec?.baseUrl ?? DEFAULT_FREELLM_BASE_URL;
-    model = spec?.model ?? "auto";
+  const detectedKeys: DetectedApiKeyItem[] = [];
+  const seenKeys = new Set<string>();
+
+  const pushMatch = (
+    rawKey: string,
+    fallbackProvider: Exclude<AiProviderId, "auto-cloud">,
+    fallbackBaseUrl: string,
+    fallbackModel: string,
+  ) => {
+    const clean = rawKey.trim();
+    if (!clean || seenKeys.has(clean)) return;
+    seenKeys.add(clean);
+    const spec = inferProviderFromKey(clean);
+    detectedKeys.push({
+      apiKey: clean,
+      provider: spec?.provider ?? fallbackProvider,
+      baseUrl: spec?.baseUrl ?? fallbackBaseUrl,
+      model: spec?.model ?? fallbackModel,
+    });
+  };
+
+  for (const m of text.match(new RegExp(FREELLM_KEY_REGEX.source, "gi")) ?? []) {
+    pushMatch(m, "freellmapi", DEFAULT_FREELLM_BASE_URL, "auto");
+  }
+  for (const m of text.match(new RegExp(GEMINI_KEY_REGEX.source, "g")) ?? []) {
+    pushMatch(m, "gemini", "", "auto");
+  }
+  for (const m of text.match(new RegExp(OPENAI_LIKE_KEY_REGEX.source, "g")) ?? []) {
+    pushMatch(m, "openai-compatible", "https://api.openai.com/v1", "gpt-4o-mini");
   }
 
-  if (!apiKey) {
-    const geminiMatches = text.match(new RegExp(GEMINI_KEY_REGEX.source, "g"));
-    if (geminiMatches && geminiMatches.length > 0) {
-      apiKey = geminiMatches[0];
-      const spec = inferProviderFromKey(apiKey);
-      provider = spec?.provider ?? "gemini";
-      baseUrl = spec?.baseUrl ?? "";
-      model = spec?.model ?? "gemini-2.5-flash";
-    }
-  }
-
-  if (!apiKey) {
-    const skMatches = text.match(new RegExp(OPENAI_LIKE_KEY_REGEX.source, "g"));
-    if (skMatches && skMatches.length > 0) {
-      apiKey = skMatches[0];
-      const spec = inferProviderFromKey(apiKey);
-      provider = spec?.provider ?? "openai-compatible";
-      baseUrl = spec?.baseUrl;
-      model = spec?.model;
-    }
-  }
+  const primary = detectedKeys[0];
+  const apiKey = primary?.apiKey;
+  const provider = primary?.provider;
+  const baseUrl = primary?.baseUrl;
+  const model = primary?.model;
 
   const tgMatches = text.match(new RegExp(TELEGRAM_TOKEN_REGEX.source, "g"));
   if (tgMatches && tgMatches.length > 0) {
@@ -986,11 +1017,12 @@ export function detectAndExtractApiKey(text: string): DetectedApiKeyResult {
 
   const redactedText = redactApiKeys(text);
   return {
-    found: Boolean(apiKey || telegramBotToken),
+    found: Boolean(detectedKeys.length > 0 || telegramBotToken),
     apiKey,
     provider,
     baseUrl,
     model,
+    detectedKeys: detectedKeys.length > 0 ? detectedKeys : undefined,
     telegramBotToken,
     redactedText,
   };

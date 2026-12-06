@@ -1061,11 +1061,7 @@ export async function fetchTelegramChatId(botToken: string): Promise<{
       `https://api.telegram.org/bot${encodeURIComponent(token)}/getUpdates?limit=25`,
       {
         method: "GET",
-        signal: AbortSignal.timeout(
-        entry.provider === "freellmapi"
-          ? FREELLM_REQUEST_TIMEOUT_MS
-          : REQUEST_TIMEOUT_MS,
-      ),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       },
     );
     if (!res.ok) {
@@ -1173,11 +1169,7 @@ async function postTelegramMessage(
           "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
         },
         body: body.toString(),
-        signal: AbortSignal.timeout(
-        entry.provider === "freellmapi"
-          ? FREELLM_REQUEST_TIMEOUT_MS
-          : REQUEST_TIMEOUT_MS,
-      ),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       },
     );
     if (!res.ok) {
@@ -1208,11 +1200,7 @@ async function postTelegramPhoto(
       {
         method: "POST",
         body: form,
-        signal: AbortSignal.timeout(
-        entry.provider === "freellmapi"
-          ? FREELLM_REQUEST_TIMEOUT_MS
-          : REQUEST_TIMEOUT_MS,
-      ),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       },
     );
     if (!res.ok) {

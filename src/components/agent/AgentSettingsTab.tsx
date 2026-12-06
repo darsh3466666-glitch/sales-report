@@ -27,6 +27,7 @@ import {
 } from "@/lib/agent/types";
 import {
   addOrUpdateCloudKey,
+  buildOrderedCloudPool,
   clearVault,
   DEFAULT_DAILY_TOKEN_CAP,
   DEFAULT_FREELLM_BASE_URL,
@@ -83,7 +84,13 @@ import { fmtNumber } from "@/lib/formatters";
 const MODEL_PRESETS: Record<AiProviderId, string[]> = {
   "auto-cloud": ["auto"],
   gemini: ["auto", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"],
-  groq: ["auto", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
+  groq: [
+    "auto",
+    "qwen/qwen3.8-27b",
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "llama-3.3-70b-versatile",
+  ],
   openrouter: ["auto", "openrouter/auto", "meta-llama/llama-3.3-70b-instruct:free"],
   "openai-compatible": ["gpt-4o-mini", "auto", "deepseek-chat"],
   freellmapi: ["auto"],
@@ -734,7 +741,7 @@ export function AgentSettingsTab() {
                   </button>
                 </div>
                 <div className="space-y-1.5">
-                  {unlockedVault?.cloudKeys?.map((entry) => {
+                  {buildOrderedCloudPool(unlockedVault).map((entry, idx) => {
                     const hasRemoteBase = Boolean(
                       entry.baseUrl && !isLocalhostUrl(entry.baseUrl),
                     );
@@ -755,6 +762,9 @@ export function AgentSettingsTab() {
                       >
                         <div className="min-w-0">
                           <div className="font-black text-foreground flex items-center gap-1.5 flex-wrap">
+                            <span className="px-1.5 py-0.5 rounded bg-muted text-[10px] font-mono">
+                              #{idx + 1}
+                            </span>
                             <span>{entry.provider.toUpperCase()}</span>
                             <span className="font-mono text-[10px] text-muted-foreground">
                               ••••{entry.apiKey.slice(-4)}

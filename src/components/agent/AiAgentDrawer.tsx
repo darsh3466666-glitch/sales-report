@@ -386,12 +386,26 @@ export function AiAgentDrawer({
                 ? currentVault.provider
                 : "gemini";
 
-          if (detected.apiKey) {
+          const keysToSave =
+            detected.detectedKeys && detected.detectedKeys.length > 0
+              ? detected.detectedKeys
+              : detected.apiKey
+                ? [
+                    {
+                      apiKey: detected.apiKey,
+                      provider: nextProvider,
+                      model: detected.model ?? "auto",
+                      baseUrl: detected.baseUrl ?? "",
+                    },
+                  ]
+                : [];
+
+          for (const item of keysToSave) {
             await addOrUpdateCloudKey({
-              provider: nextProvider,
-              apiKey: detected.apiKey,
-              model: detected.model ?? "auto",
-              baseUrl: detected.baseUrl,
+              provider: item.provider,
+              apiKey: item.apiKey,
+              model: item.model,
+              baseUrl: item.baseUrl,
             });
           }
 
@@ -405,7 +419,11 @@ export function AiAgentDrawer({
           }
 
           window.dispatchEvent(new CustomEvent("agent:vault-changed"));
-          if (detected.provider === "freellmapi") {
+          if (keysToSave.length > 1) {
+            toast.success(
+              `تم حفظ ${keysToSave.length} مفاتيح في الموجه السحابي التلقائي بالترتيب (FreeLLMAPI -> Gemini -> Groq)`,
+            );
+          } else if (detected.provider === "freellmapi") {
             toast.success(
               "تم حفظ مفتاح FreeLLMAPI — يعمل تلقائياً عبر نفق الكمبيوتر السحابي على كل الأجهزة",
             );
