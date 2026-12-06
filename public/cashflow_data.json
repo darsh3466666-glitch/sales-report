@@ -1,14 +1,14 @@
 {
   "reportDate": "2026-12-06",
-  "generatedAt": "2026-12-06T13:52:09.459646",
+  "generatedAt": "2026-12-06T13:53:27.181796",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
-  "totalExpected": 8567869.0,
+  "totalExpected": 8551144.0,
   "totalCollected": 3630.0,
   "customerCount": 58,
   "remainingToTarget": 3996370.0,
-  "collectionRate": 0.00042367594555892487,
+  "collectionRate": 0.00042450460429622046,
   "masterCustomerNames": [
     "محمد سيف الترساوي(ابو شويقي)",
     "احمد صابر ضيف الله (ابوشويقي)",
@@ -4423,11 +4423,11 @@
     },
     {
       "customerName": "جمال مختار - قمن العروس",
-      "currentBalance": 6425.0,
+      "currentBalance": 0.0,
       "dueDate": "2026-12-07",
       "notes": "الاثتين 7/12/2026",
       "isActive2026": true,
-      "isKhalis": false,
+      "isKhalis": true,
       "collectedFromSheet": 0.0
     },
     {
@@ -4603,11 +4603,11 @@
     },
     {
       "customerName": "محمد حنفي(شعبان) طريق اسيوط",
-      "currentBalance": 10300.0,
+      "currentBalance": 0.0,
       "dueDate": "2026-07-19",
       "notes": "",
       "isActive2026": true,
-      "isKhalis": false,
+      "isKhalis": true,
       "collectedFromSheet": 0.0
     },
     {
@@ -5498,13 +5498,13 @@
     {
       "customerName": "محمد حنفي(شعبان) طريق اسيوط",
       "normalizedName": "محمد حنفي شعبان طريق اسيوط",
-      "currentBalance": 10300.0,
-      "expectedAmount": 10300.0,
+      "currentBalance": 0.0,
+      "expectedAmount": 0.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-07-19",
       "rate": 0.0,
       "status": "لم يسدد",
-      "remaining": 10300.0,
+      "remaining": 0.0,
       "notes": "",
       "isPinned": false,
       "index": 12
@@ -5960,13 +5960,13 @@
     {
       "customerName": "جمال مختار - قمن العروس",
       "normalizedName": "جمال مختار قمن العروس",
-      "currentBalance": 6425.0,
-      "expectedAmount": 6425.0,
+      "currentBalance": 0.0,
+      "expectedAmount": 0.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-12-07",
       "rate": 0.0,
       "status": "لم يسدد",
-      "remaining": 6425.0,
+      "remaining": 0.0,
       "notes": "الاثتين 7/12/2026",
       "isPinned": false,
       "index": 45
