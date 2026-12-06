@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-06",
-  "generatedAt": "2026-12-06T11:15:56.898878",
+  "generatedAt": "2026-12-06T11:34:09.180986",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
@@ -2228,7 +2228,7 @@
     {
       "customerName": "عبد التواب احمد( ميدوم )",
       "currentBalance": 240570.0,
-      "dueDate": "2026-12-06",
+      "dueDate": "2026-12-11",
       "notes": "الاثنين مكالمة تليفون  16/11/202680 الف",
       "isActive2026": true,
       "isKhalis": false,
@@ -5349,20 +5349,6 @@
       "index": 3
     },
     {
-      "customerName": "عبد التواب احمد( ميدوم )",
-      "normalizedName": "عبدالتواب احمد ميدوم",
-      "currentBalance": 240570.0,
-      "expectedAmount": 80000.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-06",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 80000.0,
-      "notes": "الاثنين مكالمة تليفون  16/11/202680 الف",
-      "isPinned": true,
-      "index": 4
-    },
-    {
       "customerName": "ابو حمزة للأعلاف",
       "normalizedName": "ابو حمزه للاعلاف",
       "currentBalance": 215.0,
@@ -5374,7 +5360,7 @@
       "remaining": 140000.0,
       "notes": "عميل كاش",
       "isPinned": true,
-      "index": 5
+      "index": 4
     },
     {
       "customerName": "مزرعه الخيرات",
@@ -5388,7 +5374,7 @@
       "remaining": 200000.0,
       "notes": "الخيرات بكرا 26/11/2026",
       "isPinned": true,
-      "index": 6
+      "index": 5
     },
     {
       "customerName": "بادية فارم (كوم ابو راضي)",
@@ -5401,6 +5387,20 @@
       "status": "لم يسدد",
       "remaining": 150000.0,
       "notes": "بكرا 23/11/2026",
+      "isPinned": true,
+      "index": 6
+    },
+    {
+      "customerName": "عبد التواب احمد( ميدوم )",
+      "normalizedName": "عبدالتواب احمد ميدوم",
+      "currentBalance": 240570.0,
+      "expectedAmount": 80000.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-11",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 80000.0,
+      "notes": "الاثنين مكالمة تليفون  16/11/202680 الف",
       "isPinned": true,
       "index": 7
     },
