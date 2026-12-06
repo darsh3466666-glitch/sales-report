@@ -5338,6 +5338,48 @@
       "description": "ابو حمزه",
       "type": "كاش",
       "date": "2026-12-06"
+    },
+    {
+      "receipt": "live_2026-12-06_11",
+      "amount": 5000.0,
+      "description": "حسام عدلي عبود(قيصر)",
+      "type": "كاش",
+      "date": "2026-12-06"
+    },
+    {
+      "receipt": "live_2026-12-06_12",
+      "amount": 50000.0,
+      "description": "ياسر عبدالصمد",
+      "type": "زراعي",
+      "date": "2026-12-06"
+    },
+    {
+      "receipt": "live_2026-12-06_13",
+      "amount": 500000.0,
+      "description": "ياسر عبدالصمد",
+      "type": "زراعي",
+      "date": "2026-12-06"
+    },
+    {
+      "receipt": "live_2026-12-06_14",
+      "amount": 610.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-06"
+    },
+    {
+      "receipt": "live_2026-12-06_15",
+      "amount": 157600.0,
+      "description": "علي العمده",
+      "type": "ب مصر",
+      "date": "2026-12-06"
+    },
+    {
+      "receipt": "live_2026-12-06_16",
+      "amount": 30000.0,
+      "description": "هاني مبروك",
+      "type": "كاش",
+      "date": "2026-12-06"
     }
   ],
   "customers": [
