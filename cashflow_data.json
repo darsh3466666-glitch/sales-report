@@ -1,14 +1,14 @@
 {
   "reportDate": "2026-12-06",
-  "generatedAt": "2026-12-06T13:53:27.181796",
+  "generatedAt": "2026-12-06T17:01:06.441860",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
-  "totalExpected": 8551144.0,
+  "totalExpected": 8533769.0,
   "totalCollected": 3630.0,
-  "customerCount": 58,
+  "customerCount": 60,
   "remainingToTarget": 3996370.0,
-  "collectionRate": 0.00042450460429622046,
+  "collectionRate": 0.00042536890792333376,
   "masterCustomerNames": [
     "محمد سيف الترساوي(ابو شويقي)",
     "احمد صابر ضيف الله (ابوشويقي)",
@@ -4172,7 +4172,7 @@
     {
       "customerName": "حسام عدلي عبود(قيصر)",
       "currentBalance": 17375.0,
-      "dueDate": "2026-11-25",
+      "dueDate": "2027-01-05",
       "notes": "انهردة اخر النهار  25/11/2026",
       "isActive2026": true,
       "isKhalis": false,
@@ -5338,6 +5338,55 @@
       "description": "ابو حمزه",
       "type": "كاش",
       "date": "2026-12-06"
+    },
+    {
+      "receipt": "live_2026-12-06_11",
+      "amount": 5000.0,
+      "description": "حسام عدلي عبود(قيصر)",
+      "type": "كاش",
+      "date": "2026-12-06"
+    },
+    {
+      "receipt": "live_2026-12-06_12",
+      "amount": 50000.0,
+      "description": "ياسر عبدالصمد",
+      "type": "زراعي",
+      "date": "2026-12-06"
+    },
+    {
+      "receipt": "live_2026-12-06_13",
+      "amount": 500000.0,
+      "description": "ياسر عبدالصمد",
+      "type": "زراعي",
+      "date": "2026-12-06"
+    },
+    {
+      "receipt": "live_2026-12-06_14",
+      "amount": 610.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-06"
+    },
+    {
+      "receipt": "live_2026-12-06_15",
+      "amount": 157600.0,
+      "description": "علي العمده",
+      "type": "ب مصر",
+      "date": "2026-12-06"
+    },
+    {
+      "receipt": "live_2026-12-06_16",
+      "amount": 30000.0,
+      "description": "هاني مبروك",
+      "type": "كاش",
+      "date": "2026-12-06"
+    },
+    {
+      "receipt": "live_2026-12-06_17",
+      "amount": 2000.0,
+      "description": "محمد سعداوي",
+      "type": "كاش",
+      "date": "2026-12-06"
     }
   ],
   "customers": [
@@ -5510,6 +5559,20 @@
       "index": 12
     },
     {
+      "customerName": "محمد سعداوي (الهداهدة)",
+      "normalizedName": "محمد سعداوي الهداهده",
+      "currentBalance": 0.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-10-27",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "",
+      "isPinned": false,
+      "index": 13
+    },
+    {
       "customerName": "جمال موسى (عربيه)",
       "normalizedName": "جمال موسي عربيه",
       "currentBalance": 700.0,
@@ -5521,7 +5584,7 @@
       "remaining": 700.0,
       "notes": "طالبه بعد 5 ايام",
       "isPinned": false,
-      "index": 13
+      "index": 14
     },
     {
       "customerName": "مهندس- حماصة محمد(طريق اسيوط)",
@@ -5534,20 +5597,6 @@
       "status": "لم يسدد",
       "remaining": 0.0,
       "notes": "السبت اخر النهار",
-      "isPinned": false,
-      "index": 14
-    },
-    {
-      "customerName": "حسام عدلي عبود(قيصر)",
-      "normalizedName": "حسام عدلي عبود قيصر",
-      "currentBalance": 17375.0,
-      "expectedAmount": 17375.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-11-25",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 17375.0,
-      "notes": "انهردة اخر النهار  25/11/2026",
       "isPinned": false,
       "index": 15
     },
@@ -6126,6 +6175,20 @@
       "index": 56
     },
     {
+      "customerName": "حسام عدلي عبود(قيصر)",
+      "normalizedName": "حسام عدلي عبود قيصر",
+      "currentBalance": 17375.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2027-01-05",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "انهردة اخر النهار  25/11/2026",
+      "isPinned": false,
+      "index": 57
+    },
+    {
       "customerName": "خميس محمد يتيم (قيصر)",
       "normalizedName": "خميس محمد يتيم قيصر",
       "currentBalance": 9000.0,
@@ -6137,7 +6200,7 @@
       "remaining": 0.0,
       "notes": "شهرين بلاغ ا احمد",
       "isPinned": false,
-      "index": 57
+      "index": 58
     },
     {
       "customerName": "عمر مدحت يوسف (الحموى)",
@@ -6151,7 +6214,21 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 58
+      "index": 59
+    },
+    {
+      "customerName": "علي العمده - كورنيش المعادي",
+      "normalizedName": "علي العمده كورنيش المعادي",
+      "currentBalance": 0.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "",
+      "isPinned": false,
+      "index": 60
     }
   ]
 }
