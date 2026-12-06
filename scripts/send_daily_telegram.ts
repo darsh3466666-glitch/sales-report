@@ -5,14 +5,18 @@
  *  - Report 2: VIP stopped customers (from cleaned sales_data + live Master_Data)
  *  - Report 3: Late customers (from cleaned anomaly-engine late_customers)
  *
- * Uses the SAME pure selectors and formatters as the browser sender, and
- * shares Firestore `ai_settings/telegram_sent` (`due:<date>`, `late:<date>`,
- * `vip:<customer>:<lastPurchase>`) so neither the PC nor mobile duplicates.
+ * Uses the SAME pure selectors and formatters as the browser sender, renders
+ * table PNGs via headless Edge/Chrome (falling back to text only if image
+ * rendering/sendPhoto fails), and tracks per-recipient delivery in Firestore
+ * `ai_settings/telegram_sent` so a failure on one chatId never marks the
+ * report globally sent and retries only the missing recipient.
  *
  * Usage:
  *   npx tsx scripts/send_daily_telegram.ts
  *   npx tsx scripts/send_daily_telegram.ts --dry-run
- *   npx tsx scripts/send_daily_telegram.ts --dry-run --date 2026-12-05
+ *   npx tsx scripts/send_daily_telegram.ts --dry-run --date 2026-12-06
+ *   npx tsx scripts/send_daily_telegram.ts --force-kinds due,late --date 2026-12-06
+ *   npx tsx scripts/send_daily_telegram.ts --force-kinds vip --only-chat 8848820529
  */
 import dns from "node:dns";
 import fs from "fs";
@@ -22,6 +26,7 @@ import { createAgentWorkerEngine } from "../src/lib/agent/data-worker";
 import {
   getTelegramChatIds,
   sendTelegramAlert,
+  sendTelegramPhoto,
   type TelegramSendResult,
 } from "../src/lib/agent/llm-client";
 
@@ -29,9 +34,12 @@ dns.setDefaultResultOrder("ipv4first");
 if (typeof net.setDefaultAutoSelectFamily === "function") {
   net.setDefaultAutoSelectFamily(false);
 }
+
 import {
+  buildDueTodayTableSpec,
+  buildLateTableSpec,
+  buildVipTableSpec,
   dailySentKey,
-  filterNewVipStopped,
   formatDueTodaySummaryText,
   formatDueTodayTextBlock,
   formatLateSummaryText,
@@ -43,17 +51,37 @@ import {
   selectVipStoppedCustomers,
   vipStoppageKey,
   type LateCustomer,
+  type VipStoppedCustomer,
 } from "../src/lib/agent/telegram-selectors";
-import type { LocalSecretsVault } from "../src/lib/agent/types";
+import type { ExportTableSpec, LocalSecretsVault } from "../src/lib/agent/types";
 import {
-  fetchTelegramSentFromFirestore,
+  fetchTelegramDeliveryStateFromFirestore,
   loadWatcherLiveState,
-  markTelegramSentInFirestore,
+  markTelegramDeliveriesInFirestore,
   REPO_ROOT,
 } from "./lib/firestore-rest";
+import { renderTableSpecsToPngBuffers } from "./lib/render-table-png";
 
 const TELEGRAM_CONFIG_FILE = path.join(REPO_ROOT, "watcher_telegram.json");
 const PUBLIC_DIR = path.join(REPO_ROOT, "public");
+
+type ReportKind = "due" | "vip" | "late";
+
+interface CliOptions {
+  dryRun: boolean;
+  dateStr: string;
+  forceKinds: Set<ReportKind>;
+  onlyChatId?: string;
+}
+
+interface PendingDispatch {
+  label: string;
+  targetChatIds: string[];
+  keys: string[];
+  summaryText: string;
+  textBlock: string;
+  table: ExportTableSpec;
+}
 
 function log(...args: unknown[]): void {
   console.error("[send_daily_telegram]", ...args);
@@ -95,7 +123,7 @@ function loadVaultFromWatcherConfig(): LocalSecretsVault | null {
   }
 }
 
-function parseCliArgs(argv: string[]): { dryRun: boolean; dateStr: string } {
+function parseCliArgs(argv: string[]): CliOptions {
   const dryRun = argv.includes("--dry-run");
   const dateIdx = argv.indexOf("--date");
   const rawDate =
@@ -103,49 +131,132 @@ function parseCliArgs(argv: string[]): { dryRun: boolean; dateStr: string } {
   const dateStr = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
     ? rawDate
     : localDateStr();
-  return { dryRun, dateStr };
+
+  const forceKinds = new Set<ReportKind>();
+  const forceIdx = argv.indexOf("--force-kinds");
+  if (forceIdx >= 0 && argv[forceIdx + 1]) {
+    for (const part of String(argv[forceIdx + 1]).split(",")) {
+      const k = part.trim() as ReportKind;
+      if (k === "due" || k === "vip" || k === "late") forceKinds.add(k);
+    }
+  }
+
+  const chatIdx = argv.indexOf("--only-chat");
+  const onlyChatId =
+    chatIdx >= 0 && argv[chatIdx + 1] ? String(argv[chatIdx + 1]).trim() : undefined;
+
+  return { dryRun, dateStr, forceKinds, onlyChatId };
 }
 
-async function sendTelegramWithRetry(
-  text: string,
-  vault: LocalSecretsVault,
+async function callTelegramWithRetry(
+  fn: () => Promise<TelegramSendResult>,
   retries = 2,
-): Promise<{ allOk: boolean; anyDelivered: boolean; error?: string }> {
-  const allTargets = getTelegramChatIds(vault);
-  const delivered = new Set<string>();
-  let pending = [...allTargets];
-  let lastError: string | undefined;
-
-  for (let attempt = 0; attempt <= retries && pending.length > 0; attempt++) {
+): Promise<TelegramSendResult> {
+  let last: TelegramSendResult = { ok: false, error: "unknown error" };
+  for (let attempt = 0; attempt <= retries; attempt++) {
     if (attempt > 0) {
       await new Promise((r) => setTimeout(r, 1500 * attempt));
     }
-    const nextPending: string[] = [];
-    for (const chatId of pending) {
-      const res: TelegramSendResult = await sendTelegramAlert(text, vault, {
-        onlyChatId: chatId,
-      });
-      if (res.ok) {
-        delivered.add(chatId);
-      } else {
-        lastError = res.error;
-        nextPending.push(chatId);
-      }
-    }
-    pending = nextPending;
+    last = await fn();
+    if (last.ok) return last;
+  }
+  return last;
+}
+
+async function deliverToChat(
+  chatId: string,
+  dispatch: PendingDispatch,
+  pngBuf: Buffer | null,
+  vault: LocalSecretsVault,
+): Promise<{ ok: boolean; viaPhoto: boolean; error?: string }> {
+  const summaryRes = await callTelegramWithRetry(() =>
+    sendTelegramAlert(dispatch.summaryText, vault, { onlyChatId: chatId }),
+  );
+  if (!summaryRes.ok) {
+    return { ok: false, viaPhoto: false, error: summaryRes.error };
   }
 
-  return {
-    allOk: pending.length === 0,
-    anyDelivered: delivered.size > 0,
-    error: lastError,
-  };
+  if (pngBuf && pngBuf.length > 0) {
+    const caption = `${dispatch.table.title}\n${dispatch.table.subtitle || ""}`.trim();
+    const blob = new Blob([new Uint8Array(pngBuf)], { type: "image/png" });
+    const photoRes = await callTelegramWithRetry(() =>
+      sendTelegramPhoto(blob, caption, vault, { onlyChatId: chatId }),
+    );
+    if (photoRes.ok) {
+      return { ok: true, viaPhoto: true };
+    }
+    log(
+      `Photo send failed for ${dispatch.label} -> ${chatId}, falling back to text:`,
+      photoRes.error,
+    );
+  }
+
+  const blockRes = await callTelegramWithRetry(() =>
+    sendTelegramAlert(dispatch.textBlock, vault, { onlyChatId: chatId }),
+  );
+  if (!blockRes.ok) {
+    return { ok: false, viaPhoto: false, error: blockRes.error };
+  }
+  return { ok: true, viaPhoto: false };
+}
+
+function buildVipDispatches(
+  vip: VipStoppedCustomer[],
+  dateStr: string,
+  allTargets: string[],
+  activeTargets: string[],
+  sentKeys: Set<string>,
+  recipientKeys: Set<string>,
+  forceVip: boolean,
+): PendingDispatch[] {
+  if (vip.length === 0) return [];
+
+  // Group recipients that need the exact same subset of VIP rows so we render
+  // each distinct table image only once.
+  const groups = new Map<
+    string,
+    { chatIds: string[]; items: VipStoppedCustomer[] }
+  >();
+
+  for (const chatId of activeTargets) {
+    const items = vip.filter((c) => {
+      if (forceVip) return true;
+      const key = vipStoppageKey(c.customerName, c.lastPurchaseDate);
+      return !sentKeys.has(key) && !recipientKeys.has(`${chatId}|${key}`);
+    });
+    if (items.length === 0) continue;
+    const sig = items
+      .map((c) => vipStoppageKey(c.customerName, c.lastPurchaseDate))
+      .join("|");
+    const existing = groups.get(sig);
+    if (existing) {
+      existing.chatIds.push(chatId);
+    } else {
+      groups.set(sig, { chatIds: [chatId], items });
+    }
+  }
+
+  const out: PendingDispatch[] = [];
+  for (const { chatIds, items } of groups.values()) {
+    const keys = items.map((c) =>
+      vipStoppageKey(c.customerName, c.lastPurchaseDate),
+    );
+    out.push({
+      label: `vip (${items.length}/${vip.length})`,
+      targetChatIds: chatIds.filter((c) => allTargets.includes(c)),
+      keys,
+      summaryText: formatVipSummaryText(items, dateStr, vip.length),
+      textBlock: formatVipTextBlock(items, dateStr, vip.length),
+      table: buildVipTableSpec(items, dateStr, vip.length),
+    });
+  }
+  return out;
 }
 
 async function main(): Promise<void> {
-  const { dryRun, dateStr } = parseCliArgs(process.argv.slice(2));
+  const opts = parseCliArgs(process.argv.slice(2));
   const vault = loadVaultFromWatcherConfig();
-  if (!vault && !dryRun) {
+  if (!vault && !opts.dryRun) {
     log("Skipped: watcher_telegram.json missing or still contains template placeholders.");
     process.exit(0);
   }
@@ -166,106 +277,170 @@ async function main(): Promise<void> {
 
   const datasets = await engine.getDatasets();
   const effectiveCashflow = datasets.liveCashflow ?? datasets.cashflow;
-  const sentLog = await fetchTelegramSentFromFirestore().catch(() => ({}));
-  const sentKeys = new Set(Object.keys(sentLog));
-  let hasFailure = false;
 
-  // 1) Due-today collection
-  const dueKey = dailySentKey("due", dateStr);
-  const due = selectDueTodayCustomers(effectiveCashflow, dateStr);
-  if (dryRun) {
-    console.log("=== [DRY-RUN] Report 1: Due Today ===");
-    console.log(
-      due.customers.length > 0
-        ? `${formatDueTodaySummaryText(due, dateStr)}\n\n${formatDueTodayTextBlock(due, dateStr)}`
-        : `(none due on ${dateStr})`,
-    );
-  } else if (vault && !sentKeys.has(dueKey) && due.customers.length > 0) {
-    const res1 = await sendTelegramWithRetry(formatDueTodaySummaryText(due, dateStr), vault);
-    if (res1.anyDelivered) {
-      await markTelegramSentInFirestore([dueKey]);
-      const block1 = await sendTelegramWithRetry(formatDueTodayTextBlock(due, dateStr), vault);
-      if (!block1.allOk) {
-        log(`Partial/failed ${dueKey} block:`, block1.error);
-        hasFailure = true;
-      }
-    }
-    if (res1.allOk) {
-      log(`Sent ${dueKey} (${due.customers.length + due.overflowCount} customers)`);
-    } else {
-      log(`Failed ${dueKey}:`, res1.error);
-      hasFailure = true;
-    }
-  }
-
-  // 2) VIP stopped customers
+  const due = selectDueTodayCustomers(effectiveCashflow, opts.dateStr);
   const vip = selectVipStoppedCustomers(
     { salesReports: datasets.sales, cashflow: effectiveCashflow },
-    dateStr,
+    opts.dateStr,
   );
-  const newVip = dryRun ? vip : filterNewVipStopped(vip, sentKeys);
-  if (dryRun) {
-    console.log("\n=== [DRY-RUN] Report 2: VIP Stopped ===");
-    console.log(
-      vip.length > 0
-        ? `${formatVipSummaryText(vip, dateStr, vip.length)}\n\n${formatVipTextBlock(vip, dateStr, vip.length)}`
-        : "(none)",
-    );
-  } else if (vault && newVip.length > 0) {
-    const res2 = await sendTelegramWithRetry(
-      formatVipSummaryText(newVip, dateStr, vip.length),
-      vault,
-    );
-    if (res2.anyDelivered) {
-      await markTelegramSentInFirestore(
-        newVip.map((c) => vipStoppageKey(c.customerName, c.lastPurchaseDate)),
-      );
-      const block2 = await sendTelegramWithRetry(
-        formatVipTextBlock(newVip, dateStr, vip.length),
-        vault,
-      );
-      if (!block2.allOk) {
-        log("Partial/failed VIP block:", block2.error);
-        hasFailure = true;
-      }
-    }
-    if (res2.allOk) {
-      log(`Sent VIP (${newVip.length} new / ${vip.length} total)`);
-    } else {
-      log("Failed VIP:", res2.error);
-      hasFailure = true;
-    }
-  }
-
-  // 3) Late customers
-  const lateKey = dailySentKey("late", dateStr);
   const anomalies = await engine.getAnomalies();
   const late: LateCustomer[] = anomalies
     .map((a) => lateCustomerFromAnomaly(a))
     .filter((c): c is LateCustomer => c !== null);
-  if (dryRun) {
+
+  if (opts.dryRun) {
+    const dryTables: ExportTableSpec[] = [];
+    if (due.customers.length > 0) dryTables.push(buildDueTodayTableSpec(due, opts.dateStr));
+    if (vip.length > 0) dryTables.push(buildVipTableSpec(vip, opts.dateStr, vip.length));
+    if (late.length > 0) dryTables.push(buildLateTableSpec(late, opts.dateStr));
+    const pngs = await renderTableSpecsToPngBuffers(dryTables);
+    let pIdx = 0;
+
+    console.log("=== [DRY-RUN] Report 1: Due Today ===");
+    if (due.customers.length > 0) {
+      const buf = pngs[pIdx++];
+      console.log(formatDueTodaySummaryText(due, opts.dateStr));
+      console.log(`[PNG image: ${buf ? `${buf.length} bytes` : "FAILED -> text fallback"}]`);
+      console.log(formatDueTodayTextBlock(due, opts.dateStr));
+    } else {
+      console.log(`(none due on ${opts.dateStr})`);
+    }
+
+    console.log("\n=== [DRY-RUN] Report 2: VIP Stopped ===");
+    if (vip.length > 0) {
+      const buf = pngs[pIdx++];
+      console.log(formatVipSummaryText(vip, opts.dateStr, vip.length));
+      console.log(`[PNG image: ${buf ? `${buf.length} bytes` : "FAILED -> text fallback"}]`);
+      console.log(formatVipTextBlock(vip, opts.dateStr, vip.length));
+    } else {
+      console.log("(none)");
+    }
+
     console.log("\n=== [DRY-RUN] Report 3: Late Customers ===");
-    console.log(
-      late.length > 0
-        ? `${formatLateSummaryText(late, dateStr)}\n\n${formatLateTextBlock(late, dateStr)}`
-        : "(none)",
+    if (late.length > 0) {
+      const buf = pngs[pIdx++];
+      console.log(formatLateSummaryText(late, opts.dateStr));
+      console.log(`[PNG image: ${buf ? `${buf.length} bytes` : "FAILED -> text fallback"}]`);
+      console.log(formatLateTextBlock(late, opts.dateStr));
+    } else {
+      console.log("(none)");
+    }
+    return;
+  }
+
+  if (!vault) return;
+
+  const allTargets = getTelegramChatIds(vault);
+  const activeTargets = opts.onlyChatId
+    ? allTargets.filter((id) => id === opts.onlyChatId)
+    : allTargets;
+  if (activeTargets.length === 0) {
+    log("No matching Telegram chat IDs configured.");
+    process.exit(1);
+  }
+
+  const deliveryState = await fetchTelegramDeliveryStateFromFirestore().catch(() => ({
+    sent: {},
+    recipientSent: {},
+  }));
+  const sentKeys = new Set(Object.keys(deliveryState.sent));
+  const recipientKeys = new Set(Object.keys(deliveryState.recipientSent));
+
+  const dispatches: PendingDispatch[] = [];
+
+  // 1) Due-today collection
+  const dueKey = dailySentKey("due", opts.dateStr);
+  if (due.customers.length > 0) {
+    const pendingChats = activeTargets.filter(
+      (cid) =>
+        opts.forceKinds.has("due") ||
+        (!sentKeys.has(dueKey) && !recipientKeys.has(`${cid}|${dueKey}`)),
     );
-  } else if (vault && !sentKeys.has(lateKey) && late.length > 0) {
-    const res3 = await sendTelegramWithRetry(formatLateSummaryText(late, dateStr), vault);
-    if (res3.anyDelivered) {
-      await markTelegramSentInFirestore([lateKey]);
-      const block3 = await sendTelegramWithRetry(formatLateTextBlock(late, dateStr), vault);
-      if (!block3.allOk) {
-        log(`Partial/failed ${lateKey} block:`, block3.error);
+    if (pendingChats.length > 0) {
+      dispatches.push({
+        label: dueKey,
+        targetChatIds: pendingChats,
+        keys: [dueKey],
+        summaryText: formatDueTodaySummaryText(due, opts.dateStr),
+        textBlock: formatDueTodayTextBlock(due, opts.dateStr),
+        table: buildDueTodayTableSpec(due, opts.dateStr),
+      });
+    }
+  }
+
+  // 2) VIP stopped customers
+  dispatches.push(
+    ...buildVipDispatches(
+      vip,
+      opts.dateStr,
+      allTargets,
+      activeTargets,
+      sentKeys,
+      recipientKeys,
+      opts.forceKinds.has("vip"),
+    ),
+  );
+
+  // 3) Late customers
+  const lateKey = dailySentKey("late", opts.dateStr);
+  if (late.length > 0) {
+    const pendingChats = activeTargets.filter(
+      (cid) =>
+        opts.forceKinds.has("late") ||
+        (!sentKeys.has(lateKey) && !recipientKeys.has(`${cid}|${lateKey}`)),
+    );
+    if (pendingChats.length > 0) {
+      dispatches.push({
+        label: lateKey,
+        targetChatIds: pendingChats,
+        keys: [lateKey],
+        summaryText: formatLateSummaryText(late, opts.dateStr),
+        textBlock: formatLateTextBlock(late, opts.dateStr),
+        table: buildLateTableSpec(late, opts.dateStr),
+      });
+    }
+  }
+
+  if (dispatches.length === 0) {
+    return;
+  }
+
+  const pngBuffers = await renderTableSpecsToPngBuffers(
+    dispatches.map((d) => d.table),
+  );
+
+  let hasFailure = false;
+  const newDeliveries: Array<{ chatId: string; key: string }> = [];
+  const deliveredSet = new Set(recipientKeys);
+
+  for (let i = 0; i < dispatches.length; i++) {
+    const d = dispatches[i];
+    const pngBuf = pngBuffers[i];
+    for (const chatId of d.targetChatIds) {
+      const res = await deliverToChat(chatId, d, pngBuf, vault);
+      if (res.ok) {
+        log(
+          `Sent ${d.label} -> ${chatId} (${res.viaPhoto ? "photo" : "text-fallback"})`,
+        );
+        for (const k of d.keys) {
+          newDeliveries.push({ chatId, key: k });
+          deliveredSet.add(`${chatId}|${k}`);
+        }
+      } else {
+        log(`Failed ${d.label} -> ${chatId}:`, res.error);
         hasFailure = true;
       }
     }
-    if (res3.allOk) {
-      log(`Sent ${lateKey} (${late.length} customers)`);
-    } else {
-      log(`Failed ${lateKey}:`, res3.error);
-      hasFailure = true;
-    }
+  }
+
+  // Mark global key in `sent` ONLY once EVERY configured chatId has received it.
+  const allKeys = Array.from(new Set(dispatches.flatMap((d) => d.keys)));
+  const globalKeysToMark = allKeys.filter((k) =>
+    allTargets.every((cid) => deliveredSet.has(`${cid}|${k}`)),
+  );
+
+  if (newDeliveries.length > 0 || globalKeysToMark.length > 0) {
+    await markTelegramDeliveriesInFirestore(newDeliveries, globalKeysToMark);
   }
 
   if (hasFailure) {

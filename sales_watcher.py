@@ -769,6 +769,26 @@ def save_eod_state(state):
         log(f"Warning saving EOD state: {e}")
 
 
+def should_preserve_pending_eod_state(state, today_str, latest_sales_dt, sent_log):
+    """Keep an unsent completed prior day's EOD state so PC sleep/off overnight
+    never drops Reports 4 & 5 when the 30m quiet window completes after reboot."""
+    if not isinstance(state, dict):
+        return False
+    prev_date = str(state.get("date") or "")
+    if not prev_date or prev_date >= today_str:
+        return False
+    if f"daily_summary:{prev_date}" in sent_log:
+        return False
+    if state.get("sales_paused") or not state.get("last_sync_ok"):
+        return False
+    return (
+        state.get("synced_report_date") == prev_date
+        and state.get("synced_sales_date") == prev_date
+        and state.get("synced_invoices_date") == prev_date
+        and latest_sales_dt == prev_date
+    )
+
+
 def evaluate_eod_send_readiness(
     state,
     today_str,
@@ -776,27 +796,29 @@ def evaluate_eod_send_readiness(
     latest_sales_dt,
     files_dirty=False,
     min_quiet_seconds=EOD_QUIET_SECONDS,
+    target_date=None,
 ):
     """Pure trigger evaluator for end-of-day Reports 4 & 5.
 
     Fires ONLY at the first stable moment (any hour of the day) when:
-    1. Sales file date, invoices file date, and synced report date all match today.
+    1. Sales file date, invoices file date, and synced report date all match target_date.
     2. Last sync completed cleanly (not paused, sales/inv/push succeeded).
     3. All watched files have remained unchanged for at least min_quiet_seconds (30 min).
     """
+    expected_date = target_date or today_str
     if files_dirty:
         return False, "files_changed_now", float(min_quiet_seconds)
-    if not isinstance(state, dict) or state.get("date") != today_str:
+    if not isinstance(state, dict) or state.get("date") != expected_date:
         return False, "no_sync_today", float(min_quiet_seconds)
     if state.get("sales_paused"):
         return False, "sales_sync_paused", float(min_quiet_seconds)
     if not state.get("last_sync_ok"):
         return False, "sync_incomplete", float(min_quiet_seconds)
-    if state.get("synced_sales_date") != today_str:
+    if state.get("synced_sales_date") != expected_date:
         return False, f"sales_date_mismatch:{state.get('synced_sales_date')}", 0.0
-    if state.get("synced_invoices_date") != today_str:
+    if state.get("synced_invoices_date") != expected_date:
         return False, f"invoices_date_mismatch:{state.get('synced_invoices_date')}", 0.0
-    if state.get("synced_report_date") != today_str or latest_sales_dt != today_str:
+    if state.get("synced_report_date") != expected_date or latest_sales_dt != expected_date:
         return False, f"report_date_mismatch:{latest_sales_dt}", 0.0
     quiet_since = float(state.get("quiet_since_ts") or 0.0)
     if quiet_since <= 0:
@@ -809,8 +831,9 @@ def evaluate_eod_send_readiness(
 
 def maybe_run_eod_telegram(eod_state, today_str, now_ts, latest_sales_dt, files_dirty=False):
     """Dispatches Reports 4 & 5 once per day once 30m file stability holds."""
+    target_date = str(eod_state.get("date") or today_str)
     sent = load_alert_sent_log()
-    if f"daily_summary:{today_str}" in sent:
+    if f"daily_summary:{target_date}" in sent:
         return eod_state
     ready, reason, remaining = evaluate_eod_send_readiness(
         eod_state,
@@ -818,13 +841,14 @@ def maybe_run_eod_telegram(eod_state, today_str, now_ts, latest_sales_dt, files_
         now_ts=now_ts,
         latest_sales_dt=latest_sales_dt,
         files_dirty=files_dirty,
+        target_date=target_date,
     )
     if not ready:
         if eod_state.get("last_logged_reason") != reason:
             if reason == "waiting_quiet_window":
                 mins = int((remaining + 59) // 60)
                 log(
-                    f"End-of-day data ready for {today_str}; waiting {mins} min "
+                    f"End-of-day data ready for {target_date}; waiting {mins} min "
                     "of watched-file quietness (30m rule) before sending Telegram."
                 )
             elif reason != "no_sync_today":
@@ -872,8 +896,11 @@ def run_once(force=False):
         max_watched_mtime = max(all_mtimes) if all_mtimes else 0.0
         now_ts = time.time()
 
+        latest_dt = latest_sales_report_date()
         eod_state = load_eod_state()
-        if eod_state.get("date") != today_str:
+        if eod_state.get("date") != today_str and not should_preserve_pending_eod_state(
+            eod_state, today_str, latest_dt, load_alert_sent_log()
+        ):
             eod_state = {
                 "date": today_str,
                 "last_sales_ok": False,
@@ -950,7 +977,10 @@ def run_once(force=False):
             eod_state["sales_paused"] = bool(sales_paused)
             eod_state["last_sales_ok"] = bool(sales_ok and not sales_paused)
             if sales_ok and not sales_paused and sync_meta:
-                eod_state["synced_report_date"] = str(sync_meta.get("reportDate") or "")
+                rep_dt = str(sync_meta.get("reportDate") or "")
+                if rep_dt == today_str:
+                    eod_state["date"] = today_str
+                eod_state["synced_report_date"] = rep_dt
                 eod_state["synced_sales_date"] = str(sync_meta.get("collectionsFileDate") or "")
                 eod_state["synced_invoices_date"] = str(sync_meta.get("invoiceFileDate") or "")
             else:

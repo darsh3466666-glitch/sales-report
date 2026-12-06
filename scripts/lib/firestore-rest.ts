@@ -215,11 +215,12 @@ export async function loadWatcherLiveState(): Promise<WatcherLiveState> {
   };
 }
 
-export async function fetchTelegramSentFromFirestore(): Promise<
-  Record<string, { sentAt: string }>
-> {
-  const doc = await fetchFirestoreDoc("ai_settings", "telegram_sent");
-  const raw = doc?.sent;
+export interface TelegramDeliveryState {
+  sent: Record<string, { sentAt: string }>;
+  recipientSent: Record<string, { sentAt: string }>;
+}
+
+function decodeSentMap(raw: unknown): Record<string, { sentAt: string }> {
   if (!raw || typeof raw !== "object") return {};
   const out: Record<string, { sentAt: string }> = {};
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
@@ -229,18 +230,55 @@ export async function fetchTelegramSentFromFirestore(): Promise<
   return out;
 }
 
+function pruneSentMap(
+  map: Record<string, { sentAt: string }>,
+  maxEntries: number,
+): Record<string, { sentAt: string }> {
+  const entries = Object.entries(map).sort((a, b) =>
+    b[1].sentAt.localeCompare(a[1].sentAt),
+  );
+  return Object.fromEntries(entries.slice(0, maxEntries));
+}
+
+export async function fetchTelegramDeliveryStateFromFirestore(): Promise<TelegramDeliveryState> {
+  const doc = await fetchFirestoreDoc("ai_settings", "telegram_sent");
+  return {
+    sent: decodeSentMap(doc?.sent),
+    recipientSent: decodeSentMap(doc?.recipientSent),
+  };
+}
+
+export async function fetchTelegramSentFromFirestore(): Promise<
+  Record<string, { sentAt: string }>
+> {
+  const state = await fetchTelegramDeliveryStateFromFirestore();
+  return state.sent;
+}
+
+export async function markTelegramDeliveriesInFirestore(
+  deliveries: Array<{ chatId: string; key: string }>,
+  globalKeysToMark: string[],
+): Promise<boolean> {
+  if (deliveries.length === 0 && globalKeysToMark.length === 0) return true;
+  const existing = await fetchTelegramDeliveryStateFromFirestore();
+  const nowIso = new Date().toISOString();
+  const mergedSent = { ...existing.sent };
+  const mergedRecipient = { ...existing.recipientSent };
+  for (const d of deliveries) {
+    mergedRecipient[`${d.chatId}|${d.key}`] = { sentAt: nowIso };
+  }
+  for (const k of globalKeysToMark) {
+    mergedSent[k] = { sentAt: nowIso };
+  }
+  return patchFirestoreDoc("ai_settings", "telegram_sent", {
+    sent: pruneSentMap(mergedSent, 400),
+    recipientSent: pruneSentMap(mergedRecipient, 800),
+    updatedAt: nowIso,
+  });
+}
+
 export async function markTelegramSentInFirestore(
   keys: string[],
 ): Promise<boolean> {
-  if (keys.length === 0) return true;
-  const existing = await fetchTelegramSentFromFirestore();
-  const nowIso = new Date().toISOString();
-  const merged = { ...existing };
-  for (const k of keys) {
-    merged[k] = { sentAt: nowIso };
-  }
-  return patchFirestoreDoc("ai_settings", "telegram_sent", {
-    sent: merged,
-    updatedAt: nowIso,
-  });
+  return markTelegramDeliveriesInFirestore([], keys);
 }
