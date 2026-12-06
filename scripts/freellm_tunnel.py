@@ -280,7 +280,8 @@ class CorsProxyHandler(http.server.BaseHTTPRequestHandler):
             if val:
                 forward_headers[h] = val
 
-        last_err = None
+        errors: list[str] = []
+        saw_timeout = False
         for upstream in UPSTREAM_TARGETS:
             target_url = f"{upstream}{self.path}"
             req = urllib.request.Request(
@@ -290,7 +291,7 @@ class CorsProxyHandler(http.server.BaseHTTPRequestHandler):
                 method=method,
             )
             try:
-                with urllib.request.urlopen(req, timeout=60) as resp:
+                with urllib.request.urlopen(req, timeout=180) as resp:
                     resp_body = resp.read()
                     self.send_response(resp.status)
                     self._send_cors_headers()
@@ -314,19 +315,31 @@ class CorsProxyHandler(http.server.BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(err_body)
                 return
+            except TimeoutError as exc:
+                saw_timeout = True
+                errors.append(f"{upstream}: timeout ({exc})")
+                # Do not fall through to secondary port when primary timed out
+                break
             except Exception as exc:
-                last_err = exc
+                msg = str(exc)
+                if "timed out" in msg.lower():
+                    saw_timeout = True
+                    errors.append(f"{upstream}: timeout ({msg})")
+                    break
+                errors.append(f"{upstream}: {msg}")
                 continue
 
+        joined_err = "; ".join(errors) if errors else "unknown error"
+        log(f"Upstream error on {self.path}: {joined_err}")
         err_payload = json.dumps(
             {
                 "error": {
-                    "message": f"FreeLLMAPI local upstream unreachable ({last_err})",
-                    "type": "upstream_unavailable",
+                    "message": f"FreeLLMAPI local upstream unreachable ({joined_err})",
+                    "type": "upstream_timeout" if saw_timeout else "upstream_unavailable",
                 }
             }
         ).encode("utf-8")
-        self.send_response(502)
+        self.send_response(504 if saw_timeout else 502)
         self._send_cors_headers()
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(err_payload)))

@@ -83,6 +83,7 @@ export function userPromptHasWriteIntent(prompt: string): boolean {
 }
 
 const REQUEST_TIMEOUT_MS = 45_000;
+const FREELLM_REQUEST_TIMEOUT_MS = 120_000;
 
 function supportsGeminiThinking(model: string): boolean {
   const m = model.toLowerCase();
@@ -222,9 +223,33 @@ interface CloudCandidate {
   baseUrl: string;
 }
 
+function isValidHttpUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+async function isLocalProxyReachable(localBaseUrl: string): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  try {
+    const healthUrl = `${localBaseUrl.replace(/\/v1\/?$/, "")}/health`;
+    const res = await fetch(healthUrl, {
+      method: "GET",
+      signal: AbortSignal.timeout(400),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 function expandCloudCandidates(
   vault: LocalSecretsVault,
   liveTunnelUrl?: string | null,
+  preferLocalProxy = false,
 ): CloudCandidate[] {
   const pool = buildOrderedCloudPool(vault);
   const candidates: CloudCandidate[] = [];
@@ -249,18 +274,23 @@ function expandCloudCandidates(
         if (!urls.includes(canonicalLocalProxy)) {
           urls.push(canonicalLocalProxy);
         }
-        if (localProxy && !urls.includes(localProxy)) {
+        if (localProxy && isValidHttpUrl(localProxy) && !urls.includes(localProxy)) {
           urls.push(localProxy);
         }
       };
 
-      if (isLocalOrigin) {
+      if (isLocalOrigin || preferLocalProxy) {
         pushLocalFallbacks();
       }
-      if (customUrl && !isLocalhostUrl(customUrl) && !urls.includes(customUrl)) {
+      if (
+        customUrl &&
+        isValidHttpUrl(customUrl) &&
+        !isLocalhostUrl(customUrl) &&
+        !urls.includes(customUrl)
+      ) {
         urls.push(customUrl);
       }
-      if (liveTunnelUrl && !urls.includes(liveTunnelUrl)) {
+      if (liveTunnelUrl && isValidHttpUrl(liveTunnelUrl) && !urls.includes(liveTunnelUrl)) {
         urls.push(liveTunnelUrl);
       }
       pushLocalFallbacks();
@@ -290,12 +320,17 @@ async function runWithCloudAutoFailover<T>(
   const pool = buildOrderedCloudPool(vault);
   let liveTunnelUrl: string | null =
     getLocalFreellmTunnelUrl()?.url ?? null;
+  let preferLocalProxy = false;
   if (pool.some((k) => k.provider === "freellmapi")) {
-    const fetched = await fetchFreellmTunnelUrl().catch(() => null);
+    const [fetched, localOk] = await Promise.all([
+      fetchFreellmTunnelUrl().catch(() => null),
+      isLocalProxyReachable("http://127.0.0.1:31416/v1"),
+    ]);
     if (fetched?.url) liveTunnelUrl = fetched.url;
+    preferLocalProxy = localOk;
   }
 
-  const candidates = expandCloudCandidates(vault, liveTunnelUrl);
+  const candidates = expandCloudCandidates(vault, liveTunnelUrl, preferLocalProxy);
   const deadApiKeys = new Set<string>();
   let lastError: LlmClientError | null = null;
   let sawFreeLlm = false;
@@ -490,7 +525,11 @@ async function callOpenAiChat(
         ...(allowReasoning ? { reasoning_effort: "high" } : {}),
         ...(tools && tools.length > 0 ? { tools, tool_choice: "auto" } : {}),
       }),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(
+        entry.provider === "freellmapi"
+          ? FREELLM_REQUEST_TIMEOUT_MS
+          : REQUEST_TIMEOUT_MS,
+      ),
     });
   } catch (err) {
     throw classifyError(err);
@@ -1022,7 +1061,11 @@ export async function fetchTelegramChatId(botToken: string): Promise<{
       `https://api.telegram.org/bot${encodeURIComponent(token)}/getUpdates?limit=25`,
       {
         method: "GET",
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(
+        entry.provider === "freellmapi"
+          ? FREELLM_REQUEST_TIMEOUT_MS
+          : REQUEST_TIMEOUT_MS,
+      ),
       },
     );
     if (!res.ok) {
@@ -1130,7 +1173,11 @@ async function postTelegramMessage(
           "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
         },
         body: body.toString(),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(
+        entry.provider === "freellmapi"
+          ? FREELLM_REQUEST_TIMEOUT_MS
+          : REQUEST_TIMEOUT_MS,
+      ),
       },
     );
     if (!res.ok) {
@@ -1161,7 +1208,11 @@ async function postTelegramPhoto(
       {
         method: "POST",
         body: form,
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(
+        entry.provider === "freellmapi"
+          ? FREELLM_REQUEST_TIMEOUT_MS
+          : REQUEST_TIMEOUT_MS,
+      ),
       },
     );
     if (!res.ok) {

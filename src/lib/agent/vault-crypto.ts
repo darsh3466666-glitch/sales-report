@@ -300,7 +300,20 @@ function normalizeSingleEntry(
     inferred?.provider ?? rawProv ?? "gemini";
 
   let baseUrl = String(raw.baseUrl ?? "").trim();
-  if (!baseUrl || (inferred && baseUrl.includes("api.openai.com") && inferred.baseUrl !== baseUrl)) {
+  const isParseableUrl = (() => {
+    try {
+      const parsed = new URL(baseUrl);
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
+  })();
+  if (
+    !baseUrl ||
+    !isParseableUrl ||
+    (provider === "freellmapi" && isLocalhostUrl(baseUrl)) ||
+    (inferred && baseUrl.includes("api.openai.com") && inferred.baseUrl !== baseUrl)
+  ) {
     baseUrl = inferred?.baseUrl ?? defaultBaseUrlForProvider(provider);
   }
 
