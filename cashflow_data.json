@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-06",
-  "generatedAt": "2026-12-06T13:21:05.221714",
+  "generatedAt": "2026-12-06T13:43:13.915768",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
@@ -2732,8 +2732,8 @@
     {
       "customerName": "خميس محمد يتيم (قيصر)",
       "currentBalance": 9000.0,
-      "dueDate": "2027-01-04",
-      "notes": "بلاغ ا احمد",
+      "dueDate": "2027-02-04",
+      "notes": "شهرين بلاغ ا احمد",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -5324,6 +5324,20 @@
       "description": "نقدي",
       "type": "كاش",
       "date": "2026-12-06"
+    },
+    {
+      "receipt": "live_2026-12-06_9",
+      "amount": 850.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-06"
+    },
+    {
+      "receipt": "live_2026-12-06_10",
+      "amount": 140000.0,
+      "description": "ابو حمزه",
+      "type": "كاش",
+      "date": "2026-12-06"
     }
   ],
   "customers": [
@@ -6131,11 +6145,11 @@
       "currentBalance": 9000.0,
       "expectedAmount": 0.0,
       "collectedFromSheet": 0.0,
-      "dueDate": "2027-01-04",
+      "dueDate": "2027-02-04",
       "rate": 0.0,
       "status": "لم يسدد",
       "remaining": 0.0,
-      "notes": "بلاغ ا احمد",
+      "notes": "شهرين بلاغ ا احمد",
       "isPinned": false,
       "index": 58
     },
