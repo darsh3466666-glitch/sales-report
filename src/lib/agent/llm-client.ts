@@ -240,12 +240,22 @@ function expandCloudCandidates(
       const urls: string[] = [];
       const customUrl = (entry.baseUrl || "").trim().replace(/\/+$/, "");
       const localProxy = DEFAULT_FREELLM_BASE_URL.replace(/\/+$/, "");
+      const canonicalLocalProxy = "http://127.0.0.1:31416/v1";
       const isLocalOrigin =
         typeof window !== "undefined" &&
         isLocalhostUrl(window.location?.hostname);
 
-      if (isLocalOrigin && !urls.includes(localProxy)) {
-        urls.push(localProxy);
+      const pushLocalFallbacks = () => {
+        if (!urls.includes(canonicalLocalProxy)) {
+          urls.push(canonicalLocalProxy);
+        }
+        if (localProxy && !urls.includes(localProxy)) {
+          urls.push(localProxy);
+        }
+      };
+
+      if (isLocalOrigin) {
+        pushLocalFallbacks();
       }
       if (customUrl && !isLocalhostUrl(customUrl) && !urls.includes(customUrl)) {
         urls.push(customUrl);
@@ -253,9 +263,7 @@ function expandCloudCandidates(
       if (liveTunnelUrl && !urls.includes(liveTunnelUrl)) {
         urls.push(liveTunnelUrl);
       }
-      if (!urls.includes(localProxy)) {
-        urls.push(localProxy);
-      }
+      pushLocalFallbacks();
       for (const baseUrl of urls) {
         for (const model of models) {
           candidates.push({ entry, model, baseUrl });

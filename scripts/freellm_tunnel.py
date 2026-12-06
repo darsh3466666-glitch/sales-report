@@ -52,6 +52,7 @@ PROXY_HOST = "127.0.0.1"
 PROXY_PORT = 31416
 UPSTREAM_TARGETS = ["http://127.0.0.1:31415", "http://127.0.0.1:3001"]
 TRYCLOUDFLARE_RE = re.compile(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com")
+LOCALHOSTRUN_RE = re.compile(r"https://[a-zA-Z0-9.-]+\.lhr\.life\b")
 
 
 def log(msg: str) -> None:
@@ -98,7 +99,23 @@ def find_cloudflared() -> str | None:
     return None
 
 
-def push_tunnel_url_to_firestore(tunnel_base_url: str) -> bool:
+def find_ssh() -> str | None:
+    which = shutil.which("ssh")
+    if which and os.path.exists(which):
+        return which
+    win_ssh = os.path.join(
+        os.environ.get("SystemRoot", r"C:\Windows"),
+        "System32",
+        "OpenSSH",
+        "ssh.exe",
+    )
+    return win_ssh if os.path.exists(win_ssh) else None
+
+
+def push_tunnel_url_to_firestore(
+    tunnel_base_url: str,
+    source: str = "cloudflared_quick_tunnel",
+) -> bool:
     if not os.path.exists(FIREBASE_CFG_FILE):
         log("firebase-applet-config.json not found; cannot publish tunnel URL.")
         return False
@@ -117,7 +134,7 @@ def push_tunnel_url_to_firestore(tunnel_base_url: str) -> bool:
             "fields": {
                 "url": {"stringValue": f"{tunnel_base_url.rstrip('/')}/v1"},
                 "updatedAt": {"stringValue": now_iso},
-                "source": {"stringValue": "cloudflared_quick_tunnel"},
+                "source": {"stringValue": source},
             }
         }
         data = json.dumps(payload).encode("utf-8")
@@ -129,7 +146,7 @@ def push_tunnel_url_to_firestore(tunnel_base_url: str) -> bool:
         )
         with urllib.request.urlopen(req, timeout=10) as res:
             if 200 <= res.status < 300:
-                log(f"Published live tunnel URL to Firestore: {tunnel_base_url}/v1")
+                log(f"Published live tunnel URL to Firestore ({source}): {tunnel_base_url}/v1")
                 return True
     except Exception as e:
         log(f"Warning pushing tunnel URL to Firestore: {e}")
@@ -358,15 +375,17 @@ def start_cors_proxy() -> ThreadingCorsServer:
     return server
 
 
-def cleanup_orphan_cloudflared() -> None:
-    """Terminates any stale cloudflared quick-tunnel bound to our local proxy port."""
+def cleanup_orphan_tunnels() -> None:
+    """Terminates any stale cloudflared or ssh tunnels bound to our local proxy port."""
     if os.name != "nt":
         return
     try:
         cmd = (
             "Get-CimInstance Win32_Process | "
-            f"Where-Object {{ $_.Name -like '*cloudflared*' -and $_.CommandLine -like '*:{PROXY_PORT}*' }} | "
-            "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+            f"Where-Object {{ "
+            f"($_.Name -like '*cloudflared*' -and $_.CommandLine -like '*:{PROXY_PORT}*') -or "
+            f"($_.Name -like 'ssh*' -and $_.CommandLine -like '*127.0.0.1:{PROXY_PORT}*' -and $_.CommandLine -like '*localhost.run*') "
+            "} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
         )
         subprocess.run(
             ["powershell.exe", "-NoProfile", "-Command", cmd],
@@ -376,6 +395,56 @@ def cleanup_orphan_cloudflared() -> None:
         )
     except Exception:
         pass
+
+
+def run_tunnel_process(
+    cmd: list[str],
+    url_regex: re.Pattern[str],
+    source_name: str,
+    label: str,
+) -> tuple[int, float, str | None, bool, str]:
+    """Starts a tunnel subprocess, publishes its first HTTPS URL to Firestore, and waits for exit."""
+    log(f"Starting {label} ...")
+    flags = CREATE_NO_WINDOW if os.name == "nt" else 0
+    started_at = time.time()
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        bufsize=1,
+        creationflags=flags,
+    )
+
+    published_url: str | None = None
+    saw_rate_limit = False
+    last_line = ""
+    try:
+        assert proc.stdout is not None
+        while True:
+            line = proc.stdout.readline()
+            if not line:
+                break
+            stripped = line.strip()
+            if stripped:
+                last_line = stripped
+            if "429" in line or "Too Many Requests" in line:
+                saw_rate_limit = True
+            m = url_regex.search(line)
+            if m:
+                candidate_url = m.group(0)
+                if candidate_url != published_url:
+                    published_url = candidate_url
+                    push_tunnel_url_to_firestore(published_url, source=source_name)
+    except Exception as e:
+        log(f"Error reading {label} output: {e}")
+
+    code = proc.wait()
+    uptime = time.time() - started_at
+    return code, uptime, published_url, saw_rate_limit, last_line
 
 
 def main() -> None:
@@ -414,66 +483,93 @@ def main() -> None:
     threading.Thread(target=heartbeat_loop, daemon=True).start()
     threading.Thread(target=source_index_loop, daemon=True).start()
 
-    backoff_seconds = 5
+    cf_backoff = 5
+    cf_cooldown_until = 0.0
+    ssh_backoff = 5
+
     while not stop_flag.is_set():
+        now = time.time()
         cf_bin = find_cloudflared()
-        if not cf_bin:
-            log("cloudflared.exe not found yet; waiting 15s...")
-            stop_flag.wait(15)
+
+        if cf_bin and now >= cf_cooldown_until:
+            cleanup_orphan_tunnels()
+            code, uptime, published_url, saw_rate_limit, last_line = run_tunnel_process(
+                [
+                    cf_bin,
+                    "tunnel",
+                    "--url",
+                    f"http://{PROXY_HOST}:{PROXY_PORT}",
+                    "--protocol",
+                    "http2",
+                    "--no-autoupdate",
+                ],
+                TRYCLOUDFLARE_RE,
+                "cloudflared_quick_tunnel",
+                f"cloudflared Quick Tunnel (http2) via {cf_bin}",
+            )
+            if published_url and uptime >= 30:
+                cf_backoff = 5
+                cf_cooldown_until = 0.0
+                log(f"cloudflared exited with code {code}; restarting in 5s...")
+                stop_flag.wait(5)
+                continue
+
+            if saw_rate_limit:
+                cf_backoff = min(1800, max(300, cf_backoff * 2))
+            else:
+                cf_backoff = min(300, max(15, cf_backoff * 2))
+            cf_cooldown_until = time.time() + cf_backoff
+            detail = f" ({last_line})" if (not published_url and last_line) else ""
+            log(
+                f"cloudflared exited with code {code}{detail}; "
+                f"cooling down for {cf_backoff}s and trying SSH tunnel fallback..."
+            )
+
+        ssh_bin = find_ssh()
+        if ssh_bin:
+            cleanup_orphan_tunnels()
+            null_known_hosts = "NUL" if os.name == "nt" else "/dev/null"
+            code, uptime, published_url, _, last_line = run_tunnel_process(
+                [
+                    ssh_bin,
+                    "-o",
+                    "StrictHostKeyChecking=no",
+                    "-o",
+                    f"UserKnownHostsFile={null_known_hosts}",
+                    "-o",
+                    "BatchMode=yes",
+                    "-o",
+                    "ConnectTimeout=15",
+                    "-o",
+                    "ServerAliveInterval=30",
+                    "-o",
+                    "ServerAliveCountMax=3",
+                    "-o",
+                    "ExitOnForwardFailure=yes",
+                    "-R",
+                    f"80:{PROXY_HOST}:{PROXY_PORT}",
+                    "nokey@localhost.run",
+                    "--",
+                    "--output",
+                    "json",
+                ],
+                LOCALHOSTRUN_RE,
+                "localhost_run_ssh",
+                f"localhost.run SSH fallback tunnel via {ssh_bin}",
+            )
+            if published_url and uptime >= 30:
+                ssh_backoff = 5
+            else:
+                ssh_backoff = min(120, max(5, ssh_backoff * 2))
+            detail = f" ({last_line})" if (not published_url and last_line) else ""
+            wait_s = 5 if time.time() >= cf_cooldown_until else ssh_backoff
+            log(f"localhost.run SSH tunnel exited with code {code}{detail}; next step in {wait_s}s...")
+            stop_flag.wait(wait_s)
             continue
 
-        cleanup_orphan_cloudflared()
-        log(f"Starting cloudflared Quick Tunnel (http2) via {cf_bin} ...")
-        flags = CREATE_NO_WINDOW if os.name == "nt" else 0
-        started_at = time.time()
-        proc = subprocess.Popen(
-            [
-                cf_bin,
-                "tunnel",
-                "--url",
-                f"http://{PROXY_HOST}:{PROXY_PORT}",
-                "--protocol",
-                "http2",
-                "--no-autoupdate",
-            ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            creationflags=flags,
-        )
-
-        published_url = None
-        saw_rate_limit = False
-        last_line = ""
-        try:
-            assert proc.stdout is not None
-            for line in proc.stdout:
-                stripped = line.strip()
-                if stripped:
-                    last_line = stripped
-                if "429" in line or "Too Many Requests" in line:
-                    saw_rate_limit = True
-                m = TRYCLOUDFLARE_RE.search(line)
-                if m and not published_url:
-                    published_url = m.group(0)
-                    push_tunnel_url_to_firestore(published_url)
-        except Exception as e:
-            log(f"Error reading cloudflared output: {e}")
-
-        code = proc.wait()
-        uptime = time.time() - started_at
-        if published_url and uptime >= 30:
-            backoff_seconds = 5
-        elif saw_rate_limit:
-            backoff_seconds = min(600, max(90, backoff_seconds * 2))
-        else:
-            backoff_seconds = min(120, max(5, backoff_seconds * 2))
-
-        detail = f" ({last_line})" if (not published_url and last_line) else ""
-        log(f"cloudflared exited with code {code}{detail}; restarting in {backoff_seconds}s...")
-        stop_flag.wait(backoff_seconds)
+        wait_s = max(5, min(60, int(cf_cooldown_until - time.time()))) if cf_bin else 15
+        log(f"No tunnel binary ready yet; waiting {wait_s}s...")
+        stop_flag.wait(wait_s)
 
 
 if __name__ == "__main__":

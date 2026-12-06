@@ -855,7 +855,7 @@ export function AgentSettingsTab() {
                   OpenAI-Compatible (OpenAI / DeepSeek / Endpoint مخصص)
                 </option>
                 <option value="freellmapi">
-                  FreeLLMAPI — خادم محلي أو رابط Tunnel (localhost:3001)
+                  FreeLLMAPI — خادم محلي أو رابط Tunnel (127.0.0.1:31416)
                 </option>
               </select>
             </div>

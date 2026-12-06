@@ -91,11 +91,7 @@ async function resolveSourceDbBaseUrls(): Promise<string[]> {
       urls.unshift(clean);
     }
   }
-  if (
-    typeof window !== "undefined" &&
-    (window.location.hostname === "localhost" ||
-      window.location.hostname === "127.0.0.1")
-  ) {
+  if (typeof window !== "undefined" && !urls.includes(LOCAL_PROXY_FALLBACK)) {
     urls.push(LOCAL_PROXY_FALLBACK);
   }
   return urls;
