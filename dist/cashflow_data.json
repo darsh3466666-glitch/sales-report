@@ -1,12 +1,12 @@
 {
   "reportDate": "2026-12-07",
-  "generatedAt": "2026-12-07T15:41:18.117865",
+  "generatedAt": "2026-12-07T15:49:33.040570",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
   "totalExpected": 7271654.0,
   "totalCollected": 11580.0,
-  "customerCount": 57,
+  "customerCount": 58,
   "remainingToTarget": 3988420.0,
   "collectionRate": 0.0015924850109754946,
   "masterCustomerNames": [
@@ -5434,7 +5434,35 @@
       "receipt": "live_2026-12-07_6",
       "amount": 38600.0,
       "description": "محمد ابو فهد",
-      "type": "ب مصر",
+      "type": "زراعي",
+      "date": "2026-12-07"
+    },
+    {
+      "receipt": "live_2026-12-07_7",
+      "amount": 9500.0,
+      "description": "عمران",
+      "type": "كاش",
+      "date": "2026-12-07"
+    },
+    {
+      "receipt": "live_2026-12-07_8",
+      "amount": 25000.0,
+      "description": "احمد سلامه",
+      "type": "كاش",
+      "date": "2026-12-07"
+    },
+    {
+      "receipt": "live_2026-12-07_9",
+      "amount": 28000.0,
+      "description": "محمود دبور",
+      "type": "كاش",
+      "date": "2026-12-07"
+    },
+    {
+      "receipt": "live_2026-12-07_10",
+      "amount": 12000.0,
+      "description": "قرني احمد محمد",
+      "type": "كاش",
       "date": "2026-12-07"
     }
   ],
@@ -6112,6 +6140,20 @@
       "index": 48
     },
     {
+      "customerName": "قرنى احمد محمد حسين (كمال علوى)",
+      "normalizedName": "قرني احمد محمد حسين كمال علوي",
+      "currentBalance": 51320.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-15",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "باخد علف واسدد القديم",
+      "isPinned": false,
+      "index": 49
+    },
+    {
       "customerName": "ابراهيم عبدالمولى - الهداهدة",
       "normalizedName": "ابراهيم عبدالمولي الهداهده",
       "currentBalance": 840.0,
@@ -6123,7 +6165,7 @@
       "remaining": 0.0,
       "notes": "بلاغ ا احمد",
       "isPinned": false,
-      "index": 49
+      "index": 50
     },
     {
       "customerName": "احمد سلامه (حلوان)",
@@ -6137,7 +6179,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 50
+      "index": 51
     },
     {
       "customerName": "علي سيد - الخواجات",
@@ -6151,7 +6193,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 51
+      "index": 52
     },
     {
       "customerName": "جمعه محمد (مصطفى الصعيدي)",
@@ -6165,7 +6207,7 @@
       "remaining": 0.0,
       "notes": "اخر الشهر 2/12/2026",
       "isPinned": false,
-      "index": 52
+      "index": 53
     },
     {
       "customerName": "حسام عدلي عبود(قيصر)",
@@ -6179,7 +6221,7 @@
       "remaining": 0.0,
       "notes": "انهردة اخر النهار  25/11/2026",
       "isPinned": false,
-      "index": 53
+      "index": 54
     },
     {
       "customerName": "صابر مصطفى محمد",
@@ -6193,7 +6235,7 @@
       "remaining": 0.0,
       "notes": "مطالبة يوميا",
       "isPinned": false,
-      "index": 54
+      "index": 55
     },
     {
       "customerName": "خميس محمد يتيم (قيصر)",
@@ -6207,7 +6249,7 @@
       "remaining": 0.0,
       "notes": "شهرين بلاغ ا احمد",
       "isPinned": false,
-      "index": 55
+      "index": 56
     },
     {
       "customerName": "عمر مدحت يوسف (الحموى)",
@@ -6221,7 +6263,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 56
+      "index": 57
     },
     {
       "customerName": "علي العمده - كورنيش المعادي",
@@ -6235,7 +6277,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 57
+      "index": 58
     }
   ]
 }
