@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-07",
-  "generatedAt": "2026-12-07T14:21:24.934312",
+  "generatedAt": "2026-12-07T14:22:33.362855",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
@@ -1526,8 +1526,8 @@
     {
       "customerName": "احمد سعد (السحابه)",
       "currentBalance": 72285.0,
-      "dueDate": "2026-12-07",
-      "notes": "اسبوع بلاغ محمد شعبان",
+      "dueDate": "2026-12-08",
+      "notes": "احمد سعد هيبعت 15000وهيحول 5000بكره",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -5951,20 +5951,6 @@
       "index": 38
     },
     {
-      "customerName": "احمد سعد (السحابه)",
-      "normalizedName": "احمد سعد السحابه",
-      "currentBalance": 72285.0,
-      "expectedAmount": 72285.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-07",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 72285.0,
-      "notes": "اسبوع بلاغ محمد شعبان",
-      "isPinned": false,
-      "index": 39
-    },
-    {
       "customerName": "الحمد للاعلاف",
       "normalizedName": "الحمد للاعلاف",
       "currentBalance": 40200.0,
@@ -5976,7 +5962,7 @@
       "remaining": 40200.0,
       "notes": "لو محمولش نزله ل ا علي",
       "isPinned": false,
-      "index": 40
+      "index": 39
     },
     {
       "customerName": "جمال مختار - قمن العروس",
@@ -5990,7 +5976,7 @@
       "remaining": 25.0,
       "notes": "الاثتين 7/12/2026",
       "isPinned": false,
-      "index": 41
+      "index": 40
     },
     {
       "customerName": "الحاج /شريف الديب - البحيرة",
@@ -6003,6 +5989,20 @@
       "status": "لم يسدد",
       "remaining": 129600.0,
       "notes": "كل ١٥ يوم هيحول 50 الف من العلف اللي هياخده  اتصال من مصطفى",
+      "isPinned": false,
+      "index": 41
+    },
+    {
+      "customerName": "احمد سعد (السحابه)",
+      "normalizedName": "احمد سعد السحابه",
+      "currentBalance": 72285.0,
+      "expectedAmount": 72285.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-08",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 72285.0,
+      "notes": "احمد سعد هيبعت 15000وهيحول 5000بكره",
       "isPinned": false,
       "index": 42
     },
