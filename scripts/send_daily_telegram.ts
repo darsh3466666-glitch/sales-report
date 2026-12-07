@@ -169,14 +169,14 @@ async function deliverToChat(
   pngBuf: Buffer | null,
   vault: LocalSecretsVault,
 ): Promise<{ ok: boolean; viaPhoto: boolean; error?: string }> {
-  const summaryRes = await callTelegramWithRetry(() =>
-    sendTelegramAlert(dispatch.summaryText, vault, { onlyChatId: chatId }),
-  );
-  if (!summaryRes.ok) {
-    return { ok: false, viaPhoto: false, error: summaryRes.error };
-  }
-
   if (pngBuf && pngBuf.length > 0) {
+    const summaryRes = await callTelegramWithRetry(() =>
+      sendTelegramAlert(dispatch.summaryText, vault, { onlyChatId: chatId }),
+    );
+    if (!summaryRes.ok) {
+      return { ok: false, viaPhoto: false, error: summaryRes.error };
+    }
+
     const caption = `${dispatch.table.title}\n${dispatch.table.subtitle || ""}`.trim();
     const blob = new Blob([new Uint8Array(pngBuf)], { type: "image/png" });
     const photoRes = await callTelegramWithRetry(() =>
@@ -339,10 +339,19 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const deliveryState = await fetchTelegramDeliveryStateFromFirestore().catch(() => ({
-    sent: {},
-    recipientSent: {},
-  }));
+  let deliveryState: {
+    sent: Record<string, { sentAt: string }>;
+    recipientSent: Record<string, { sentAt: string }>;
+  };
+  try {
+    deliveryState = await fetchTelegramDeliveryStateFromFirestore({ strict: true });
+  } catch (err) {
+    log(
+      "Aborting send: could not read Firestore telegram_sent state (prevents duplicate VIP/daily sends):",
+      err instanceof Error ? err.message : String(err),
+    );
+    process.exit(1);
+  }
   const sentKeys = new Set(Object.keys(deliveryState.sent));
   const recipientKeys = new Set(Object.keys(deliveryState.recipientSent));
 

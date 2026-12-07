@@ -90,12 +90,22 @@ export async function fetchFirestoreDoc(
   collection: string,
   docId: string,
   timeoutMs = 5000,
+  throwOnError = false,
 ): Promise<Record<string, unknown> | null> {
   const url = docUrl(collection, docId);
-  if (!url) return null;
+  if (!url) {
+    if (throwOnError) throw new Error(`Missing Firebase config for ${collection}/${docId}`);
+    return null;
+  }
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
-    if (!res.ok) return null;
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      if (throwOnError) {
+        throw new Error(`Firestore GET ${collection}/${docId} failed (${res.status})`);
+      }
+      return null;
+    }
     const raw = (await res.json()) as { fields?: Record<string, unknown> };
     if (!raw?.fields) return null;
     const out: Record<string, unknown> = {};
@@ -103,7 +113,8 @@ export async function fetchFirestoreDoc(
       out[k] = decodeFirestoreValue(v);
     }
     return out;
-  } catch {
+  } catch (err) {
+    if (throwOnError) throw err;
     return null;
   }
 }
@@ -250,8 +261,15 @@ function pruneSentMap(
   return Object.fromEntries(entries.slice(0, maxEntries));
 }
 
-export async function fetchTelegramDeliveryStateFromFirestore(): Promise<TelegramDeliveryState> {
-  const doc = await fetchFirestoreDoc("ai_settings", "telegram_sent");
+export async function fetchTelegramDeliveryStateFromFirestore(options?: {
+  strict?: boolean;
+}): Promise<TelegramDeliveryState> {
+  const doc = await fetchFirestoreDoc(
+    "ai_settings",
+    "telegram_sent",
+    5000,
+    Boolean(options?.strict),
+  );
   return {
     sent: decodeSentMap(doc?.sent),
     recipientSent: decodeSentMap(doc?.recipientSent),
@@ -270,7 +288,12 @@ export async function markTelegramDeliveriesInFirestore(
   globalKeysToMark: string[],
 ): Promise<boolean> {
   if (deliveries.length === 0 && globalKeysToMark.length === 0) return true;
-  const existing = await fetchTelegramDeliveryStateFromFirestore();
+  let existing: TelegramDeliveryState;
+  try {
+    existing = await fetchTelegramDeliveryStateFromFirestore({ strict: true });
+  } catch {
+    return false;
+  }
   const nowIso = new Date().toISOString();
   const mergedSent = { ...existing.sent };
   const mergedRecipient = { ...existing.recipientSent };

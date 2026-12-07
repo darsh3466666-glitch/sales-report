@@ -15,6 +15,24 @@
 import type { ExportTableSpec } from "./types";
 
 const MAX_IMAGE_ROWS = 80;
+const FONT_LOAD_TIMEOUT_MS = 2500;
+const TO_PNG_TIMEOUT_MS = 12_000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(label)), ms);
+    promise.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
 
 function fmtCell(value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
@@ -64,11 +82,14 @@ export async function renderTableSpecToPngBlob(
 
   try {
     if (document.fonts) {
-      await Promise.allSettled([
-        document.fonts.load('400 14px Cairo', "أبجد 0123456789"),
-        document.fonts.load('700 14px Cairo', "أبجد 0123456789"),
-      ]);
-      await document.fonts.ready;
+      await withTimeout(
+        Promise.allSettled([
+          document.fonts.load('400 14px Cairo', "أبجد 0123456789"),
+          document.fonts.load('700 14px Cairo', "أبجد 0123456789"),
+        ]).then(() => document.fonts.ready),
+        FONT_LOAD_TIMEOUT_MS,
+        "font-load-timeout",
+      ).catch(() => {});
     }
 
     const page = styledEl("div", {
@@ -162,14 +183,26 @@ export async function renderTableSpecToPngBlob(
 
     host.appendChild(page);
     await new Promise<void>((resolve) => {
-      requestAnimationFrame(() => resolve());
+      if (document.hidden) {
+        setTimeout(resolve, 50);
+        return;
+      }
+      const timer = setTimeout(resolve, 100);
+      requestAnimationFrame(() => {
+        clearTimeout(timer);
+        resolve();
+      });
     });
 
-    const dataUrl = await toPng(page, {
-      backgroundColor: "#ffffff",
-      pixelRatio: 2,
-      cacheBust: false,
-    });
+    const dataUrl = await withTimeout(
+      toPng(page, {
+        backgroundColor: "#ffffff",
+        pixelRatio: 2,
+        cacheBust: false,
+      }),
+      TO_PNG_TIMEOUT_MS,
+      "toPng-timeout",
+    );
     const blob = await (await fetch(dataUrl)).blob();
     return blob.size > 0 ? blob : null;
   } catch (err) {

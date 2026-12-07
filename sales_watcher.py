@@ -47,7 +47,7 @@ LOG_FILE = os.path.join(REPO_DIR, 'watcher.log')
 MTIMES_FILE = os.path.join(REPO_DIR, '.last_mtimes.json')
 EOD_STATE_FILE = os.path.join(REPO_DIR, '.watcher_eod_state.json')
 HEARTBEAT_FILE = os.path.join(REPO_DIR, '.watcher_heartbeat')
-EOD_QUIET_SECONDS = 30 * 60  # 30 minutes without changes across watched files
+EOD_QUIET_SECONDS = 3 * 60  # 3 minutes without changes across watched files
 SYNC_SCRIPT = os.path.join(REPO_DIR, 'scripts', 'sync_reports.ts')
 INV_EXTRACT_SCRIPT = os.path.join(REPO_DIR, 'scripts', 'extract_inventory.py')
 # Telegram alerts summary (watcher only — see run_alerts_summary_step).
@@ -771,7 +771,7 @@ def save_eod_state(state):
 
 def should_preserve_pending_eod_state(state, today_str, latest_sales_dt, sent_log):
     """Keep an unsent completed prior day's EOD state so PC sleep/off overnight
-    never drops Reports 4 & 5 when the 30m quiet window completes after reboot."""
+    never drops Reports 4 & 5 if shutdown happened during the quiet window."""
     if not isinstance(state, dict):
         return False
     prev_date = str(state.get("date") or "")
@@ -803,7 +803,7 @@ def evaluate_eod_send_readiness(
     Fires ONLY at the first stable moment (any hour of the day) when:
     1. Sales file date, invoices file date, and synced report date all match target_date.
     2. Last sync completed cleanly (not paused, sales/inv/push succeeded).
-    3. All watched files have remained unchanged for at least min_quiet_seconds (30 min).
+    3. All watched files have remained unchanged for at least min_quiet_seconds (3 min).
     """
     expected_date = target_date or today_str
     if files_dirty:
@@ -830,7 +830,7 @@ def evaluate_eod_send_readiness(
 
 
 def maybe_run_eod_telegram(eod_state, today_str, now_ts, latest_sales_dt, files_dirty=False):
-    """Dispatches Reports 4 & 5 once per day once 30m file stability holds."""
+    """Dispatches Reports 4 & 5 once per day once file stability holds."""
     target_date = str(eod_state.get("date") or today_str)
     sent = load_alert_sent_log()
     if f"daily_summary:{target_date}" in sent:
@@ -849,7 +849,7 @@ def maybe_run_eod_telegram(eod_state, today_str, now_ts, latest_sales_dt, files_
                 mins = int((remaining + 59) // 60)
                 log(
                     f"End-of-day data ready for {target_date}; waiting {mins} min "
-                    "of watched-file quietness (30m rule) before sending Telegram."
+                    f"of watched-file quietness ({EOD_QUIET_SECONDS // 60}m rule) before sending Telegram."
                 )
             elif reason != "no_sync_today":
                 log(f"End-of-day Telegram waiting ({reason}).")
@@ -936,7 +936,7 @@ def run_once(force=False):
             changed_paths.extend(get_inventory_watched_files())
         wait_for_files_settled(changed_paths)
 
-        # Refresh post-settle mtime so the 30-minute quiet clock starts AFTER files stop moving
+        # Refresh post-settle mtime so the quiet clock starts AFTER files stop moving
         post_sales_mtimes = get_mtimes_for_paths(SALES_WATCHED_FILES)
         post_inv_mtimes = get_mtimes_for_paths(get_inventory_watched_files())
         post_all = list(post_sales_mtimes.values()) + list(post_inv_mtimes.values())
@@ -997,7 +997,7 @@ def run_once(force=False):
             and not eod_state.get("sales_paused")
             and push_ok
         )
-        # Every file change resets the 30-minute quietness countdown
+        # Every file change resets the quietness countdown
         eod_state["quiet_since_ts"] = max(time.time(), post_max_mtime)
         eod_state["last_logged_reason"] = ""
         save_eod_state(eod_state)

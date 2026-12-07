@@ -88,6 +88,9 @@ export interface DailySendOutcome {
 
 type DailyKind = "vip" | "due" | "late";
 
+/** Give the work-PC Node watcher (20s loop) first chance at 10:00-10:02. */
+const DESKTOP_WATCHER_GRACE_MINUTES = 2;
+
 const checkedKindsForDate = new Map<string, Set<DailyKind>>();
 let inFlightPromise: Promise<DailySendOutcome> | null = null;
 
@@ -109,16 +112,27 @@ function localDateStr(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+function isDesktopYieldingToWatcher(now: Date): boolean {
+  if (!isDesktopDevice()) return false;
+  return (
+    now.getHours() === DAILY_TELEGRAM_HOUR &&
+    now.getMinutes() < DESKTOP_WATCHER_GRACE_MINUTES
+  );
+}
+
 /**
  * Milliseconds until the daily send window opens for this device today,
  * or null if the window is already open.
  */
 export function getNextDailySendDelayMs(now = new Date()): number | null {
-  if (isDailySendWindow(now, isDesktopDevice())) return null;
+  const desktop = isDesktopDevice();
+  if (isDailySendWindow(now, desktop) && !isDesktopYieldingToWatcher(now)) {
+    return null;
+  }
   const target = new Date(now);
   target.setHours(
     DAILY_TELEGRAM_HOUR,
-    isDesktopDevice() ? 0 : MOBILE_SEND_DELAY_MINUTES,
+    desktop ? DESKTOP_WATCHER_GRACE_MINUTES : MOBILE_SEND_DELAY_MINUTES,
     1,
     0,
   );
@@ -130,7 +144,7 @@ export function getNextDailySendDelayMs(now = new Date()): number | null {
  * so auto-update reloads never abort a send mid-flight.
  */
 export async function waitForPendingDailyTelegramSend(
-  maxWaitMs = 15_000,
+  maxWaitMs = 30_000,
 ): Promise<void> {
   if (!inFlightPromise) return;
   await Promise.race([
@@ -145,23 +159,11 @@ async function sendOneKind(
   summaryText: string,
   textBlock: string,
   table: ExportTableSpec,
-  onSummarySent: () => Promise<void>,
+  onDelivered: () => Promise<void>,
 ): Promise<boolean> {
-  // 1) Short text summary first — it is the notification preview, it is
-  // searchable/copyable in Telegram, and it is the guarantee that the
-  // numbers are delivered even if the image step fails.
-  const summaryRes = await sendTelegramAlert(summaryText, vault);
-  if (!summaryRes.ok) {
-    console.warn(`[telegram-daily] ${kind} summary send failed:`, summaryRes.error);
-    return false;
-  }
-
-  // Record immediately once the summary is delivered so a mid-flight page
-  // reload or tab close during image rendering never triggers a duplicate.
-  await onSummarySent();
-
-  // 2) Table image (VIP + due-today + late). On ANY image failure, fall back
-  // to the organised per-customer text block — text is never lost.
+  // 1) Render table image BEFORE sending anything so we never send a summary
+  // promising an attached image and then fail/stall before delivering details,
+  // and never mark `sent` prematurely in Firestore before full delivery.
   let image: Blob | null = null;
   try {
     image = await renderTableSpecToPngBlob(table);
@@ -170,17 +172,52 @@ async function sendOneKind(
     image = null;
   }
 
-  if (image) {
+  if (image && image.size > 0) {
+    const summaryRes = await sendTelegramAlert(summaryText, vault);
+    if (!summaryRes.ok) {
+      console.warn(`[telegram-daily] ${kind} summary send failed:`, summaryRes.error);
+      return false;
+    }
+
     const caption = `${table.title}\n${table.subtitle || ""}`.trim();
     const photoRes = await sendTelegramPhoto(image, caption, vault);
-    if (photoRes.ok) return true;
+    if (photoRes.ok) {
+      await onDelivered();
+      return true;
+    }
     console.warn(`[telegram-daily] ${kind} photo send failed, falling back to text:`, photoRes.error);
+
+    if (photoRes.failed?.length && photoRes.sentTo?.length) {
+      let allFallbackOk = true;
+      for (const f of photoRes.failed) {
+        const fbRes = await sendTelegramAlert(textBlock, vault, { onlyChatId: f.chatId });
+        if (!fbRes.ok) {
+          console.warn(`[telegram-daily] ${kind} text-block fallback failed for ${f.chatId}:`, fbRes.error);
+          allFallbackOk = false;
+        }
+      }
+      if (!allFallbackOk) return false;
+      await onDelivered();
+      return true;
+    }
+
+    const blockRes = await sendTelegramAlert(textBlock, vault);
+    if (!blockRes.ok) {
+      console.warn(`[telegram-daily] ${kind} text-block send failed:`, blockRes.error);
+      return false;
+    }
+    await onDelivered();
+    return true;
   }
 
+  // Image unavailable (>80 rows or render failure): send full text block directly
+  // instead of sending a summary referencing a non-existent photo.
   const blockRes = await sendTelegramAlert(textBlock, vault);
   if (!blockRes.ok) {
     console.warn(`[telegram-daily] ${kind} text-block send failed:`, blockRes.error);
+    return false;
   }
+  await onDelivered();
   return true;
 }
 
@@ -199,6 +236,9 @@ export async function maybeSendDailyTelegramMessages(
   // sent-log decides (computer already sent → skip; not sent → send).
   if (!isDailySendWindow(now, isDesktopDevice())) {
     return { checked: false, sent: [], skipped: "mobile-waiting-for-computer" };
+  }
+  if (isDesktopYieldingToWatcher(now)) {
+    return { checked: false, sent: [], skipped: "desktop-waiting-for-watcher" };
   }
 
   const checkedKinds = checkedKindsForDate.get(todayStr);
