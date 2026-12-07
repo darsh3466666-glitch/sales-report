@@ -219,6 +219,25 @@ async function run(): Promise<void> {
       stmtWithItems.meta?.sources?.some((s) => s.source === "cashflow" && s.asOfDate === "2026-12-07") === true,
   );
 
+  const stmtJuneRange = await stmtTool.execute(
+    { customerName: "مزرعة الخيرات", fromDate: "2026-06-01", toDate: "2026-12-06" },
+    ctx,
+  );
+  const detJuneOut = await askAgent(
+    "بقولك عايز اعرف مزرعة الخيرات اخد كام فاتورة من شهر6 الي فات لحد اليوم وقمتهم كام ودفع كام خلال الفترة دي وحسابه سعتها كان كام",
+    { readOnlyMode: true },
+  );
+  assert(
+    "get_customer_statement + query-engine: covers full June->Dec range with invoice count (68) and opening balance (560,942)",
+    stmtJuneRange.answer.includes("68 فاتورة") &&
+      stmtJuneRange.answer.includes("560,942") &&
+      detJuneOut.source === "deterministic" &&
+      detJuneOut.answer.includes("68 فاتورة") &&
+      detJuneOut.answer.includes("6,339,961") &&
+      detJuneOut.answer.includes("5,460,000"),
+    detJuneOut.answer.slice(0, 180),
+  );
+
   const stmtAmbig = await stmtTool.execute({ customerName: "محمد" }, ctx);
   assert(
     "get_customer_statement tool: returns candidate list for محمد",

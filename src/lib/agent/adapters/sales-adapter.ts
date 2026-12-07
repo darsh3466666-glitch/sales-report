@@ -397,7 +397,7 @@ const getCustomerStatementTool: AgentToolDefinition = {
   name: "get_customer_statement",
   section: "sales",
   description:
-    "الاستعلام عن كشف حساب عميل، رصيده الحي، استحقاقه في الكاش فلو، وحركاته ومبيعاته وتحصيلاته. عند طلب تفاصيل الأصناف والكميات (أو في يوم محدد) مرر includeItems=true أو date.",
+    "الاستعلام عن كشف حساب عميل، رصيده الحي، استحقاقه في الكاش فلو، عدد الفواتير، ورصيد بداية ونهاية الفترة من بداية السنة (2026-01-01) وحتى اليوم. عند السؤال عن مدة طويلة أو شهر محدد مثل من شهر 6 حتى اليوم مرّر fromDate و toDate بصيغة YYYY-MM-DD.",
   readOnly: true,
   parameters: {
     type: "object",
@@ -408,7 +408,15 @@ const getCustomerStatementTool: AgentToolDefinition = {
       },
       days: {
         type: "integer",
-        description: "عدد أيام السجل (الافتراضي 30).",
+        description: "عدد أيام السجل (الافتراضي 30، بحد أقصى 400). لا يُقيّد إذا مرّرت fromDate/toDate.",
+      },
+      fromDate: {
+        type: "string",
+        description: "تاريخ بداية الفترة بصيغة YYYY-MM-DD (مثلاً 2026-06-01).",
+      },
+      toDate: {
+        type: "string",
+        description: "تاريخ نهاية الفترة بصيغة YYYY-MM-DD (مثلاً 2026-12-07).",
       },
       date: {
         type: "string",
@@ -513,8 +521,19 @@ const getCustomerStatementTool: AgentToolDefinition = {
       typeof args.date === "string" && args.date.trim()
         ? args.date.trim()
         : undefined;
+    const rawFrom =
+      typeof args.fromDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(args.fromDate.trim())
+        ? args.fromDate.trim()
+        : undefined;
+    const rawTo =
+      typeof args.toDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(args.toDate.trim())
+        ? args.toDate.trim()
+        : undefined;
+    const fromDate = rawFrom && rawTo && rawFrom > rawTo ? rawTo : rawFrom;
+    const toDate = rawFrom && rawTo && rawFrom > rawTo ? rawFrom : rawTo;
+    const hasExplicitRange = Boolean(fromDate || toDate);
     const includeItems = Boolean(args.includeItems) || Boolean(reqDate);
-    const maxDays = Math.max(1, Math.min(120, Number(args.days) || 30));
+    const maxDays = Math.max(1, Math.min(400, Number(args.days) || 30));
 
     const historyRows: Array<{
       date: string;
@@ -524,6 +543,7 @@ const getCustomerStatementTool: AgentToolDefinition = {
       collected: number;
       outstanding: number;
       qty: number;
+      invoices: number;
     }> = [];
     const productLines: Array<{
       date: string;
@@ -538,8 +558,13 @@ const getCustomerStatementTool: AgentToolDefinition = {
 
     for (const rep of reports) {
       const rd = String(rep.report?.report_date || "");
-      const age = Math.round((latestMs - Date.parse(rd)) / 86_400_000);
-      if (age > maxDays && rd !== reqDate) continue;
+      if (hasExplicitRange) {
+        if (fromDate && rd < fromDate) continue;
+        if (toDate && rd > toDate) continue;
+      } else {
+        const age = Math.round((latestMs - Date.parse(rd)) / 86_400_000);
+        if (age > maxDays && rd !== reqDate) continue;
+      }
 
       const cust = (rep.customers || []).find((c: any) => {
         if (!c?.customer_name || isExcludedCustomer(c.customer_name)) return false;
@@ -548,6 +573,16 @@ const getCustomerStatementTool: AgentToolDefinition = {
         );
       });
       if (cust) {
+        const invCount =
+          cust.invoice_count !== undefined && cust.invoice_count !== null
+            ? Number(cust.invoice_count) || 0
+            : (rep.invoices || []).filter(
+                (inv: any) =>
+                  inv?.customer_name &&
+                  getExtendedCustomerKeys(String(inv.customer_name)).some((k) =>
+                    targetKeys.includes(k),
+                  ),
+              ).length;
         historyRows.push({
           date: rd,
           customerName: resolveCustomerIdentity(String(cust.customer_name)),
@@ -556,6 +591,7 @@ const getCustomerStatementTool: AgentToolDefinition = {
           collected: Number(cust.collected_amount) || 0,
           outstanding: Number(cust.outstanding_amount) || 0,
           qty: Number(cust.total_qty) || 0,
+          invoices: invCount,
         });
       }
 
@@ -599,8 +635,13 @@ const getCustomerStatementTool: AgentToolDefinition = {
     }
 
     const latestRow = historyRows[0];
+    const earliestRow = historyRows[historyRows.length - 1];
     const totalSales = historyRows.reduce((s, r) => s + r.sales, 0);
     const totalCollected = historyRows.reduce((s, r) => s + r.collected, 0);
+    const totalInvoices = historyRows.reduce((s, r) => s + r.invoices, 0);
+    const periodLabel = hasExplicitRange
+      ? `من ${fromDate || earliestRow?.date || salesAsOfDate} إلى ${toDate || latestRow?.date || salesAsOfDate}`
+      : `آخر ${maxDays} يوم`;
 
     const boundedItems = includeItems ? productLines.slice(0, 35) : undefined;
     const table: ExportTableSpec =
@@ -626,7 +667,7 @@ const getCustomerStatementTool: AgentToolDefinition = {
           }
         : {
             title: `كشف حركات العميل: ${canonicalName}`,
-            subtitle: `آخر ${maxDays} يوم (${historyRows.length} يوم نشاط)`,
+            subtitle: `${periodLabel} (${historyRows.length} يوم نشاط)`,
             sheetName: "كشف حساب عميل",
             columns: [
               { key: "date", header: "التاريخ", type: "date", width: 13 },
@@ -664,12 +705,16 @@ const getCustomerStatementTool: AgentToolDefinition = {
       includeItems && boundedItems && boundedItems.length > 0
         ? ` | البنود: ${boundedItems.slice(0, 12).map((b) => `${b.product} (${Math.round(b.qty).toLocaleString("en-US")})`).join("، ")}.`
         : "";
+    const rangeDetailsSuffix =
+      historyRows.length > 0 && (hasExplicitRange || maxDays > 30)
+        ? `، عدد الفواتير ${totalInvoices} فاتورة، وكان رصيد بداية الفترة قبل ${earliestRow.date} يبلغ ${Math.round(earliestRow.prev).toLocaleString("en-US")} ج.م (وبعد حركة ${earliestRow.date}: ${Math.round(earliestRow.outstanding).toLocaleString("en-US")} ج.م)`
+        : "";
 
     return {
       answer:
         historyRows.length > 0
-          ? `كشف حساب ${canonicalName} (آخر ${maxDays} يوم): آخر رصيد متبقٍ ${Math.round(baseBalance).toLocaleString("en-US")} ج.م (بتاريخ ${baseDateLabel})، إجمالي مبيعات الفترة ${Math.round(totalSales).toLocaleString("en-US")} ج.م، إجمالي التحصيل ${Math.round(totalCollected).toLocaleString("en-US")} ج.م، عدد بنود الأصناف ${productLines.length}.${cfSuffix}${itemsSummary}`
-          : `كشف حساب ${canonicalName}: لا توجد فواتير مبيعات خلال آخر ${maxDays} يوم (حتى ${salesAsOfDate}).${cfSuffix}`,
+          ? `كشف حساب ${canonicalName} (${periodLabel}): آخر رصيد متبقٍ ${Math.round(baseBalance).toLocaleString("en-US")} ج.م (بتاريخ ${baseDateLabel})، إجمالي مبيعات الفترة ${Math.round(totalSales).toLocaleString("en-US")} ج.م، إجمالي التحصيل ${Math.round(totalCollected).toLocaleString("en-US")} ج.م${rangeDetailsSuffix}، عدد بنود الأصناف ${productLines.length}.${cfSuffix}${itemsSummary}`
+          : `كشف حساب ${canonicalName}: لا توجد فواتير مبيعات خلال ${periodLabel} (حتى ${salesAsOfDate}).${cfSuffix}`,
       source: "deterministic",
       section: "sales",
       kpis: [
@@ -680,17 +725,33 @@ const getCustomerStatementTool: AgentToolDefinition = {
           tone: baseBalance > 100_000 ? "warning" : "neutral",
         },
         {
-          label: `مبيعات (${maxDays} يوم)`,
+          label: `مبيعات (${hasExplicitRange ? "الفترة" : `${maxDays} يوم`})`,
           value: `${Math.round(totalSales).toLocaleString("en-US")} ج.م`,
           rawValue: totalSales,
           tone: "info",
         },
         {
-          label: `تحصيل (${maxDays} يوم)`,
+          label: `تحصيل (${hasExplicitRange ? "الفترة" : `${maxDays} يوم`})`,
           value: `${Math.round(totalCollected).toLocaleString("en-US")} ج.م`,
           rawValue: totalCollected,
           tone: "success",
         },
+        ...(historyRows.length > 0 && (hasExplicitRange || maxDays > 30)
+          ? [
+              {
+                label: "عدد الفواتير",
+                value: `${totalInvoices} فاتورة`,
+                rawValue: totalInvoices,
+                tone: "info" as const,
+              },
+              {
+                label: `رصيد البداية (${earliestRow.date})`,
+                value: `${Math.round(earliestRow.prev).toLocaleString("en-US")} ج.م`,
+                rawValue: earliestRow.prev,
+                tone: "neutral" as const,
+              },
+            ]
+          : []),
       ],
       table: table.rows.length > 0 ? table : undefined,
       meta: {
@@ -1222,7 +1283,7 @@ const getSalesPeriodSummaryTool: AgentToolDefinition = {
 
     const mode = args.mode === "best_day" ? "best_day" : "range";
     if (mode === "best_day") {
-      const days = Math.max(1, Math.min(120, Number(args.days) || 30));
+      const days = Math.max(1, Math.min(400, Number(args.days) || 30));
       const best = bestSalesDay(reports, days);
       if (!best) {
         return {
@@ -1373,7 +1434,7 @@ const getProductSalesStatsTool: AgentToolDefinition = {
           meta: { sources },
         };
       }
-      const days = Math.max(1, Math.min(120, Number(args.days) || 14));
+      const days = Math.max(1, Math.min(400, Number(args.days) || 14));
       const a = aggregateProductSales(reports, prod1, days);
       const b = aggregateProductSales(reports, prod2, days);
       if (!a || !b) {
@@ -1471,7 +1532,7 @@ const getProductSalesStatsTool: AgentToolDefinition = {
     }
 
     if (mode === "customer_prices") {
-      const days = Math.max(1, Math.min(120, Number(args.days) || 60));
+      const days = Math.max(1, Math.min(400, Number(args.days) || 60));
       const rows = productCustomerPrices(reports, prod1, days);
       if (!rows.length) {
         return {
@@ -1509,7 +1570,7 @@ const getProductSalesStatsTool: AgentToolDefinition = {
     }
 
     // Default: product_sales
-    const days = Math.max(1, Math.min(120, Number(args.days) || 7));
+    const days = Math.max(1, Math.min(400, Number(args.days) || 7));
     const agg = aggregateProductSales(reports, prod1, days);
     if (!agg) {
       return {

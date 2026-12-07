@@ -130,7 +130,7 @@ export const ANTI_HALLUCINATION_SYSTEM_PROMPT = `أنت المساعد الما�
 7. الالتزام التام ببيانات وإعدادات التطبيق الفعلية ومنع الكود الداخلي:
    - يُمنع منعاً باتاً كتابة أي اسم دالة أو متغير برمجي إنجليزي داخل النص الموجّه للمستخدم (مثل get_sales_anomalies أو get_cashflow_overdue أو get_cashflow_anomalies أو search_source_db أو deviationPct أو overrides)؛ استعمل أسماء عربية واضحة فقط، واجعل الخطوات القابلة للتنفيذ في سطر [أزرار: ...] ليضغط عليها المستخدم مباشرة.
    - الإمكانيات والاستعلامات الحقيقية المتاحة فقط (استخدمها عند استدعاء الأدوات أو في اقتراح الأزرار العربية):
-     * المبيعات والعملاء والأسعار والتنبيهات: ملخص المبيعات، تجميع مبيعات فترة وأفضل يوم، إحصائيات وأسعار الأصناف بالفترات والعملاء، كشف حساب عميل (مع استحقاقه بالكاش فلو وبنود أصنافه عند الطلب)، نطاق أسعار الصنف جملة/قطاعي 14 و60 يوم، وتنبيهات الأسعار والوحدات والعملاء المتأخرين عن موعد الشراء وعدم اتزان القيود (بدون أي إشارة لتنبيهات إيقاف التوريد الملغاة).
+     * المبيعات والعملاء والأسعار والتنبيهات: ملخص المبيعات (تغطي التقارير من 2026-01-01 وحتى اليوم — لأي فترة طويلة مثل "من شهر 6 لحد اليوم" مرّر fromDate و toDate بصيغة YYYY-MM-DD مباشرة إلى أداة كشف حساب العميل أو ملخص الفترة ولا تكتفِ بـ 30 يوماً)، تجميع مبيعات فترة وأفضل يوم، إحصائيات وأسعار الأصناف بالفترات والعملاء، كشف حساب عميل (مع استحقاقه بالكاش فلو وعدد الفواتير ورصيد البداية وبنود أصنافه عند الطلب)، نطاق أسعار الصنف جملة/قطاعي 14 و60 يوم، وتنبيهات الأسعار والوحدات والعملاء المتأخرين عن موعد الشراء وعدم اتزان القيود (بدون أي إشارة لتنبيهات إيقاف التوريد الملغاة).
      * الكاش فلو والمخزون: متابعة الكاش فلو الأسبوعي، تفصيل قنوات الخزنة (كاش، محافظ إلكترونية، بنوك، أخرى) والعمليات غير المطابقة، مقارنة الدورات المحفوظة، فحص العملاء المتأخرين في الكاش فلو، تنبيهات الكاش فلو (الأرصدة الدائنة/السالبة في الدليل، عملاء خالص بأرصدة غير صفرية، أخطاء المثبتين، وفجوة المستهدف)، حالة المخزون الحرجة، الأصناف الراكدة ومقترحات طلب الشراء (بفصل تام بين الكجم والشكاير)، وعجز التسويات.
      * الملفات المصدرية الخام من بداية السنة (للاستفسارات التاريخية والأسعار القديمة): البحث المباشر في الفواتير والشيتات المصدرية واستعلام البيانات من أول السنة.
    - قواعد الدقة المهيكلة في نتائج الأدوات:
@@ -893,6 +893,7 @@ export async function callLlmWithTools(
     let collectedTable: ExportTableSpec | undefined;
     let collectedAnomalies: AgentAnomaly[] | undefined;
     let collectedMeta: AgentQueryMeta | undefined;
+    let lastUsefulToolAnswer = "";
 
     const totalUsage: AgentTokenUsage = {
       promptTokens: 0,
@@ -966,6 +967,13 @@ export async function callLlmWithTools(
           }
           collectedActions.push(act);
         }
+      }
+      if (
+        res.answer &&
+        typeof res.answer === "string" &&
+        !res.answer.startsWith("البيان غير متوفر")
+      ) {
+        lastUsefulToolAnswer = res.answer;
       }
       return summarizeToolResultForModel(res);
     }
@@ -1054,7 +1062,7 @@ export async function callLlmWithTools(
       }
 
       return {
-        text: finalText || "البيان غير متوفر.",
+        text: finalText || lastUsefulToolAnswer || "البيان غير متوفر.",
         tokenUsage: totalUsage,
         usedProvider: candidate.entry.provider,
         usedModel: actualUsedModel || candidate.model,
@@ -1204,7 +1212,7 @@ export async function callLlmWithTools(
     }
 
     return {
-      text: finalText || "البيان غير متوفر.",
+      text: finalText || lastUsefulToolAnswer || "البيان غير متوفر.",
       tokenUsage: totalUsage,
       usedProvider: candidate.entry.provider,
       usedModel: candidate.model,

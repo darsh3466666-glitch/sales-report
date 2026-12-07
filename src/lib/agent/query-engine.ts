@@ -924,6 +924,50 @@ function handleGreetingOrHelp(
   };
 }
 
+function parseStatementRangeFromNorm(
+  norm: string,
+  context: AgentToolContext,
+): { fromDate?: string; toDate?: string } | null {
+  const reports = getSortedReports(context);
+  const latestDate = String(
+    reports[0]?.report?.report_date || new Date().toISOString().slice(0, 10),
+  );
+  const latestYear = Number(latestDate.slice(0, 4)) || new Date().getFullYear();
+  const latestMonth = Number(latestDate.slice(5, 7)) || 12;
+
+  const isoDates = norm.match(/\b(\d{4}-\d{2}-\d{2})\b/g);
+  if (isoDates && isoDates.length >= 2) {
+    return {
+      fromDate: isoDates[0] <= isoDates[1] ? isoDates[0] : isoDates[1],
+      toDate: isoDates[0] <= isoDates[1] ? isoDates[1] : isoDates[0],
+    };
+  }
+  if (isoDates && isoDates.length === 1 && norm.includes("من")) {
+    return { fromDate: isoDates[0], toDate: latestDate };
+  }
+
+  if (
+    norm.includes("من اول السنه") ||
+    norm.includes("من بدايه السنه") ||
+    norm.includes("اول السنه")
+  ) {
+    return { fromDate: `${latestYear}-01-01`, toDate: latestDate };
+  }
+
+  const monthNumMatch = norm.match(/(?:من|بدايه|اول)\s*(?:شهر\s*)?(\d{1,2})\b/);
+  if (monthNumMatch) {
+    const m = Number(monthNumMatch[1]);
+    if (m >= 1 && m <= 12) {
+      const yr = m > latestMonth ? latestYear - 1 : latestYear;
+      return {
+        fromDate: `${yr}-${String(m).padStart(2, "0")}-01`,
+        toDate: latestDate,
+      };
+    }
+  }
+  return null;
+}
+
 function buildCustomerStatementResult(
   matchedCustomer: string,
   norm: string,
@@ -933,6 +977,7 @@ function buildCustomerStatementResult(
   const custTool = salesAdapter
     .getTools()
     .find((t) => t.name === "get_customer_statement");
+  const dateRange = parseStatementRangeFromNorm(norm, context);
   const days =
     norm.includes("112") ||
     norm.includes("كل") ||
@@ -946,7 +991,13 @@ function buildCustomerStatementResult(
         : 30;
   const baseRes = (
     custTool
-      ? custTool.execute({ customerName: matchedCustomer, days }, context)
+      ? custTool.execute(
+          {
+            customerName: matchedCustomer,
+            ...(dateRange ? dateRange : { days }),
+          },
+          context,
+        )
       : {
           answer: `بيانات العميل ${matchedCustomer}`,
           source: "deterministic" as const,
