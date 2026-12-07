@@ -61,11 +61,8 @@ import {
   dailySentKey,
   DAILY_TELEGRAM_HOUR,
   filterNewVipStopped,
-  formatDueTodaySummaryText,
   formatDueTodayTextBlock,
-  formatLateSummaryText,
   formatLateTextBlock,
-  formatVipSummaryText,
   formatVipTextBlock,
   isDailySendWindow,
   lateCustomerFromAnomaly,
@@ -156,14 +153,12 @@ export async function waitForPendingDailyTelegramSend(
 async function sendOneKind(
   vault: LocalSecretsVault,
   kind: DailyKind,
-  summaryText: string,
   textBlock: string,
   table: ExportTableSpec,
   onDelivered: () => Promise<void>,
 ): Promise<boolean> {
-  // 1) Render table image BEFORE sending anything so we never send a summary
-  // promising an attached image and then fail/stall before delivering details,
-  // and never mark `sent` prematurely in Firestore before full delivery.
+  // 1) Render table image first, then send Photo (with title+subtitle caption)
+  // followed by a second message containing the full per-customer text block.
   let image: Blob | null = null;
   try {
     image = await renderTableSpecToPngBlob(table);
@@ -173,45 +168,15 @@ async function sendOneKind(
   }
 
   if (image && image.size > 0) {
-    const summaryRes = await sendTelegramAlert(summaryText, vault);
-    if (!summaryRes.ok) {
-      console.warn(`[telegram-daily] ${kind} summary send failed:`, summaryRes.error);
-      return false;
-    }
-
     const caption = `${table.title}\n${table.subtitle || ""}`.trim();
     const photoRes = await sendTelegramPhoto(image, caption, vault);
-    if (photoRes.ok) {
-      await onDelivered();
-      return true;
+    if (!photoRes.ok) {
+      console.warn(`[telegram-daily] ${kind} photo send failed:`, photoRes.error);
     }
-    console.warn(`[telegram-daily] ${kind} photo send failed, falling back to text:`, photoRes.error);
-
-    if (photoRes.failed?.length && photoRes.sentTo?.length) {
-      let allFallbackOk = true;
-      for (const f of photoRes.failed) {
-        const fbRes = await sendTelegramAlert(textBlock, vault, { onlyChatId: f.chatId });
-        if (!fbRes.ok) {
-          console.warn(`[telegram-daily] ${kind} text-block fallback failed for ${f.chatId}:`, fbRes.error);
-          allFallbackOk = false;
-        }
-      }
-      if (!allFallbackOk) return false;
-      await onDelivered();
-      return true;
-    }
-
-    const blockRes = await sendTelegramAlert(textBlock, vault);
-    if (!blockRes.ok) {
-      console.warn(`[telegram-daily] ${kind} text-block send failed:`, blockRes.error);
-      return false;
-    }
-    await onDelivered();
-    return true;
   }
 
-  // Image unavailable (>80 rows or render failure): send full text block directly
-  // instead of sending a summary referencing a non-existent photo.
+  // 2) Full per-customer text block as the second message (also acts as
+  // guaranteed delivery when photo rendering/sending fails).
   const blockRes = await sendTelegramAlert(textBlock, vault);
   if (!blockRes.ok) {
     console.warn(`[telegram-daily] ${kind} text-block send failed:`, blockRes.error);
@@ -315,7 +280,6 @@ export async function maybeSendDailyTelegramMessages(
           const ok = await sendOneKind(
             vault,
             "vip",
-            formatVipSummaryText(newVip, todayStr, vip.length),
             formatVipTextBlock(newVip, todayStr, vip.length),
             buildVipTableSpec(newVip, todayStr, vip.length),
             async () => {
@@ -355,7 +319,6 @@ export async function maybeSendDailyTelegramMessages(
             const ok = await sendOneKind(
               vault,
               "due",
-              formatDueTodaySummaryText(due, todayStr),
               formatDueTodayTextBlock(due, todayStr),
               buildDueTodayTableSpec(due, todayStr),
               async () => {
@@ -399,7 +362,6 @@ export async function maybeSendDailyTelegramMessages(
             const ok = await sendOneKind(
               vault,
               "late",
-              formatLateSummaryText(late, todayStr),
               formatLateTextBlock(late, todayStr),
               buildLateTableSpec(late, todayStr),
               async () => {

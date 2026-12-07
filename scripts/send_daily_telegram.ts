@@ -40,11 +40,8 @@ import {
   buildLateTableSpec,
   buildVipTableSpec,
   dailySentKey,
-  formatDueTodaySummaryText,
   formatDueTodayTextBlock,
-  formatLateSummaryText,
   formatLateTextBlock,
-  formatVipSummaryText,
   formatVipTextBlock,
   lateCustomerFromAnomaly,
   selectDueTodayCustomers,
@@ -78,7 +75,6 @@ interface PendingDispatch {
   label: string;
   targetChatIds: string[];
   keys: string[];
-  summaryText: string;
   textBlock: string;
   table: ExportTableSpec;
 }
@@ -169,35 +165,30 @@ async function deliverToChat(
   pngBuf: Buffer | null,
   vault: LocalSecretsVault,
 ): Promise<{ ok: boolean; viaPhoto: boolean; error?: string }> {
+  let sentPhoto = false;
   if (pngBuf && pngBuf.length > 0) {
-    const summaryRes = await callTelegramWithRetry(() =>
-      sendTelegramAlert(dispatch.summaryText, vault, { onlyChatId: chatId }),
-    );
-    if (!summaryRes.ok) {
-      return { ok: false, viaPhoto: false, error: summaryRes.error };
-    }
-
     const caption = `${dispatch.table.title}\n${dispatch.table.subtitle || ""}`.trim();
     const blob = new Blob([new Uint8Array(pngBuf)], { type: "image/png" });
     const photoRes = await callTelegramWithRetry(() =>
       sendTelegramPhoto(blob, caption, vault, { onlyChatId: chatId }),
     );
     if (photoRes.ok) {
-      return { ok: true, viaPhoto: true };
+      sentPhoto = true;
+    } else {
+      log(
+        `Photo send failed for ${dispatch.label} -> ${chatId}, sending text only:`,
+        photoRes.error,
+      );
     }
-    log(
-      `Photo send failed for ${dispatch.label} -> ${chatId}, falling back to text:`,
-      photoRes.error,
-    );
   }
 
   const blockRes = await callTelegramWithRetry(() =>
     sendTelegramAlert(dispatch.textBlock, vault, { onlyChatId: chatId }),
   );
   if (!blockRes.ok) {
-    return { ok: false, viaPhoto: false, error: blockRes.error };
+    return { ok: false, viaPhoto: sentPhoto, error: blockRes.error };
   }
-  return { ok: true, viaPhoto: false };
+  return { ok: true, viaPhoto: sentPhoto };
 }
 
 function buildVipDispatches(
@@ -245,7 +236,6 @@ function buildVipDispatches(
       label: `vip (${items.length}/${vip.length})`,
       targetChatIds: chatIds.filter((c) => allTargets.includes(c)),
       keys,
-      summaryText: formatVipSummaryText(items, dateStr, vip.length),
       textBlock: formatVipTextBlock(items, dateStr, vip.length),
       table: buildVipTableSpec(items, dateStr, vip.length),
     });
@@ -299,8 +289,10 @@ async function main(): Promise<void> {
     console.log("=== [DRY-RUN] Report 1: Due Today ===");
     if (due.customers.length > 0) {
       const buf = pngs[pIdx++];
-      console.log(formatDueTodaySummaryText(due, opts.dateStr));
-      console.log(`[PNG image: ${buf ? `${buf.length} bytes` : "FAILED -> text fallback"}]`);
+      const dueTable = buildDueTodayTableSpec(due, opts.dateStr);
+      console.log(`[Photo + Caption: ${buf ? `${buf.length} bytes` : "SKIPPED"}]`);
+      console.log(`${dueTable.title}\n${dueTable.subtitle || ""}`.trim());
+      console.log("--- [Message 2: Full Text] ---");
       console.log(formatDueTodayTextBlock(due, opts.dateStr));
     } else {
       console.log(`(none due on ${opts.dateStr})`);
@@ -309,8 +301,10 @@ async function main(): Promise<void> {
     console.log("\n=== [DRY-RUN] Report 2: VIP Stopped ===");
     if (vip.length > 0) {
       const buf = pngs[pIdx++];
-      console.log(formatVipSummaryText(vip, opts.dateStr, vip.length));
-      console.log(`[PNG image: ${buf ? `${buf.length} bytes` : "FAILED -> text fallback"}]`);
+      const vipTable = buildVipTableSpec(vip, opts.dateStr, vip.length);
+      console.log(`[Photo + Caption: ${buf ? `${buf.length} bytes` : "SKIPPED"}]`);
+      console.log(`${vipTable.title}\n${vipTable.subtitle || ""}`.trim());
+      console.log("--- [Message 2: Full Text] ---");
       console.log(formatVipTextBlock(vip, opts.dateStr, vip.length));
     } else {
       console.log("(none)");
@@ -319,8 +313,10 @@ async function main(): Promise<void> {
     console.log("\n=== [DRY-RUN] Report 3: Late Customers ===");
     if (late.length > 0) {
       const buf = pngs[pIdx++];
-      console.log(formatLateSummaryText(late, opts.dateStr));
-      console.log(`[PNG image: ${buf ? `${buf.length} bytes` : "FAILED -> text fallback"}]`);
+      const lateTable = buildLateTableSpec(late, opts.dateStr);
+      console.log(`[Photo + Caption: ${buf ? `${buf.length} bytes` : "SKIPPED"}]`);
+      console.log(`${lateTable.title}\n${lateTable.subtitle || ""}`.trim());
+      console.log("--- [Message 2: Full Text] ---");
       console.log(formatLateTextBlock(late, opts.dateStr));
     } else {
       console.log("(none)");
@@ -370,7 +366,6 @@ async function main(): Promise<void> {
         label: dueKey,
         targetChatIds: pendingChats,
         keys: [dueKey],
-        summaryText: formatDueTodaySummaryText(due, opts.dateStr),
         textBlock: formatDueTodayTextBlock(due, opts.dateStr),
         table: buildDueTodayTableSpec(due, opts.dateStr),
       });
@@ -403,7 +398,6 @@ async function main(): Promise<void> {
         label: lateKey,
         targetChatIds: pendingChats,
         keys: [lateKey],
-        summaryText: formatLateSummaryText(late, opts.dateStr),
         textBlock: formatLateTextBlock(late, opts.dateStr),
         table: buildLateTableSpec(late, opts.dateStr),
       });
