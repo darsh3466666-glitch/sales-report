@@ -31,9 +31,11 @@ import {
   formatAgentSourceBadge,
   isAuthorizedTelegramSender,
   loadTelegramBridgeConfig,
+  parseTelegramMemoryCommand,
   shouldSendTableImageForResult,
   validateIncomingDocumentAttachment,
 } from "./telegram_bot_bridge";
+import { saveLongMemoryFactInFirestore } from "./lib/firestore-rest";
 import { REPO_ROOT } from "./lib/firestore-rest";
 
 let passed = 0;
@@ -586,6 +588,32 @@ async function run(): Promise<void> {
         { answer: "تفاصيل الفواتير", source: "llm", table: dummyTable },
         "اعرض لي تفاصيل فواتير امبارح",
       ),
+  );
+
+  // 11b. Telegram /remember, /memory, /forget parser & secret-rejection guard
+  const mAlias = parseTelegramMemoryCommand("/remember@AlNoorBot مجدي = مجدي محمد عبد العال");
+  const mArCorr = parseTelegramMemoryCommand("احفظ: العميل الفلاني سعره قطاعي دائماً");
+  const mList = parseTelegramMemoryCommand("/memory@AlNoorBot");
+  const mForget = parseTelegramMemoryCommand("/forget 2");
+  const mNoHijack = parseTelegramMemoryCommand("احفظ التقرير pdf");
+  const mNoHijack2 = parseTelegramMemoryCommand("تذكر ليه التحصيل قليل الأسبوع ده");
+  const secretReject = await saveLongMemoryFactInFirestore({
+    text: "my api_key is AIzaSyFakeSecret123",
+    source: "telegram",
+  });
+  assert(
+    "Telegram memory parser supports /remember (alias/correction), /memory, /forget without hijacking normal queries, and blocks secrets",
+    mAlias?.type === "remember" &&
+      mAlias.kind === "customer-alias" &&
+      mAlias.text === "مجدي = مجدي محمد عبد العال" &&
+      mArCorr?.type === "remember" &&
+      mArCorr.kind === "correction" &&
+      mList?.type === "list" &&
+      mForget?.type === "forget" &&
+      mForget.target === "2" &&
+      mNoHijack === null &&
+      mNoHijack2 === null &&
+      secretReject.ok === false,
   );
 
   // 12. Optional live Vision + skipping 2nd LLM call + live thinking text query (if FreeLLMAPI proxy is reachable)

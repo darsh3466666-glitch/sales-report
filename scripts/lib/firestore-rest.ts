@@ -12,8 +12,12 @@ import type {
 } from "../../src/lib/agent/types";
 import { DEFAULT_PRICE_RANGE_CONFIG } from "../../src/lib/agent/types";
 import {
+  addLongMemoryFact,
+  deleteLongMemoryFact,
   normalizeLongMemory,
+  normalizeLongMemoryFact,
   type LongMemoryFact,
+  type LongMemoryFactKind,
 } from "../../src/lib/agent/long-memory";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -314,4 +318,128 @@ export async function markTelegramSentInFirestore(
   keys: string[],
 ): Promise<boolean> {
   return markTelegramDeliveriesInFirestore([], keys);
+}
+
+export async function saveLongMemoryFactInFirestore(input: {
+  text: string;
+  kind?: LongMemoryFactKind;
+  source?: string;
+}): Promise<{
+  ok: boolean;
+  facts: LongMemoryFact[];
+  added: LongMemoryFact | null;
+  error?: string;
+}> {
+  const kind: LongMemoryFactKind =
+    input.kind ?? (input.text.includes("=") ? "customer-alias" : "correction");
+  const candidate = normalizeLongMemoryFact({
+    text: input.text,
+    kind,
+    source: input.source || "telegram",
+    confidence: 0.9,
+  });
+  if (!candidate) {
+    return {
+      ok: false,
+      facts: [],
+      added: null,
+      error:
+        "النص فارغ أو يحتوي على بيانات حساسة (مفاتيح/أرقام سرية) غير مسموح بحفظها في الذاكرة المشتركة.",
+    };
+  }
+
+  let existing: LongMemoryFact[] = [];
+  try {
+    const doc = await fetchFirestoreDoc("ai_settings", "long_memory", 5000, true);
+    existing = doc ? normalizeLongMemory(doc) : [];
+  } catch (err) {
+    return {
+      ok: false,
+      facts: [],
+      added: null,
+      error: `تعذر قراءة الذاكرة المشتركة من Firestore قبل التحديث (${String(err)}).`,
+    };
+  }
+
+  // Deduplicate exact same (kind, text) before prepending so repeated saves refresh updatedAt instead of duplicating.
+  const deduped = existing.filter(
+    (f) => !(f.kind === candidate.kind && f.text === candidate.text),
+  );
+  const next = addLongMemoryFact(deduped, {
+    text: candidate.text,
+    kind: candidate.kind,
+    source: candidate.source,
+  });
+  const ok = await patchFirestoreDoc("ai_settings", "long_memory", {
+    facts: next,
+    updatedAt: new Date().toISOString(),
+  });
+  return {
+    ok,
+    facts: ok ? next : existing,
+    added: ok ? (next[0] ?? candidate) : null,
+    ...(ok
+      ? {}
+      : { error: "تعذر حفظ المعلومة في Firestore — حاول مرة أخرى." }),
+  };
+}
+
+export async function deleteLongMemoryFactInFirestore(
+  indexOrId: string,
+): Promise<{
+  ok: boolean;
+  facts: LongMemoryFact[];
+  removed: LongMemoryFact | null;
+  error?: string;
+}> {
+  const key = String(indexOrId || "").trim();
+  if (!key) {
+    return {
+      ok: false,
+      facts: [],
+      removed: null,
+      error: "حدد رقم المعلومة من /memory مثل: /forget 1",
+    };
+  }
+
+  let existing: LongMemoryFact[] = [];
+  try {
+    const doc = await fetchFirestoreDoc("ai_settings", "long_memory", 5000, true);
+    existing = doc ? normalizeLongMemory(doc) : [];
+  } catch (err) {
+    return {
+      ok: false,
+      facts: [],
+      removed: null,
+      error: `تعذر قراءة الذاكرة المشتركة من Firestore (${String(err)}).`,
+    };
+  }
+
+  let target: LongMemoryFact | undefined;
+  if (/^\d+$/.test(key)) {
+    const idx = Number(key) - 1;
+    if (idx >= 0 && idx < existing.length) target = existing[idx];
+  } else {
+    target = existing.find((f) => f.id === key);
+  }
+  if (!target) {
+    return {
+      ok: false,
+      facts: existing,
+      removed: null,
+      error: "لم يتم العثور على معلومة بهذا الرقم في الذاكرة.",
+    };
+  }
+
+  const next = deleteLongMemoryFact(existing, target.id);
+  const ok = await patchFirestoreDoc("ai_settings", "long_memory", {
+    facts: next,
+    updatedAt: new Date().toISOString(),
+  });
+  return {
+    ok,
+    facts: ok ? next : existing,
+    removed: ok ? target : null,
+    ...(ok ? {} : { error: "تعذر حذف المعلومة من Firestore." }),
+  };
 }

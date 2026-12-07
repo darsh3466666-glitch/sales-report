@@ -30,10 +30,13 @@ import type {
   LocalSecretsVault,
 } from "../src/lib/agent/types";
 import {
+  deleteLongMemoryFactInFirestore,
   loadWatcherLiveState,
   REPO_ROOT,
+  saveLongMemoryFactInFirestore,
   type WatcherLiveState,
 } from "./lib/firestore-rest";
+import type { LongMemoryFactKind } from "../src/lib/agent/long-memory";
 import { renderTableSpecToPngBuffer } from "./lib/render-table-png";
 
 dns.setDefaultResultOrder("ipv4first");
@@ -876,6 +879,51 @@ async function deliverAgentResult(params: {
 
 /* ── Core Handlers ────────────────────────────────────────────────────── */
 
+export type TelegramMemoryCommand =
+  | { type: "help" }
+  | { type: "remember"; text: string; kind: LongMemoryFactKind }
+  | { type: "list" }
+  | { type: "forget_help" }
+  | { type: "forget"; target: string };
+
+export function parseTelegramMemoryCommand(
+  rawText: string,
+): TelegramMemoryCommand | null {
+  const trimmed = String(rawText || "").trim();
+  if (!trimmed) return null;
+
+  const firstToken = trimmed.split(/\s+/)[0].replace(/@\S+$/, "").toLowerCase();
+  if (firstToken === "/memory" || firstToken === "/facts") {
+    return { type: "list" };
+  }
+  if (firstToken === "/forget") {
+    const rest = trimmed.replace(/^\/forget(?:@\S+)?/i, "").trim();
+    return rest ? { type: "forget", target: rest } : { type: "forget_help" };
+  }
+  if (firstToken === "/remember") {
+    const body = trimmed.replace(/^\/remember(?:@\S+)?/i, "").trim();
+    if (!body) return { type: "help" };
+    return {
+      type: "remember",
+      text: body,
+      kind: body.includes("=") ? "customer-alias" : "correction",
+    };
+  }
+
+  const arMatch = trimmed.match(
+    /^(?:(?:احفظ|تذكر|صحح)\s*:\s*([\s\S]+)|(?:احفظ\s+معلومة|تذكر\s+(?:ان|أن))\s+([\s\S]+))$/i,
+  );
+  const arBody = (arMatch?.[1] ?? arMatch?.[2] ?? "").trim();
+  if (arBody) {
+    return {
+      type: "remember",
+      text: arBody,
+      kind: arBody.includes("=") ? "customer-alias" : "correction",
+    };
+  }
+  return null;
+}
+
 async function handleTextOrPrompt(params: {
   cfg: TelegramBridgeConfig;
   chatId: string;
@@ -886,20 +934,24 @@ async function handleTextOrPrompt(params: {
   const { cfg, chatId, text, sessions, forceAi } = params;
   const clean = text.trim();
   if (!clean) return;
+  const slashCmd = clean.split(/\s+/)[0].replace(/@\S+$/, "").toLowerCase();
 
-  if (clean === "/start") {
+  if (slashCmd === "/start") {
     await sendTelegramHtmlMessage(
       cfg.botToken,
       chatId,
       "<b>أهلاً بك في مساعد «أصيل» المتصل مباشرة بالتقرير.</b>\n\n" +
         "• ابعت <b>سؤال نصي</b> عن المبيعات، الكاش فلو، الأسعار، المخزون، أو الداتا المصدرية.\n" +
         "• ابعت <b>صورة فاتورة أو ألبوم صور</b> (أو صورة كملف JPG/PNG/WebP) لمراجعة الأسعار والحسابات والإجماليات.\n" +
+        "• <b>تعليم البوت وحفظ التصحيحات الدائمة:</b>\n" +
+        "  – <code>/remember مجدي = مجدي محمد عبد العال</code> (أو <code>احفظ: ...</code>)\n" +
+        "  – /memory لعرض المحفوظ · <code>/forget 1</code> للحذف\n" +
         "• الأوامر: /new لبدء محادثة جديدة · /status لحالة البيانات الحالية.",
     );
     return;
   }
 
-  if (clean === "/new") {
+  if (slashCmd === "/new") {
     sessions.clearChatHistory(chatId);
     await sessions.save();
     await sendTelegramHtmlMessage(
@@ -910,6 +962,114 @@ async function handleTextOrPrompt(params: {
     return;
   }
 
+  const memCmd = parseTelegramMemoryCommand(clean);
+  if (memCmd) {
+    if (memCmd.type === "help") {
+      await sendTelegramHtmlMessage(
+        cfg.botToken,
+        chatId,
+        "<b>طريقة تعليم البوت وحفظ تصحيح دائم (مشترك مع الويب):</b>\n" +
+          "• <b>ربط اسم مختصر بعميل (أكيد 100%):</b>\n" +
+          "  <code>/remember مجدي = مجدي محمد عبد العال</code>\n" +
+          "• <b>حفظ قاعدة أو تصحيح عام:</b>\n" +
+          "  <code>/remember عميل كذا سعره قطاعي دائماً</code>\n" +
+          "  أو اكتب مباشرة: <code>احفظ: ...</code> أو <code>صحح: ...</code>\n" +
+          "• لعرض المحفوظ: /memory — وللحذف: <code>/forget 1</code>\n\n" +
+          "<i>⚡ الذاكرة المشتركة · 0 توكنز</i>",
+      );
+      return;
+    }
+
+    if (memCmd.type === "forget_help") {
+      await sendTelegramHtmlMessage(
+        cfg.botToken,
+        chatId,
+        "اكتب رقم المعلومة كما يظهر في /memory للحذف، مثل:\n<code>/forget 1</code>\n\n<i>⚡ الذاكرة المشتركة · 0 توكنز</i>",
+      );
+      return;
+    }
+
+    await syncReportEngineFreshness();
+
+    if (memCmd.type === "list") {
+      const facts = cachedLiveState?.longMemory ?? [];
+      if (facts.length === 0) {
+        await sendTelegramHtmlMessage(
+          cfg.botToken,
+          chatId,
+          "لا توجد تصحيحات أو اختصارات محفوظة في الذاكرة المشتركة حالياً.\nأضف أول معلومة عبر <code>/remember ...</code>\n\n<i>⚡ الذاكرة المشتركة · 0 توكنز</i>",
+        );
+        return;
+      }
+      const lines = facts.slice(0, 20).map((f, i) => {
+        const tag = f.kind === "customer-alias" ? "اختصار عميل" : f.kind;
+        return `${i + 1}. [${tag}] ${escapeTelegramHtml(f.text)}`;
+      });
+      const more =
+        facts.length > 20 ? `\n... و${facts.length - 20} حقائق أخرى.` : "";
+      await sendTelegramHtmlMessage(
+        cfg.botToken,
+        chatId,
+        `<b>الذاكرة المشتركة الحالية (${facts.length}):</b>\n${lines.join("\n")}${more}\n\nللحذف: <code>/forget &lt;الرقم&gt;</code>\n──────────────\n<i>⚡ الذاكرة المشتركة · 0 توكنز</i>`,
+      );
+      return;
+    }
+
+    if (memCmd.type === "remember") {
+      const saved = await saveLongMemoryFactInFirestore({
+        text: memCmd.text,
+        kind: memCmd.kind,
+        source: "telegram",
+      });
+      if (!saved.ok || !saved.added) {
+        await sendTelegramHtmlMessage(
+          cfg.botToken,
+          chatId,
+          `⚠️ ${escapeTelegramHtml(saved.error || "تعذر حفظ المعلومة.")}\n\n<i>⚡ الذاكرة المشتركة · 0 توكنز</i>`,
+        );
+        return;
+      }
+      if (cachedLiveState) cachedLiveState.longMemory = saved.facts;
+      lastLiveStateSyncAt = Date.now();
+      await applyNodeLiveState({ longMemory: saved.facts });
+      const kindLabel =
+        saved.added.kind === "customer-alias"
+          ? "اختصار عميل (ينطبق فوراً على التقارير والكاش فلو وأذون التصنيع)"
+          : "تصحيح / ملاحظة دائمة (تُدرج في سياق الذكاء الاصطناعي عند الحاجة)";
+      await sendTelegramHtmlMessage(
+        cfg.botToken,
+        chatId,
+        `✅ <b>تم الحفظ في الذاكرة المشتركة (تيليجرام + الويب):</b>\n` +
+          `• النوع: ${kindLabel}\n` +
+          `• النص: <code>${escapeTelegramHtml(saved.added.text)}</code>\n` +
+          `• إجمالي المحفوظ: ${saved.facts.length}\n\n` +
+          `<i>⚡ الذاكرة المشتركة · 0 توكنز</i>`,
+      );
+      return;
+    }
+
+    if (memCmd.type === "forget") {
+      const delRes = await deleteLongMemoryFactInFirestore(memCmd.target);
+      if (!delRes.ok || !delRes.removed) {
+        await sendTelegramHtmlMessage(
+          cfg.botToken,
+          chatId,
+          `⚠️ ${escapeTelegramHtml(delRes.error || "تعذر الحذف.")}\n\n<i>⚡ الذاكرة المشتركة · 0 توكنز</i>`,
+        );
+        return;
+      }
+      if (cachedLiveState) cachedLiveState.longMemory = delRes.facts;
+      lastLiveStateSyncAt = Date.now();
+      await applyNodeLiveState({ longMemory: delRes.facts });
+      await sendTelegramHtmlMessage(
+        cfg.botToken,
+        chatId,
+        `🗑️ تم حذف المعلومة من الذاكرة المشتركة:\n<code>${escapeTelegramHtml(delRes.removed.text)}</code>\nالمتبقي: ${delRes.facts.length}\n\n<i>⚡ الذاكرة المشتركة · 0 توكنز</i>`,
+      );
+      return;
+    }
+  }
+
   await callTelegramApi(cfg.botToken, "sendChatAction", {
     chat_id: chatId,
     action: "typing",
@@ -917,7 +1077,7 @@ async function handleTextOrPrompt(params: {
 
   await syncReportEngineFreshness();
 
-  if (clean === "/status") {
+  if (slashCmd === "/status") {
     const digest = await getAgentDigest();
     const lines = [
       "<b>حالة بيانات التقرير المتصلة حالياً:</b>",
