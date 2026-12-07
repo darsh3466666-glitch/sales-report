@@ -806,14 +806,44 @@ async function syncReportEngineFreshness(): Promise<void> {
 
 /* ── Response delivery helper ─────────────────────────────────────────── */
 
+export function shouldSendTableImageForResult(
+  result: AgentQueryResult,
+  promptText?: string,
+): boolean {
+  const table = result.table;
+  if (!table || table.rows.length < 2) return false;
+  if (result.source !== "llm" || result.visionModel) return true;
+
+  const norm = String(promptText || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي");
+  if (!norm) return false;
+
+  const isPureCountQuestion =
+    /(?:كام|كم|عدد)\s+(?:فاتور|فواتير|عميل|عملاء|صنف|اصناف|يوم|ايام|بند)/.test(
+      norm,
+    ) &&
+    !/(?:تفصيل|تفاصيل|قائم|جدول|اسماء|عرض|اعرض|ملخص|مقارن|قارن)/.test(norm);
+  if (isPureCountQuestion) return false;
+
+  return /(?:جدول|قائم|كشف|تفصيل|تفاصيل|قارن|مقارن|اكبر|اعلي|اقل|متاخر|تنبيه|انذار|تقرير|اسعار|مخزون|تسوي|ارصد|مديون|عملاء|اصناف|فواتير|صور)/.test(
+    norm,
+  );
+}
+
 async function deliverAgentResult(params: {
   botToken: string;
   chatId: string;
   result: AgentQueryResult;
   sessions: AtomicSessionStore;
   explicitKeyboard?: InlineButtonSpec[][];
+  promptText?: string;
 }): Promise<void> {
-  const { botToken, chatId, result, sessions, explicitKeyboard } = params;
+  const { botToken, chatId, result, sessions, explicitKeyboard, promptText } =
+    params;
   const badge = formatAgentSourceBadge(result);
   const { htmlText, inlinePrompts } = formatAgentAnswerForTelegramHtml(
     result.answer,
@@ -827,9 +857,9 @@ async function deliverAgentResult(params: {
     keyboard = buildPromptInlineKeyboard(shortId, inlinePrompts);
   }
 
-  // Send table PNG if available with >= 2 rows
+  // Send table PNG only when appropriate (avoid spamming PNG on scalar questions)
   const table: ExportTableSpec | undefined = result.table;
-  if (table && table.rows.length >= 2) {
+  if (table && shouldSendTableImageForResult(result, promptText)) {
     try {
       const pngBuf = await renderTableSpecToPngBuffer(table);
       if (pngBuf && pngBuf.length > 0) {
@@ -923,6 +953,7 @@ async function handleTextOrPrompt(params: {
     chatId,
     result: res,
     sessions,
+    promptText: clean,
   });
 }
 
@@ -1026,7 +1057,13 @@ async function handleCallbackQuery(params: {
       );
       return;
     }
-    await handleTextOrPrompt({ cfg, chatId, text: prompt, sessions });
+    await handleTextOrPrompt({
+      cfg,
+      chatId,
+      text: prompt,
+      sessions,
+      forceAi: true,
+    });
     return;
   }
 
@@ -1067,7 +1104,13 @@ async function handleCallbackQuery(params: {
         const prompt = targetProd
           ? `نطاق أسعار ${targetProd}`
           : "دليل الأسعار المرجعية";
-        await handleTextOrPrompt({ cfg, chatId, text: prompt, sessions });
+        await handleTextOrPrompt({
+      cfg,
+      chatId,
+      text: prompt,
+      sessions,
+      forceAi: true,
+    });
         return;
       }
       await syncReportEngineFreshness();
@@ -1091,7 +1134,13 @@ async function handleCallbackQuery(params: {
       if (invCtx.productNames.length <= 1) {
         const targetProd = invCtx.productNames[0];
         const prompt = targetProd ? `رصيد مخزون ${targetProd}` : "حالة المخزون";
-        await handleTextOrPrompt({ cfg, chatId, text: prompt, sessions });
+        await handleTextOrPrompt({
+      cfg,
+      chatId,
+      text: prompt,
+      sessions,
+      forceAi: true,
+    });
         return;
       }
       await syncReportEngineFreshness();
@@ -1410,7 +1459,13 @@ async function runBridgeLoop(): Promise<void> {
         const text = typeof msg.text === "string" ? msg.text.trim() : "";
         if (text) {
           enqueueChatWork(chatKey, () =>
-            handleTextOrPrompt({ cfg, chatId: chatKey, text, sessions }),
+            handleTextOrPrompt({
+              cfg,
+              chatId: chatKey,
+              text,
+              sessions,
+              forceAi: true,
+            }),
           );
         }
       }

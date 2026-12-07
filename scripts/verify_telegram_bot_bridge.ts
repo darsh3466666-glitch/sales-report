@@ -31,6 +31,7 @@ import {
   formatAgentSourceBadge,
   isAuthorizedTelegramSender,
   loadTelegramBridgeConfig,
+  shouldSendTableImageForResult,
   validateIncomingDocumentAttachment,
 } from "./telegram_bot_bridge";
 import { REPO_ROOT } from "./lib/firestore-rest";
@@ -557,7 +558,37 @@ async function run(): Promise<void> {
     `source=${detRes.source}`,
   );
 
-  // 12. Optional live Vision + skipping 2nd LLM call test (if FreeLLMAPI proxy is reachable)
+  // 11b. Deterministic engine must NOT hijack "كام فاتورة بعتها امبارح" into date comparison
+  const notHijacked = await askAgent("تقدر تقولي كام فاتورة بعتها امبارح", {
+    readOnlyMode: true,
+    vault: null,
+  });
+  assert(
+    "handleDateComparison does not hijack 'كام فاتورة بعتها امبارح' into 2-day comparison",
+    !notHijacked.answer.includes("مقارنة 2026-12-06"),
+    notHijacked.answer.slice(0, 120),
+  );
+
+  // 11c. Smart PNG table gating avoids spamming PNG on scalar count questions
+  const dummyTable = {
+    title: "ملخص",
+    sheetName: "ملخص",
+    columns: [{ key: "a", header: "أ", type: "string" as const }],
+    rows: [{ a: "1" }, { a: "2" }],
+  };
+  assert(
+    "Suppresses PNG table for LLM scalar count query, keeps PNG for explicit breakdown/list",
+    !shouldSendTableImageForResult(
+      { answer: "18 فاتورة", source: "llm", table: dummyTable },
+      "تقدر تقولي كام فاتورة بعتها امبارح",
+    ) &&
+      shouldSendTableImageForResult(
+        { answer: "تفاصيل الفواتير", source: "llm", table: dummyTable },
+        "اعرض لي تفاصيل فواتير امبارح",
+      ),
+  );
+
+  // 12. Optional live Vision + skipping 2nd LLM call + live thinking text query (if FreeLLMAPI proxy is reachable)
   const cfg = loadTelegramBridgeConfig();
   if (cfg && cfg.vault.apiKey) {
     try {
@@ -577,6 +608,20 @@ async function run(): Promise<void> {
             Boolean(noCapOut.result.usedModel) &&
             noCapOut.result.visionTokens === noCapOut.result.tokenUsage?.totalTokens,
           `model=${noCapOut.result.usedModel}, vTok=${noCapOut.result.visionTokens}, total=${noCapOut.result.tokenUsage?.totalTokens}`,
+        );
+
+        const aiInvOut = await askAgent("تقدر تقولي كام فاتورة بعتها امبارح", {
+          readOnlyMode: true,
+          vault: cfg.vault,
+          forceAi: true,
+        });
+        console.log("Live AI reply sample:", aiInvOut.answer);
+        assert(
+          "Live AI thinking path answers 'كام فاتورة بعتها امبارح' accurately with real invoice count (18)",
+          aiInvOut.source === "llm" &&
+            (aiInvOut.answer.includes("18") || aiInvOut.answer.includes("١٨")) &&
+            !aiInvOut.answer.includes("أرقام لم يتم التحقق منها"),
+          `source=${aiInvOut.source}, answer=${aiInvOut.answer.slice(0, 140)}`,
         );
       } else {
         console.log("[SKIP] Local FreeLLMAPI not healthy; skipping live Vision check.");

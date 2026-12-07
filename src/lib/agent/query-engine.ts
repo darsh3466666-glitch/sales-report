@@ -756,18 +756,18 @@ function handleDateComparison(
     norm.includes("مقارن") ||
     norm.includes("قارن") ||
     norm.includes("الفرق بين") ||
-    norm.includes("امبارح") ||
-    norm.includes("امس") ||
-    norm.includes("الاسبوع") ||
-    norm.includes("الشهر") ||
-    isoDates.length >= 1;
+    norm.includes("مقابل") ||
+    isoDates.length >= 2 ||
+    (isoDates.length === 1 && !norm.includes("فاتور") && !norm.includes("فواتير"));
 
   if (!asksComparison) return null;
-  // Don't hijack customer-specific or inventory-specific queries that merely say "امبارح"
+  // Don't hijack specific metric/invoice/customer/inventory queries into a generic period comparison
   if (
     norm.includes("مخزون") ||
     norm.includes("كاش فلو") ||
-    norm.includes("اسعار")
+    norm.includes("اسعار") ||
+    norm.includes("فاتور") ||
+    norm.includes("فواتير")
   ) {
     if (isoDates.length === 0) return null;
   }

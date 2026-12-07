@@ -111,6 +111,9 @@ export function buildSalesDigest(
     totalReceivables: Number(r.total_receivables) || 0,
     collectionRate: Number(r.collection_rate) || 0,
     customerCount: Number(r.customer_count) || 0,
+    invoiceCount:
+      Number(r.invoice_count) ||
+      (Array.isArray(latest.invoices) ? latest.invoices.length : 0),
     totalQty: Number(r.total_qty) || 0,
     rawQty: Number(r.raw_material_qty) || 0,
     feedQty: Number(r.feed_qty) || 0,
@@ -206,8 +209,15 @@ const getSalesOverviewTool: AgentToolDefinition = {
     };
 
     const ratePct = ((Number(r.collection_rate) || 0) * 100).toFixed(1);
+    const invCount =
+      Number(r.invoice_count) ||
+      (Array.isArray(rep.invoices) ? rep.invoices.length : 0);
+    const custCount = Number(r.customer_count) || 0;
+    const avgInv =
+      Number(r.average_invoice) ||
+      (invCount > 0 ? (Number(r.total_sales) || 0) / invCount : 0);
     return {
-      answer: `تقرير مبيعات ${r.report_date}: المبيعات ${Math.round(Number(r.total_sales) || 0).toLocaleString("en-US")} ج.م، التحصيل ${Math.round(Number(r.total_collected) || 0).toLocaleString("en-US")} ج.م (${ratePct}%)، مقبوضات الخزنة ${Math.round(Number(r.total_receipts_qabd ?? r.total_collected) || 0).toLocaleString("en-US")} ج.م، إجمالي الذمم ${Math.round(Number(r.total_receivables) || 0).toLocaleString("en-US")} ج.م، الكمية ${Math.round(Number(r.total_qty) || 0).toLocaleString("en-US")} كجم.`,
+      answer: `تقرير مبيعات ${r.report_date}: المبيعات ${Math.round(Number(r.total_sales) || 0).toLocaleString("en-US")} ج.م، عدد الفواتير ${invCount} فاتورة (متوسط الفاتورة ${Math.round(avgInv).toLocaleString("en-US")} ج.م) لعدد ${custCount} عميل، التحصيل ${Math.round(Number(r.total_collected) || 0).toLocaleString("en-US")} ج.م (${ratePct}%)، مقبوضات الخزنة ${Math.round(Number(r.total_receipts_qabd ?? r.total_collected) || 0).toLocaleString("en-US")} ج.م، إجمالي الذمم ${Math.round(Number(r.total_receivables) || 0).toLocaleString("en-US")} ج.م، الكمية ${Math.round(Number(r.total_qty) || 0).toLocaleString("en-US")} كجم.`,
       source: "deterministic",
       section: "sales",
       kpis: [
@@ -216,6 +226,12 @@ const getSalesOverviewTool: AgentToolDefinition = {
           value: `${Math.round(Number(r.total_sales) || 0).toLocaleString("en-US")} ج.م`,
           rawValue: Number(r.total_sales) || 0,
           tone: "neutral",
+        },
+        {
+          label: "عدد الفواتير",
+          value: `${invCount} فاتورة`,
+          rawValue: invCount,
+          tone: "info",
         },
         {
           label: "نسبة التحصيل",
@@ -752,6 +768,153 @@ const proposePricingConfigUpdateTool: AgentToolDefinition = {
   },
 };
 
+const getSalesInvoicesTool: AgentToolDefinition = {
+  name: "get_sales_invoices",
+  section: "sales",
+  description:
+    "جلب عدد الفواتير وتفاصيل فواتير المبيعات (رقم الفاتورة، العميل، الإجمالي) ليوم محدد أو أحدث يوم، مع إمكانية التصفية باسم العميل أو الترتيب حسب القيمة.",
+  readOnly: true,
+  parameters: {
+    type: "object",
+    properties: {
+      date: {
+        type: "string",
+        description:
+          "تاريخ التقرير بصيغة YYYY-MM-DD (اختياري، الافتراضي أحدث يوم).",
+      },
+      customerName: {
+        type: "string",
+        description: "تصفية الفواتير لعميل محدد (اختياري).",
+      },
+      sortBy: {
+        type: "string",
+        enum: ["amount_desc", "order"],
+        description:
+          "ترتيب الفواتير: amount_desc (الأكبر قيمة أولاً) أو order (ترتيب الإصدار).",
+      },
+      limit: {
+        type: "integer",
+        description: "أقصى عدد فواتير في الجدول (الافتراضي 25، بحد أقصى 50).",
+      },
+    },
+  },
+  execute(args, context): AgentQueryResult {
+    const reports = getSalesReports(context);
+    if (!reports.length) {
+      return {
+        answer: "البيان غير متوفر: لا توجد تقارير مبيعات محملة حالياً.",
+        source: "deterministic",
+        section: "sales",
+      };
+    }
+
+    const reqDate =
+      typeof args.date === "string" ? args.date.trim() : undefined;
+    const rep = findReportByDate(reports, reqDate);
+    if (reqDate && rep.report?.report_date !== reqDate) {
+      return {
+        answer: `البيان غير متوفر لتاريخ ${reqDate}. أحدث تقرير متاح هو ${rep.report?.report_date}.`,
+        source: "deterministic",
+        section: "sales",
+      };
+    }
+
+    const r = rep.report || {};
+    const rawInvoices = Array.isArray(rep.invoices) ? rep.invoices : [];
+    const custQuery =
+      typeof args.customerName === "string" ? args.customerName.trim() : "";
+    let filtered = rawInvoices;
+    if (custQuery) {
+      const qKeys = getCustomerLookupKeys(custQuery);
+      filtered = rawInvoices.filter((inv: any) => {
+        const name = String(inv?.customer_name || "");
+        const iKeys = getCustomerLookupKeys(name);
+        return qKeys.some((qk) => iKeys.some((ik) => ik.includes(qk) || qk.includes(ik)));
+      });
+    }
+
+    const sortBy = args.sortBy === "amount_desc" ? "amount_desc" : "order";
+    const sorted = [...filtered];
+    if (sortBy === "amount_desc") {
+      sorted.sort(
+        (a: any, b: any) =>
+          (Number(b?.total_amount) || 0) - (Number(a?.total_amount) || 0),
+      );
+    }
+
+    const limit = Math.max(1, Math.min(50, Number(args.limit) || 25));
+    const shown = sorted.slice(0, limit);
+    const count = custQuery
+      ? filtered.length
+      : Number(r.invoice_count) || rawInvoices.length;
+    const totalSales = custQuery
+      ? filtered.reduce((s: number, inv: any) => s + (Number(inv?.total_amount) || 0), 0)
+      : Number(r.total_sales) || 0;
+    const avg = count > 0 ? totalSales / count : 0;
+
+    if (shown.length === 0) {
+      return {
+        answer: custQuery
+          ? `لا توجد فواتير مسجلة للعميل "${custQuery}" يوم ${r.report_date}.`
+          : `عدد فواتير مبيعات يوم ${r.report_date}: ${count} فاتورة (تفاصيل الفواتير الفردية غير متاحة).`,
+        source: "deterministic",
+        section: "sales",
+      };
+    }
+
+    const table: ExportTableSpec = {
+      title: custQuery
+        ? `فواتير "${custQuery}" يوم ${r.report_date}`
+        : `فواتير مبيعات يوم ${r.report_date}`,
+      subtitle: `${count} فاتورة — إجمالي ${Math.round(totalSales).toLocaleString("en-US")} ج.م`,
+      sheetName: "الفواتير",
+      columns: [
+        { key: "invoice_no", header: "رقم الفاتورة", type: "string", width: 14 },
+        { key: "customer_name", header: "العميل", type: "string", width: 30 },
+        { key: "total_amount", header: "الإجمالي (ج.م)", type: "currency", width: 16 },
+      ],
+      rows: shown.map((inv: any) => ({
+        invoice_no: String(inv?.invoice_no || "—"),
+        customer_name: String(inv?.customer_name || "—"),
+        total_amount: Math.round((Number(inv?.total_amount) || 0) * 100) / 100,
+      })),
+      totalsRow: {
+        invoice_no: `${count} فاتورة`,
+        customer_name: "الإجمالي",
+        total_amount: Math.round(totalSales * 100) / 100,
+      },
+    };
+
+    return {
+      answer: `فواتير يوم ${r.report_date}${custQuery ? ` (${custQuery})` : ""}: العدد ${count} فاتورة، الإجمالي ${Math.round(totalSales).toLocaleString("en-US")} ج.م، بمتوسط ${Math.round(avg).toLocaleString("en-US")} ج.م للفاتورة.`,
+      source: "deterministic",
+      section: "sales",
+      kpis: [
+        {
+          label: "عدد الفواتير",
+          value: `${count} فاتورة`,
+          rawValue: count,
+          tone: "info",
+        },
+        {
+          label: "إجمالي الفواتير",
+          value: `${Math.round(totalSales).toLocaleString("en-US")} ج.م`,
+          rawValue: totalSales,
+          tone: "neutral",
+        },
+      ],
+      table,
+      citations: [
+        {
+          label: `فواتير ${r.report_date}`,
+          section: "sales",
+          date: r.report_date,
+        },
+      ],
+    };
+  },
+};
+
 export const salesAdapter: SectionAdapter = {
   id: "sales",
   label: "المبيعات والتسعير اليومي",
@@ -773,6 +936,7 @@ export const salesAdapter: SectionAdapter = {
   getTools(): AgentToolDefinition[] {
     return [
       getSalesOverviewTool,
+      getSalesInvoicesTool,
       getCustomerStatementTool,
       getProductPriceRangeTool,
       getSalesAnomaliesTool,

@@ -42,6 +42,7 @@ import {
   getLocalFreellmTunnelUrl,
 } from "./settings-sync";
 import { normalizeArabicName } from "../treasury-matching";
+import { collectRawAllowedNumbers } from "./answer-verify";
 import {
   formatFactsForLlm,
   type LongMemoryFact,
@@ -113,13 +114,14 @@ export const ANTI_HALLUCINATION_SYSTEM_PROMPT = `أنت المساعد الما�
    - فكّر بهدوء قبل الرد: حدد ما تحتاج التحقق منه، واستدعِ الأدوات اللازمة عبر خطوات متتالية لربط الصورة كاملة (مثلاً: اربط تنبيه السعر بنطاق الـ 14 والـ 60 يوماً وكشف حساب العميل؛ اربط الكاش فلو برصيد العميل ومتأخراته؛ اربط المخزون بالتسويات؛ واستخدم أدوات قاعدة المصدر SQL عند الحاجة لمقارنة تاريخية).
    - لا تكتفِ بسرد أرقام أداة واحدة إذا كان السؤال يطلب تفسيراً ("ليه"، "ما السبب"، "قارن"، "حلل"، "ماذا تنصح"): اربط الأسباب بالبيانات الفعلية، رتّب المخاطر والفرص حسب الأثر المالي/الكمي الأكبر أولاً، ووضّح التوصية العملية الدقيقة المبنية على الأرقام الحقيقية فقط.
    - اعرض خلاصة التحليل للمستخدم مباشرة دون سرد خطوات التفكير الداخلية.
-6. تنسيق العرض للموبايل (إلزامي):
-   - اجعل الرد مركزاً ومنظماً لعرض شاشة الموبايل باستخدام أقسام قصيرة واضحة:
-     * **الخلاصة:** الحكم التنفيذي المباشر بالرقم والسبب الرئيسي (2-3 أسطر واضحة).
-     * **الأرقام الأساسية:** نقاط قصيرة (• البند: القيمة) — يُمنع رسم جداول Markdown بعلامات (|---|)؛ الجدول التفاعلي يُعرض تلقائياً أسفل رسالتك.
-     * **التشخيص والإجراء المقترح:** 2 إلى 4 خطوات عملية مرقمة مرتبة بالأولوية دون تكرار.
-   - اختم دائماً بسؤال متابعة قصير وعملي يعرض خطوة تالية مفيدة فقط من الإمكانيات الحقيقية في التطبيق، متبوعاً بسطر أزرار جاهزة للضغط بصيغة:
-     [أزرار: نص الأمر العربي الأول | نص الأمر العربي الثاني]
+6. أسلوب الرد والتنسيق حسب طبيعة السؤال (إلزامي):
+   - تكيّف مع سؤال المستخدم كمحلل مالي ذكي يتحدث بطبيعية:
+     * **للأسئلة المباشرة أو البسيطة أو المتابعات السريعة** (مثل: سؤال عن عدد فواتير، رصيد عميل، سعر صنف، نعم/لا، أو استيضاح سريع): رد مباشرة بإجابة ذكية ومركزة في 1 إلى 4 أسطر واضحة بالأرقام الدقيقة فقط، دون فرض قوالب طويلة ("الخلاصة / التشخيص والإجراء المقترح") أو خطوات مصطنعة، ودون إضافة سطر أزرار إلا إذا كانت هناك خطوة تالية طبيعية ومفيدة فعلاً.
+     * **للأسئلة التحليلية أو الاستشارية أو المقارنات العميقة** (مثل: "ليه"، "حلل"، "قارن"، "إيه المخاطر"، "تنصح بإيه"): فكّر بعمق واستدعِ الأدوات اللازمة، واعرض أقساماً مركزة لشاشة الموبايل:
+       - **الخلاصة:** الحكم التنفيذي المباشر بالرقم والسبب الرئيسي (2-3 أسطر).
+       - **الأرقام الأساسية:** نقاط قصيرة (• البند: القيمة) — يُمنع رسم جداول Markdown بعلامات (|---|)؛ الجدول التفاعلي يُعرض تلقائياً عند الحاجة.
+       - **التشخيص والإجراء المقترح:** 2 إلى 4 خطوات عملية مرقمة مرتبة بالأولوية دون تكرار.
+       - واختم بسؤال متابعة قصير مفيد متبوعاً بسطر: [أزرار: نص الأمر العربي الأول | نص الأمر العربي الثاني]
 7. الالتزام التام ببيانات وإعدادات التطبيق الفعلية ومنع الكود الداخلي:
    - يُمنع منعاً باتاً كتابة أي اسم دالة أو متغير برمجي إنجليزي داخل النص الموجّه للمستخدم (مثل get_sales_anomalies أو get_cashflow_overdue أو get_cashflow_anomalies أو search_source_db أو deviationPct أو overrides)؛ استعمل أسماء عربية واضحة فقط، واجعل الخطوات القابلة للتنفيذ في سطر [أزرار: ...] ليضغط عليها المستخدم مباشرة.
    - الإمكانيات والاستعلامات الحقيقية المتاحة فقط (استخدمها عند استدعاء الأدوات أو في اقتراح الأزرار العربية):
@@ -758,6 +760,26 @@ export interface CallLlmWithToolsOutput {
   anomalies?: AgentAnomaly[];
   actions: AgentAction[];
   citations: AgentCitation[];
+  toolNumbers?: number[];
+}
+
+function resolveCairoCalendarDates(): { today: string; yesterday: string } {
+  try {
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Africa/Cairo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    const d = new Date(`${today}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - 1);
+    return { today, yesterday: d.toISOString().slice(0, 10) };
+  } catch {
+    const now = new Date();
+    const today = now.toISOString().slice(0, 10);
+    const y = new Date(now.getTime() - 86_400_000).toISOString().slice(0, 10);
+    return { today, yesterday: y };
+  }
 }
 
 /**
@@ -790,7 +812,9 @@ export async function callLlmWithTools(
   const sectionBlock = activeSection
     ? `\nالقسم النشط حالياً في واجهة المستخدم: ${activeSection}`
     : "";
-  const systemPrompt = `${ANTI_HALLUCINATION_SYSTEM_PROMPT}${sectionBlock}\n\nملخص البيانات الحية المرجعي (JSON):\n${JSON.stringify(digest)}${factsBlock}`;
+  const { today, yesterday } = resolveCairoCalendarDates();
+  const calendarBlock = `\nالتاريخ الحقيقي اليوم (توقيت القاهرة): ${today} | الأمس (امبارح): ${yesterday} — انتبه لمطابقة "النهارده" أو "امبارح" أو أي تاريخ يذكره المستخدم مع تواريخ التقارير الفعلية.`;
+  const systemPrompt = `${ANTI_HALLUCINATION_SYSTEM_PROMPT}${sectionBlock}${calendarBlock}\n\nملخص البيانات الحية المرجعي (JSON):\n${JSON.stringify(digest)}${factsBlock}`;
   const normalizedHistory = normalizeLlmHistory(history, 12);
 
   const { result } = await runWithCloudAutoFailover(
@@ -798,6 +822,7 @@ export async function callLlmWithTools(
     async (candidate) => {
     const collectedActions: AgentAction[] = [];
     const collectedCitations: AgentCitation[] = [];
+    const collectedToolNumbers = new Set<number>();
     let collectedTable: ExportTableSpec | undefined;
     let collectedAnomalies: AgentAnomaly[] | undefined;
 
@@ -831,6 +856,14 @@ export async function callLlmWithTools(
         ...toolContext,
         readOnlyMode: Boolean(readOnlyMode),
       });
+      for (const n of collectRawAllowedNumbers({
+        digest: res.answer,
+        table: res.table,
+        kpis: res.kpis,
+        anomalies: res.anomalies,
+      })) {
+        collectedToolNumbers.add(n);
+      }
       if (res.table && (res.table.rows.length > 0 || !collectedTable)) {
         collectedTable = res.table;
       }
@@ -946,6 +979,7 @@ export async function callLlmWithTools(
         anomalies: collectedAnomalies,
         actions: collectedActions,
         citations: collectedCitations,
+        toolNumbers: Array.from(collectedToolNumbers),
       };
     }
 
@@ -1094,6 +1128,7 @@ export async function callLlmWithTools(
       anomalies: collectedAnomalies,
       actions: collectedActions,
       citations: collectedCitations,
+      toolNumbers: Array.from(collectedToolNumbers),
     };
   },
     { requireVision: hasImages },

@@ -100,8 +100,8 @@ function collectNumbers(value: unknown, out: Set<number>): void {
   }
 }
 
-/** All numbers the answer is allowed to contain, plus simple derivations. */
-export function collectAllowedNumbers(sources: AnswerNumberSources): Set<number> {
+/** Raw numbers from all sources without pairwise derivations. */
+export function collectRawAllowedNumbers(sources: AnswerNumberSources): Set<number> {
   const allowed = new Set<number>();
   collectNumbers(sources.digest, allowed);
   if (sources.prompt) collectNumbers(sources.prompt, allowed);
@@ -120,6 +120,12 @@ export function collectAllowedNumbers(sources: AnswerNumberSources): Set<number>
     allowed.add(sources.anomalies.length);
     collectNumbers(sources.anomalies, allowed);
   }
+  return allowed;
+}
+
+/** All numbers the answer is allowed to contain, plus simple derivations. */
+export function collectAllowedNumbers(sources: AnswerNumberSources): Set<number> {
+  const allowed = collectRawAllowedNumbers(sources);
   // Simple derivations the model legitimately computes: percentages (1dp),
   // differences and sums of two known numbers.
   const base = Array.from(allowed);

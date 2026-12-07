@@ -43,9 +43,19 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, "&#39;");
 }
 
-function fmtCell(value: unknown): string {
+function fmtCell(value: unknown, colType?: string): string {
   if (value === null || value === undefined || value === "") return "—";
-  if (typeof value === "number") return Math.round(value).toLocaleString("en-US");
+  if (typeof value === "number") {
+    if (colType === "percent") {
+      const pct = Math.abs(value) <= 1 ? value * 100 : value;
+      return `${pct.toFixed(1)}%`;
+    }
+    if (Number.isInteger(value)) return value.toLocaleString("en-US");
+    return value.toLocaleString("en-US", {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+    });
+  }
   return String(value);
 }
 
@@ -86,7 +96,7 @@ function buildTableHtml(table: ExportTableSpec): string {
         .map((col) => {
           const fw = col.key === "required" ? "700" : "400";
           const ws = col.key === "notes" || col.key === "customer" ? "normal" : "nowrap";
-          return `<td style="padding:7px 6px;border:1px solid #9ed7d2;text-align:${alignCss(col.align)};font-weight:${fw};white-space:${ws};">${escapeHtml(fmtCell(row[col.key]))}</td>`;
+          return `<td style="padding:7px 6px;border:1px solid #9ed7d2;text-align:${alignCss(col.align)};font-weight:${fw};white-space:${ws};">${escapeHtml(fmtCell(row[col.key], col.type))}</td>`;
         })
         .join("");
       return `<tr style="background:${bg};">${cells}</tr>`;
@@ -97,7 +107,7 @@ function buildTableHtml(table: ExportTableSpec): string {
     ? `<tr style="background:#d9efec;font-weight:700;">${table.columns
         .map(
           (col) =>
-            `<td style="padding:8px 6px;border:1px solid #145b57;text-align:${alignCss(col.align)};font-weight:700;white-space:nowrap;">${escapeHtml(fmtCell(table.totalsRow![col.key]))}</td>`,
+            `<td style="padding:8px 6px;border:1px solid #145b57;text-align:${alignCss(col.align)};font-weight:700;white-space:nowrap;">${escapeHtml(fmtCell(table.totalsRow![col.key], col.type))}</td>`,
         )
         .join("")}</tr>`
     : "";

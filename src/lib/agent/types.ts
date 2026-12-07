@@ -317,6 +317,7 @@ export interface CompactContextDigest {
     totalReceivables: number;
     collectionRate: number;
     customerCount: number;
+    invoiceCount?: number;
     totalQty: number;
     rawQty: number;
     feedQty: number;

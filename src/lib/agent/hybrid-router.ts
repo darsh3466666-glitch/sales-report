@@ -184,6 +184,7 @@ async function runAiPath(
     const verified = verifyLlmAnswerNumbers(out.text, {
       digest,
       prompt,
+      extraAllowedNumbers: out.toolNumbers,
       table: out.table,
       anomalies: out.anomalies,
     });
