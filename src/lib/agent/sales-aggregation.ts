@@ -11,8 +11,14 @@
  * "آخر 7 أيام" (7 days, not 8). The older customer-statement tool uses
  * `age <= days` for its own window and is left untouched.
  */
+import { isExcludedCustomer } from "@/lib/excel-parser";
+import {
+  mapToTargetPricingProduct,
+  normalizeRawProductName,
+} from "@/components/dashboard/daily-pricing/pricing-types";
 import { normalizeArabicName } from "./anomaly-engine";
 import { resolveCustomerIdentity } from "../treasury-matching";
+import { normalizeQueryText, stripArabicTerms } from "./query-intent";
 
 export interface ProductSalesAggregate {
   productName: string;
@@ -316,4 +322,113 @@ export function productCustomerPrices(
   }
   rows.sort((a, b) => a.avgPrice - b.avgPrice);
   return rows;
+}
+
+const SHARED_PRODUCT_FILLER_TERMS = [
+  "نهارده",
+  "يوم",
+  "امبارح",
+  "امس",
+  "رينج",
+  "نطاق",
+  "اصناف",
+  "صنف",
+  "منتجات",
+  "منتج",
+  "اسعار",
+  "سعر",
+];
+
+function stripAlPrefix(s: string): string {
+  return s
+    .replace(/(?:^|\s)ال/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Shared product resolver across query-engine, sales-adapter, and
+ * quantity-slip matching. Handles canonical pricing products, exact/normalized
+ * matches, and abbreviated multi-word heads (e.g. "علف التسمين" -> "علف تسمين النور").
+ */
+export function resolveAllSalesProductNames(
+  rawOrNormInput: string,
+  reports: any[],
+): string[] {
+  const norm = normalizeQueryText(rawOrNormInput);
+  const cleanedNorm = stripArabicTerms(norm, SHARED_PRODUCT_FILLER_TERMS);
+  const cleanedRaw = stripArabicTerms(
+    normalizeArabicName(rawOrNormInput).replace(/[؟?!.,،؛:]/g, " "),
+    SHARED_PRODUCT_FILLER_TERMS,
+  );
+  const normNoAl = stripAlPrefix(cleanedNorm);
+  const rawNoAl = stripAlPrefix(cleanedRaw);
+
+  const prodNames = new Set<string>();
+  for (const rep of reports || []) {
+    for (const cp of rep.customerProducts || []) {
+      if (cp?.product_name && !isExcludedCustomer(cp.product_name)) {
+        prodNames.add(String(cp.product_name));
+      }
+    }
+  }
+
+  const matched: string[] = [];
+  const pushUnique = (name: string) => {
+    const key = stripAlPrefix(normProduct(name));
+    if (
+      !matched.some((m) => stripAlPrefix(normProduct(m)) === key)
+    ) {
+      matched.push(name);
+    }
+  };
+
+  // Canonical commodity mapping when user asks directly for a single item/short phrase
+  const mappedDirect =
+    (cleanedRaw ? mapToTargetPricingProduct(cleanedRaw) : null) ||
+    (rawNoAl ? mapToTargetPricingProduct(rawNoAl) : null) ||
+    (cleanedNorm ? mapToTargetPricingProduct(cleanedNorm) : null) ||
+    (normNoAl ? mapToTargetPricingProduct(normNoAl) : null);
+  if (mappedDirect) {
+    // Prefer the exact casing seen in customerProducts if present
+    const actual = Array.from(prodNames).find(
+      (p) => normProduct(p) === normProduct(mappedDirect),
+    );
+    pushUnique(actual || mappedDirect);
+  }
+
+  const sorted = Array.from(prodNames).sort(
+    (a, b) => normalizeArabicName(b).length - normalizeArabicName(a).length,
+  );
+  for (const p of sorted) {
+    const pn = stripAlPrefix(normProduct(p));
+    const pr = stripAlPrefix(normalizeRawProductName(p));
+    const words = pn.split(" ").filter(Boolean);
+    const head = words.length >= 3 ? words.slice(0, 2).join(" ") : "";
+    const hit =
+      (pn.length >= 3 && normNoAl.includes(pn)) ||
+      (pr.length >= 3 && rawNoAl.toLowerCase().includes(pr)) ||
+      (head.length >= 6 && normNoAl.includes(head)) ||
+      // Abbreviated single/short input (e.g. "تسمين" or "خميره") inside product name
+      (normNoAl.length >= 4 &&
+        !normNoAl.includes(" ") &&
+        (pn.includes(normNoAl) || pr.includes(normNoAl)));
+    if (hit) {
+      if (
+        matched.some((m) => stripAlPrefix(normProduct(m)).includes(pn))
+      ) {
+        continue;
+      }
+      pushUnique(p);
+    }
+  }
+
+  return matched;
+}
+
+export function resolveSalesProductName(
+  rawOrNormInput: string,
+  reports: any[],
+): string | null {
+  return resolveAllSalesProductNames(rawOrNormInput, reports)[0] ?? null;
 }

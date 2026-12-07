@@ -9,7 +9,9 @@ import {
 } from "../types";
 import { normalizeArabicName } from "../anomaly-engine";
 import {
+  classifyTreasuryChannel,
   computeCashflowSummary,
+  computeTreasuryChannelBreakdown,
   type ComputedCashflowSummary,
 } from "../cashflow-computed";
 import { memoryAliasMap } from "../long-memory";
@@ -183,6 +185,7 @@ export function buildCashflowDigest(
     getEffectiveTotals(cf, weeklyGoal, computed);
   const refDate = String(cf.reportDate || cf.weekStart || "");
   const customers = computed?.customers ?? (Array.isArray(cf.customers) ? cf.customers : []);
+  const overdueList = computed?.overdue ?? [];
   const overdueCount = computed?.overdueCount ?? customers.filter(
     (c: any) =>
       c?.dueDate &&
@@ -191,8 +194,22 @@ export function buildCashflowDigest(
       (Number(c.remaining) || 0) > 0 &&
       (Number(c.rate) || 0) < 0.9,
   ).length;
+  const topOverdue = [...overdueList]
+    .sort((a, b) => (Number(b.remaining) || 0) - (Number(a.remaining) || 0))
+    .slice(0, 5)
+    .map((o) => ({
+      customerName: o.customerName,
+      remaining: Math.round(Number(o.remaining) || 0),
+      dueDate: o.dueDate,
+    }));
+
+  const txs = Array.isArray(cf.weeklyTreasuryTransactions)
+    ? cf.weeklyTreasuryTransactions
+    : [];
+  const channels = computeTreasuryChannelBreakdown(txs);
 
   return {
+    asOfDate: refDate,
     weekStart: String(cf.weekStart || ""),
     weekEnd: String(cf.weekEnd || ""),
     weeklyGoal,
@@ -202,6 +219,12 @@ export function buildCashflowDigest(
     collectionRate,
     overdueCount,
     customerCount: customers.length,
+    cashAmount: Math.round(channels.cash),
+    walletAmount: Math.round(channels.wallet),
+    bankAmount: Math.round(channels.bank),
+    otherAmount: Math.round(channels.other),
+    unmatchedCount: computed?.unmatchedTreasuryTx?.length ?? 0,
+    topOverdue,
   };
 }
 
@@ -845,6 +868,135 @@ const proposeCashflowGoalTool: AgentToolDefinition = {
   },
 };
 
+const getCashflowChannelBreakdownTool: AgentToolDefinition = {
+  name: "get_cashflow_channel_breakdown",
+  section: "cashflow",
+  description:
+    "إرجاع تفصيل قنوات تحصيل الكاش فلو (كاش نقدي، محافظ إلكترونية مثل اتصالات/فودافون كاش/إنستاباي، بنوك، وأخرى)، الحركات غير المطابقة بالخزنة، ومقارنة الأسبوع السابق من الأرشيف.",
+  readOnly: true,
+  parameters: {
+    type: "object",
+    properties: {
+      mode: {
+        type: "string",
+        enum: ["all", "channels", "history"],
+        description:
+          "نوع الاستعلام: channels لتقسيم كاش/محافظ/بنوك، history لمقارنة الأسبوع السابق، أو all لكليهما.",
+      },
+    },
+  },
+  execute(args, context): AgentQueryResult {
+    const cf = context.datasets?.cashflow as any;
+    if (!cf) {
+      return {
+        answer: "البيان غير متوفر: بيانات التدفقات النقدية غير محملة.",
+        source: "deterministic",
+        section: "cashflow",
+      };
+    }
+
+    const mode =
+      args.mode === "channels" || args.mode === "history" ? args.mode : "all";
+    const weeklyGoal = getCashflowGoal(context, cf);
+    const computed = getComputedCashflow(context);
+    const { totalCollected } = getEffectiveTotals(cf, weeklyGoal, computed);
+    const asOfDate = String(computed?.reportDate || cf.reportDate || cf.weekStart || "");
+    const weekStart = String(computed?.weekStart || cf.weekStart || "");
+    const weekEnd = String(computed?.weekEnd || cf.weekEnd || "");
+    const txs = Array.isArray(cf.weeklyTreasuryTransactions)
+      ? cf.weeklyTreasuryTransactions
+      : [];
+    const channels = computeTreasuryChannelBreakdown(txs);
+    const unmatched = computed?.unmatchedTreasuryTx ?? [];
+
+    const history = Array.isArray((context.datasets as any)?.cashflowHistory)
+      ? (context.datasets as any).cashflowHistory
+      : [];
+    const prior = history
+      .filter(
+        (w: any) =>
+          w?.totalCollected !== undefined &&
+          String(w?.endDate || "") &&
+          (!weekStart || String(w.endDate) < weekStart),
+      )
+      .sort((a: any, b: any) =>
+        String(b.endDate).localeCompare(String(a.endDate)),
+      )[0];
+
+    const historyText = prior
+      ? (() => {
+          const prevCollected = Number(prior.totalCollected) || 0;
+          const diff = totalCollected - prevCollected;
+          const pct =
+            prevCollected > 0 ? ((diff / prevCollected) * 100).toFixed(1) : "0.0";
+          return `مقارنة بالأسبوع السابق (${prior.weekLabel || prior.endDate}): ${Math.round(prevCollected).toLocaleString("en-US")} ج.م (فارق ${diff >= 0 ? "+" : ""}${Math.round(diff).toLocaleString("en-US")} ج.م / ${diff >= 0 ? "+" : ""}${pct}%).`;
+        })()
+      : "لا توجد دورة كاش فلو سابقة محفوظة للمقارنة (أرشيف الدورات فارغ).";
+
+    const channelLine = `قنوات الخزنة (${txs.length} حركة بإجمالي ${Math.round(channels.total).toLocaleString("en-US")} ج.م): كاش نقدي ${Math.round(channels.cash).toLocaleString("en-US")} ج.م، محافظ إلكترونية ${Math.round(channels.wallet).toLocaleString("en-US")} ج.م، بنوك ${Math.round(channels.bank).toLocaleString("en-US")} ج.م${channels.other > 0 ? `، غير مصنف ${Math.round(channels.other).toLocaleString("en-US")} ج.م` : ""}. الحركات غير المطابقة: ${unmatched.length}.`;
+
+    const answer =
+      mode === "history"
+        ? `تحصيل الكاش فلو هذا الأسبوع (${weekStart} إلى ${weekEnd}): المحصل ${Math.round(totalCollected).toLocaleString("en-US")} ج.م من مستهدف ${Math.round(weeklyGoal).toLocaleString("en-US")} ج.م. ${historyText}`
+        : mode === "channels"
+          ? `${channelLine} المحصل المحسوب للدورة: ${Math.round(totalCollected).toLocaleString("en-US")} ج.م.`
+          : `${channelLine} المحصل المحسوب: ${Math.round(totalCollected).toLocaleString("en-US")} ج.م من مستهدف ${Math.round(weeklyGoal).toLocaleString("en-US")} ج.م. ${historyText}`;
+
+    const rows = [
+      { channel: "كاش نقدي", amount: channels.cash, share: channels.total ? channels.cash / channels.total : 0 },
+      { channel: "محافظ إلكترونية", amount: channels.wallet, share: channels.total ? channels.wallet / channels.total : 0 },
+      { channel: "بنوك", amount: channels.bank, share: channels.total ? channels.bank / channels.total : 0 },
+      ...(channels.other > 0
+        ? [{ channel: "أخرى / غير مصنفة", amount: channels.other, share: channels.total ? channels.other / channels.total : 0 }]
+        : []),
+      { channel: "الإجمالي (وارد الخزنة)", amount: channels.total, share: 1 },
+    ];
+
+    return {
+      answer,
+      source: "deterministic",
+      section: "cashflow",
+      kpis: [
+        { label: "كاش نقدي", value: `${Math.round(channels.cash).toLocaleString("en-US")} ج.م`, rawValue: channels.cash, tone: "info" },
+        { label: "محافظ إلكترونية", value: `${Math.round(channels.wallet).toLocaleString("en-US")} ج.م`, rawValue: channels.wallet, tone: "info" },
+        { label: "بنوك", value: `${Math.round(channels.bank).toLocaleString("en-US")} ج.م`, rawValue: channels.bank, tone: "info" },
+        { label: "غير مطابق", value: String(unmatched.length), rawValue: unmatched.length, tone: unmatched.length > 0 ? "warning" : "success" },
+      ],
+      table: {
+        title: `قنوات تحصيل الكاش فلو (${weekStart} إلى ${weekEnd})`,
+        sheetName: "قنوات الكاش فلو",
+        columns: [
+          { key: "channel", header: "القناة", type: "string", width: 22 },
+          { key: "amount", header: "المبلغ", type: "currency", width: 16 },
+          { key: "share", header: "النسبة", type: "percent", width: 12 },
+        ],
+        rows,
+      },
+      meta: {
+        sources: [{ source: "cashflow", asOfDate }],
+        channelTotals: {
+          cash: channels.cash,
+          wallet: channels.wallet,
+          bank: channels.bank,
+          other: channels.other,
+          total: channels.total,
+        },
+        unmatchedCount: unmatched.length,
+        hasPriorCycle: Boolean(prior),
+        // Expose explicit bucket breakdown of tx types for debugging/transparency
+        txBuckets: txs.slice(0, 100).map((t: any) => ({
+          type: String(t?.type || ""),
+          bucket: classifyTreasuryChannel(t?.type),
+          amount: Number(t?.amount) || 0,
+        })),
+      },
+      citations: asOfDate
+        ? [{ label: `كاش فلو ${asOfDate}`, section: "cashflow", date: asOfDate }]
+        : undefined,
+    };
+  },
+};
+
 export const cashflowAdapter: SectionAdapter = {
   id: "cashflow",
   label: "التدفقات النقدية والتحصيل",
@@ -860,6 +1012,7 @@ export const cashflowAdapter: SectionAdapter = {
   getTools(): AgentToolDefinition[] {
     return [
       getCashflowStatusTool,
+      getCashflowChannelBreakdownTool,
       getCashflowOverdueTool,
       getCashflowAnomaliesTool,
       proposeCashflowGoalTool,

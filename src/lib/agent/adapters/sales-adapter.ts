@@ -1,9 +1,11 @@
 import {
   DEFAULT_PRICE_RANGE_CONFIG,
   type AgentAnomaly,
+  type AgentQueryMeta,
   type AgentQueryResult,
   type AgentToolContext,
   type AgentToolDefinition,
+  type AlertAcksMap,
   type CompactContextDigest,
   type ExportTableSpec,
   type SectionAdapter,
@@ -14,6 +16,17 @@ import {
   normalizeArabicName,
   scanSalesPricingAndCreditAnomalies,
 } from "../anomaly-engine";
+import { getExtendedCustomerKeys, resolveCustomerMatch } from "../customer-match";
+import { getComputedCashflow } from "./cashflow-adapter";
+import {
+  aggregateDateRangeSales,
+  aggregateProductSales,
+  bestSalesDay,
+  compareProductPriceWindows,
+  productCustomerPrices,
+  productPriceOnDate,
+  resolveSalesProductName,
+} from "../sales-aggregation";
 import { resolveCustomerIdentity } from "@/lib/treasury-matching";
 import { isExcludedCustomer } from "@/lib/excel-parser";
 import {
@@ -65,6 +78,17 @@ function matchCustomerInReport(customers: any[], query: string): any | null {
   return best;
 }
 
+function isAlertActiveInDigest(alertId: string, acks: AlertAcksMap): boolean {
+  const entry = acks?.[alertId];
+  if (!entry) return true;
+  if (entry.status === "resolved" || entry.status === "acknowledged") return false;
+  if (entry.status === "snoozed" && entry.expiresAt) {
+    const exp = Date.parse(entry.expiresAt);
+    if (Number.isFinite(exp) && exp > Date.now()) return false;
+  }
+  return true;
+}
+
 export function buildSalesDigest(
   context: AgentToolContext,
 ): CompactContextDigest["sales"] | null {
@@ -73,23 +97,58 @@ export function buildSalesDigest(
   const latest = reports[0];
   const r = latest.report || {};
 
-  const topDebtors = (latest.customers || [])
-    .filter(
-      (c: any) => c?.customer_name && !isExcludedCustomer(c.customer_name),
-    )
-    .filter((c: any) => (Number(c.outstanding_amount) || 0) > 0)
-    .sort(
-      (a: any, b: any) =>
-        (Number(b.outstanding_amount) || 0) -
-        (Number(a.outstanding_amount) || 0),
-    )
-    .slice(0, 8)
-    .map((c: any) => ({
-      name: String(c.customer_name),
-      outstanding: Math.round((Number(c.outstanding_amount) || 0) * 100) / 100,
-      sales: Math.round((Number(c.sales_amount) || 0) * 100) / 100,
-      collected: Math.round((Number(c.collected_amount) || 0) * 100) / 100,
-    }));
+  const computedCf = getComputedCashflow(context);
+  const topDebtorsSource: "cashflow" | "sales" =
+    computedCf && computedCf.customers.length > 0 ? "cashflow" : "sales";
+  const topDebtorsAsOfDate =
+    topDebtorsSource === "cashflow"
+      ? String(computedCf?.reportDate || "")
+      : String(r.report_date || "");
+
+  const topDebtors =
+    topDebtorsSource === "cashflow"
+      ? [...computedCf!.customers]
+          .filter((c) => (Number(c.currentBalance) || 0) > 0)
+          .sort(
+            (a, b) =>
+              (Number(b.currentBalance) || 0) -
+              (Number(a.currentBalance) || 0),
+          )
+          .slice(0, 10)
+          .map((c) => ({
+            name: String(c.customerName),
+            outstanding:
+              Math.round((Number(c.currentBalance) || 0) * 100) / 100,
+            ...(c.dueDate ? { dueDate: String(c.dueDate) } : {}),
+          }))
+      : (latest.customers || [])
+          .filter(
+            (c: any) => c?.customer_name && !isExcludedCustomer(c.customer_name),
+          )
+          .filter((c: any) => (Number(c.outstanding_amount) || 0) > 0)
+          .sort(
+            (a: any, b: any) =>
+              (Number(b.outstanding_amount) || 0) -
+              (Number(a.outstanding_amount) || 0),
+          )
+          .slice(0, 10)
+          .map((c: any) => ({
+            name: String(c.customer_name),
+            outstanding:
+              Math.round((Number(c.outstanding_amount) || 0) * 100) / 100,
+          }));
+
+  const priceAnomalies = scanSalesPricingAndCreditAnomalies(
+    reports,
+    context.datasets?.liveCashflow ?? context.datasets?.cashflow,
+    context.pricingConfig || DEFAULT_PRICE_RANGE_CONFIG,
+  ).filter(
+    (a) =>
+      (a.category === "price_deviation" ||
+        a.category === "unit_error" ||
+        a.category === "market_shift") &&
+      isAlertActiveInDigest(a.id, context.alertAcks),
+  );
 
   const topProducts = (latest.products || [])
     .filter((p: any) => p?.product_name && !isExcludedCustomer(p.product_name))
@@ -97,7 +156,7 @@ export function buildSalesDigest(
       (a: any, b: any) =>
         (Number(b.total_amount) || 0) - (Number(a.total_amount) || 0),
     )
-    .slice(0, 8)
+    .slice(0, 6)
     .map((p: any) => ({
       name: String(p.product_name),
       qty: Math.round((Number(p.sales_qty ?? p.total_qty) || 0) * 100) / 100,
@@ -118,6 +177,9 @@ export function buildSalesDigest(
     rawQty: Number(r.raw_material_qty) || 0,
     feedQty: Number(r.feed_qty) || 0,
     reportCount112d: reports.length,
+    activePriceAlertCount: priceAnomalies.length,
+    topDebtorsSource,
+    ...(topDebtorsAsOfDate ? { topDebtorsAsOfDate } : {}),
     topDebtors,
     topProducts,
   };
@@ -266,11 +328,76 @@ const getSalesOverviewTool: AgentToolDefinition = {
   },
 };
 
+function collectAllCustomerNamesForAdapter(
+  reports: any[],
+  computedCf: ReturnType<typeof getComputedCashflow>,
+  rawCf: any,
+): string[] {
+  const names = new Set<string>();
+  for (const rep of reports) {
+    for (const c of rep.customers || []) {
+      if (c?.customer_name && !isExcludedCustomer(c.customer_name)) {
+        names.add(String(c.customer_name));
+      }
+    }
+  }
+  for (const c of computedCf?.customers || []) {
+    if (c?.customerName) names.add(String(c.customerName));
+  }
+  for (const m of rawCf?.masterCustomers || []) {
+    if (m?.customerName) names.add(String(m.customerName));
+  }
+  return Array.from(names);
+}
+
+function findCustomerCashflowEntry(
+  canonicalName: string,
+  computedCf: ReturnType<typeof getComputedCashflow>,
+  rawCf: any,
+): {
+  currentBalance?: number;
+  expectedAmount?: number;
+  remaining?: number;
+  dueDate?: string;
+  status?: string;
+  collectedFromTreasury?: number;
+  sourceKind: "weekly" | "master";
+} | null {
+  const keys = getExtendedCustomerKeys(canonicalName);
+  const weekly = (computedCf?.customers || []).find((c) =>
+    getExtendedCustomerKeys(c.customerName).some((k) => keys.includes(k)),
+  );
+  if (weekly) {
+    return {
+      currentBalance: Number(weekly.currentBalance) || 0,
+      expectedAmount: Number(weekly.expectedAmount) || 0,
+      remaining: Number(weekly.remaining) || 0,
+      dueDate: String(weekly.dueDate || ""),
+      status: String(weekly.status || ""),
+      collectedFromTreasury: Number(weekly.collectedFromTreasury) || 0,
+      sourceKind: "weekly",
+    };
+  }
+  const master = (rawCf?.masterCustomers || []).find((m: any) =>
+    getExtendedCustomerKeys(String(m?.customerName || "")).some((k) =>
+      keys.includes(k),
+    ),
+  );
+  if (master) {
+    return {
+      currentBalance: Number(master.currentBalance) || 0,
+      dueDate: String(master.dueDate || ""),
+      sourceKind: "master",
+    };
+  }
+  return null;
+}
+
 const getCustomerStatementTool: AgentToolDefinition = {
   name: "get_customer_statement",
   section: "sales",
   description:
-    "الاستعلام عن كشف حساب عميل ومشترياته وأسعاره وآخر رصيد له عبر التقارير المتاحة.",
+    "الاستعلام عن كشف حساب عميل، رصيده الحي، استحقاقه في الكاش فلو، وحركاته ومبيعاته وتحصيلاته. عند طلب تفاصيل الأصناف والكميات (أو في يوم محدد) مرر includeItems=true أو date.",
   readOnly: true,
   parameters: {
     type: "object",
@@ -283,21 +410,112 @@ const getCustomerStatementTool: AgentToolDefinition = {
         type: "integer",
         description: "عدد أيام السجل (الافتراضي 30).",
       },
+      date: {
+        type: "string",
+        description:
+          "تاريخ محدد بصيغة YYYY-MM-DD لإرجاع بنود الأصناف والكميات في هذا اليوم (يفعل includeItems تلقائياً).",
+      },
+      includeItems: {
+        type: "boolean",
+        description:
+          "إرجاع تفاصيل الأصناف والكميات المشتراة للعميل (الافتراضي false لتوفير التوكنز).",
+      },
     },
     required: ["customerName"],
   },
   execute(args, context): AgentQueryResult {
     const query = String(args.customerName || "").trim();
     const reports = getSalesReports(context);
-    if (!query || !reports.length) {
+    const rawCf = context.datasets?.cashflow as any;
+    const computedCf = getComputedCashflow(context);
+    const salesAsOfDate = String(reports[0]?.report?.report_date || "");
+    const cfAsOfDate = String(computedCf?.reportDate || rawCf?.reportDate || "");
+    const sources: NonNullable<AgentQueryMeta["sources"]> = [
+      ...(salesAsOfDate ? [{ source: "sales" as const, asOfDate: salesAsOfDate }] : []),
+      ...(cfAsOfDate ? [{ source: "cashflow" as const, asOfDate: cfAsOfDate }] : []),
+    ];
+
+    if (!query || (!reports.length && !computedCf)) {
       return {
         answer: "البيان غير متوفر: يرجى تحديد اسم عميل صحيح.",
         source: "deterministic",
         section: "sales",
+        meta: { sources },
       };
     }
 
+    const allNames = collectAllCustomerNamesForAdapter(reports, computedCf, rawCf);
+    let resolved = resolveCustomerMatch({
+      queryOrSentence: query,
+      candidates: allNames,
+      longMemory: context.longMemory,
+      stripSentenceFiller: false,
+    });
+    if (resolved.status === "none") {
+      resolved = resolveCustomerMatch({
+        queryOrSentence: query,
+        candidates: allNames,
+        longMemory: context.longMemory,
+        stripSentenceFiller: true,
+      });
+    }
+
+    if (resolved.status === "ambiguous") {
+      const candidateDetails = resolved.candidates.slice(0, 8).map((name) => {
+        const cfEntry = findCustomerCashflowEntry(name, computedCf, rawCf);
+        let fallbackBal: number | undefined;
+        if (cfEntry?.currentBalance === undefined) {
+          for (const rep of reports) {
+            const hit = matchCustomerInReport(rep.customers || [], name);
+            if (hit) {
+              fallbackBal = Number(hit.outstanding_amount) || 0;
+              break;
+            }
+          }
+        }
+        return {
+          customerName: name,
+          currentBalance: cfEntry?.currentBalance ?? fallbackBal,
+          ...(cfEntry?.dueDate ? { dueDate: cfEntry.dueDate } : {}),
+        };
+      });
+      const listText = candidateDetails
+        .map((c, idx) => {
+          const balPart =
+            c.currentBalance !== undefined
+              ? ` (${Math.round(c.currentBalance).toLocaleString("en-US")} ج.م)`
+              : "";
+          return `${idx + 1}) ${c.customerName}${balPart}`;
+        })
+        .join("، ");
+      return {
+        answer: `البيان غير متوفر بشكل محدد: الاسم «${query}» يطابق عدة عملاء (${listText}) — حدد العميل المطلوب بالاسم الكامل.`,
+        source: "deterministic",
+        section: "sales",
+        meta: {
+          sources,
+          candidates: candidateDetails,
+        },
+      };
+    }
+
+    if (resolved.status === "none" || !resolved.canonicalName) {
+      return {
+        answer: `البيان غير متوفر: لم يتم العثور على عميل مطابق للاسم "${query}" في التقارير أو الكاش فلو.`,
+        source: "deterministic",
+        section: "sales",
+        meta: { sources },
+      };
+    }
+
+    const canonicalName = resolved.canonicalName;
+    const reqDate =
+      typeof args.date === "string" && args.date.trim()
+        ? args.date.trim()
+        : undefined;
+    const includeItems = Boolean(args.includeItems) || Boolean(reqDate);
     const maxDays = Math.max(1, Math.min(120, Number(args.days) || 30));
+
     const historyRows: Array<{
       date: string;
       customerName: string;
@@ -315,18 +533,21 @@ const getCustomerStatementTool: AgentToolDefinition = {
       total: number;
     }> = [];
 
-    let matchedCanonicalName = "";
-    const latestMs = Date.parse(reports[0].report.report_date);
+    const targetKeys = getExtendedCustomerKeys(canonicalName);
+    const latestMs = reports.length ? Date.parse(reports[0].report.report_date) : Date.now();
 
     for (const rep of reports) {
       const rd = String(rep.report?.report_date || "");
       const age = Math.round((latestMs - Date.parse(rd)) / 86_400_000);
-      if (age > maxDays) continue;
+      if (age > maxDays && rd !== reqDate) continue;
 
-      const cust = matchCustomerInReport(rep.customers || [], query);
+      const cust = (rep.customers || []).find((c: any) => {
+        if (!c?.customer_name || isExcludedCustomer(c.customer_name)) return false;
+        return getExtendedCustomerKeys(c.customer_name).some((k) =>
+          targetKeys.includes(k),
+        );
+      });
       if (cust) {
-        if (!matchedCanonicalName)
-          matchedCanonicalName = resolveCustomerIdentity(String(cust.customer_name));
         historyRows.push({
           date: rd,
           customerName: resolveCustomerIdentity(String(cust.customer_name)),
@@ -338,16 +559,12 @@ const getCustomerStatementTool: AgentToolDefinition = {
         });
       }
 
-      const targetKeys = getCustomerLookupKeys(matchedCanonicalName || query);
       for (const cp of rep.customerProducts || []) {
         if (!cp?.customer_name || !cp?.product_name) continue;
         if (isExcludedCustomer(cp.product_name)) continue;
-        const cpKeys = getCustomerLookupKeys(cp.customer_name);
-        const hit = cpKeys.some((ck) =>
-          targetKeys.some(
-            (qk) => ck === qk || (qk.length >= 4 && ck.includes(qk)),
-          ),
-        );
+        if (reqDate && rd !== reqDate) continue;
+        const cpKeys = getExtendedCustomerKeys(cp.customer_name);
+        const hit = cpKeys.some((ck) => targetKeys.includes(ck));
         if (hit) {
           const q = Number(cp.quantity) || 0;
           const t = Number(cp.total_amount) || 0;
@@ -370,11 +587,14 @@ const getCustomerStatementTool: AgentToolDefinition = {
       }
     }
 
-    if (historyRows.length === 0 && productLines.length === 0) {
+    const cfCust = findCustomerCashflowEntry(canonicalName, computedCf, rawCf);
+
+    if (historyRows.length === 0 && productLines.length === 0 && !cfCust) {
       return {
-        answer: `البيان غير متوفر: لم يتم العثور على حركات للعميل "${query}" خلال آخر ${maxDays} يوم.`,
+        answer: `البيان غير متوفر: لم يتم العثور على حركات للعميل "${canonicalName}" خلال آخر ${maxDays} يوم.`,
         source: "deterministic",
         section: "sales",
+        meta: { sources },
       };
     }
 
@@ -382,43 +602,82 @@ const getCustomerStatementTool: AgentToolDefinition = {
     const totalSales = historyRows.reduce((s, r) => s + r.sales, 0);
     const totalCollected = historyRows.reduce((s, r) => s + r.collected, 0);
 
-    const table: ExportTableSpec = {
-      title: `كشف حركات العميل: ${matchedCanonicalName || query}`,
-      subtitle: `آخر ${maxDays} يوم (${historyRows.length} يوم نشاط)`,
-      sheetName: "كشف حساب عميل",
-      columns: [
-        { key: "date", header: "التاريخ", type: "date", width: 13 },
-        { key: "prev", header: "رصيد سابق", type: "currency", width: 15 },
-        { key: "sales", header: "المبيعات", type: "currency", width: 15 },
-        { key: "collected", header: "التحصيل", type: "currency", width: 15 },
-        {
-          key: "outstanding",
-          header: "الرصيد الختامي",
-          type: "currency",
-          width: 16,
-        },
-        { key: "qty", header: "الكمية (كجم)", type: "number", width: 13 },
-      ],
-      rows: historyRows.map((r) => ({
-        date: r.date,
-        prev: r.prev,
-        sales: r.sales,
-        collected: r.collected,
-        outstanding: r.outstanding,
-        qty: r.qty,
-      })),
-    };
+    const boundedItems = includeItems ? productLines.slice(0, 35) : undefined;
+    const table: ExportTableSpec =
+      reqDate && boundedItems && boundedItems.length > 0
+        ? {
+            title: `مشتريات ${canonicalName} يوم ${reqDate}`,
+            subtitle: `${boundedItems.length} بند`,
+            sheetName: "تفاصيل أصناف عميل",
+            columns: [
+              { key: "date", header: "التاريخ", type: "date", width: 13 },
+              { key: "product", header: "الصنف", type: "string", width: 24 },
+              { key: "qty", header: "الكمية (كجم)", type: "number", width: 13 },
+              { key: "unitPrice", header: "السعر", type: "currency", width: 13 },
+              { key: "total", header: "الإجمالي", type: "currency", width: 15 },
+            ],
+            rows: boundedItems.map((it) => ({
+              date: it.date,
+              product: it.product,
+              qty: it.qty,
+              unitPrice: it.unitPrice,
+              total: it.total,
+            })),
+          }
+        : {
+            title: `كشف حركات العميل: ${canonicalName}`,
+            subtitle: `آخر ${maxDays} يوم (${historyRows.length} يوم نشاط)`,
+            sheetName: "كشف حساب عميل",
+            columns: [
+              { key: "date", header: "التاريخ", type: "date", width: 13 },
+              { key: "prev", header: "رصيد سابق", type: "currency", width: 15 },
+              { key: "sales", header: "المبيعات", type: "currency", width: 15 },
+              { key: "collected", header: "التحصيل", type: "currency", width: 15 },
+              {
+                key: "outstanding",
+                header: "الرصيد الختامي",
+                type: "currency",
+                width: 16,
+              },
+              { key: "qty", header: "الكمية (كجم)", type: "number", width: 13 },
+            ],
+            rows: historyRows.map((r) => ({
+              date: r.date,
+              prev: r.prev,
+              sales: r.sales,
+              collected: r.collected,
+              outstanding: r.outstanding,
+              qty: r.qty,
+            })),
+          };
+
+    const cfSuffix =
+      cfCust?.sourceKind === "weekly"
+        ? ` | في الكاش فلو (تحديث ${cfAsOfDate}): استحقاق ${cfCust.dueDate || "غير محدد"}، متوقع ${Math.round(cfCust.expectedAmount ?? 0).toLocaleString("en-US")} ج.م، المتبقي ${Math.round(cfCust.remaining ?? 0).toLocaleString("en-US")} ج.م (${cfCust.status || "—"}).`
+        : cfCust
+          ? ` | الرصيد الحي بالدليل (تحديث ${cfAsOfDate}): ${Math.round(cfCust.currentBalance ?? 0).toLocaleString("en-US")} ج.م${cfCust.dueDate ? ` (استحقاق ${cfCust.dueDate})` : ""}.`
+          : "";
+
+    const baseBalance = latestRow?.outstanding ?? cfCust?.currentBalance ?? 0;
+    const baseDateLabel = latestRow?.date || cfAsOfDate || "غير محدد";
+    const itemsSummary =
+      includeItems && boundedItems && boundedItems.length > 0
+        ? ` | البنود: ${boundedItems.slice(0, 12).map((b) => `${b.product} (${Math.round(b.qty).toLocaleString("en-US")})`).join("، ")}.`
+        : "";
 
     return {
-      answer: `كشف حساب ${matchedCanonicalName || query} (آخر ${maxDays} يوم): آخر رصيد متبقٍ ${Math.round(latestRow?.outstanding ?? 0).toLocaleString("en-US")} ج.م (بتاريخ ${latestRow?.date || "غير محدد"})، إجمالي مبيعات الفترة ${Math.round(totalSales).toLocaleString("en-US")} ج.م، إجمالي التحصيل ${Math.round(totalCollected).toLocaleString("en-US")} ج.م، عدد بنود الأصناف ${productLines.length}.`,
+      answer:
+        historyRows.length > 0
+          ? `كشف حساب ${canonicalName} (آخر ${maxDays} يوم): آخر رصيد متبقٍ ${Math.round(baseBalance).toLocaleString("en-US")} ج.م (بتاريخ ${baseDateLabel})، إجمالي مبيعات الفترة ${Math.round(totalSales).toLocaleString("en-US")} ج.م، إجمالي التحصيل ${Math.round(totalCollected).toLocaleString("en-US")} ج.م، عدد بنود الأصناف ${productLines.length}.${cfSuffix}${itemsSummary}`
+          : `كشف حساب ${canonicalName}: لا توجد فواتير مبيعات خلال آخر ${maxDays} يوم (حتى ${salesAsOfDate}).${cfSuffix}`,
       source: "deterministic",
       section: "sales",
       kpis: [
         {
           label: "آخر رصيد متبقٍ",
-          value: `${Math.round(latestRow?.outstanding ?? 0).toLocaleString("en-US")} ج.م`,
-          rawValue: latestRow?.outstanding ?? 0,
-          tone: (latestRow?.outstanding ?? 0) > 100_000 ? "warning" : "neutral",
+          value: `${Math.round(baseBalance).toLocaleString("en-US")} ج.م`,
+          rawValue: baseBalance,
+          tone: baseBalance > 100_000 ? "warning" : "neutral",
         },
         {
           label: `مبيعات (${maxDays} يوم)`,
@@ -433,12 +692,17 @@ const getCustomerStatementTool: AgentToolDefinition = {
           tone: "success",
         },
       ],
-      table,
+      table: table.rows.length > 0 ? table : undefined,
+      meta: {
+        sources,
+        ...(boundedItems ? { productLines: boundedItems } : {}),
+        ...(cfCust ? { cashflowCustomer: cfCust } : {}),
+      },
       citations: [
         {
-          label: `${matchedCanonicalName || query} (${latestRow?.date || ""})`,
+          label: `${canonicalName} (${baseDateLabel})`,
           section: "sales",
-          date: latestRow?.date,
+          date: baseDateLabel,
         },
       ],
     };
@@ -915,6 +1179,378 @@ const getSalesInvoicesTool: AgentToolDefinition = {
   },
 };
 
+const getSalesPeriodSummaryTool: AgentToolDefinition = {
+  name: "get_sales_period_summary",
+  section: "sales",
+  description:
+    "حساب إجمالي المبيعات والتحصيل والكميات لفترة تاريخية محددة (fromDate..toDate) أو إرجاع أفضل يوم مبيعات خلال آخر N يوم.",
+  readOnly: true,
+  parameters: {
+    type: "object",
+    properties: {
+      mode: {
+        type: "string",
+        enum: ["range", "best_day"],
+        description: "range لإجمالي فترة من/إلى، أو best_day لأفضل يوم مبيعات.",
+      },
+      fromDate: {
+        type: "string",
+        description: "تاريخ البداية YYYY-MM-DD (مطلوب مع range).",
+      },
+      toDate: {
+        type: "string",
+        description: "تاريخ النهاية YYYY-MM-DD (مطلوب مع range).",
+      },
+      days: {
+        type: "integer",
+        description: "عدد الأيام للبحث في best_day (الافتراضي 30).",
+      },
+    },
+  },
+  execute(args, context): AgentQueryResult {
+    const reports = getSalesReports(context);
+    const asOfDate = String(reports[0]?.report?.report_date || "");
+    const sources = asOfDate ? [{ source: "sales" as const, asOfDate }] : [];
+    if (!reports.length) {
+      return {
+        answer: "البيان غير متوفر: لا توجد تقارير مبيعات محملة حالياً.",
+        source: "deterministic",
+        section: "sales",
+        meta: { sources },
+      };
+    }
+
+    const mode = args.mode === "best_day" ? "best_day" : "range";
+    if (mode === "best_day") {
+      const days = Math.max(1, Math.min(120, Number(args.days) || 30));
+      const best = bestSalesDay(reports, days);
+      if (!best) {
+        return {
+          answer: `البيان غير متوفر: لا توجد تقارير مبيعات في آخر ${days} يوم.`,
+          source: "deterministic",
+          section: "sales",
+          meta: { sources },
+        };
+      }
+      return {
+        answer: `أفضل يوم مبيعات في آخر ${days} يوم هو ${best.date}: المبيعات ${Math.round(best.sales).toLocaleString("en-US")} ج.م، والتحصيل ${Math.round(best.collected).toLocaleString("en-US")} ج.م.`,
+        source: "deterministic",
+        section: "sales",
+        kpis: [
+          { label: "أفضل يوم", value: best.date, tone: "info" },
+          { label: "مبيعات اليوم", value: `${Math.round(best.sales).toLocaleString("en-US")} ج.م`, rawValue: best.sales, tone: "success" },
+          { label: "تحصيل اليوم", value: `${Math.round(best.collected).toLocaleString("en-US")} ج.م`, rawValue: best.collected, tone: "success" },
+        ],
+        meta: { sources },
+        citations: [{ label: `تقرير ${best.date}`, section: "sales", date: best.date }],
+      };
+    }
+
+    const d1 = typeof args.fromDate === "string" ? args.fromDate.trim() : "";
+    const d2 = typeof args.toDate === "string" ? args.toDate.trim() : "";
+    if (!d1 || !d2) {
+      return {
+        answer: "يرجى تحديد تاريخ البداية (fromDate) وتاريخ النهاية (toDate) بصيغة YYYY-MM-DD.",
+        source: "deterministic",
+        section: "sales",
+        meta: { sources },
+      };
+    }
+    const from = d1 <= d2 ? d1 : d2;
+    const to = d1 <= d2 ? d2 : d1;
+    const agg = aggregateDateRangeSales(reports, from, to);
+    if (!agg) {
+      return {
+        answer: `البيان غير متوفر: لا توجد تقارير مبيعات في الفترة من ${from} إلى ${to}.`,
+        source: "deterministic",
+        section: "sales",
+        meta: { sources },
+      };
+    }
+
+    return {
+      answer: `إجمالي مبيعات الفترة من ${from} إلى ${to} (${agg.reportCount} تقارير): المبيعات ${Math.round(agg.totalSales).toLocaleString("en-US")} ج.م، التحصيل ${Math.round(agg.totalCollected).toLocaleString("en-US")} ج.م، الكمية ${Math.round(agg.totalQty).toLocaleString("en-US")} كجم.`,
+      source: "deterministic",
+      section: "sales",
+      kpis: [
+        { label: "إجمالي المبيعات", value: `${Math.round(agg.totalSales).toLocaleString("en-US")} ج.م`, rawValue: agg.totalSales, tone: "info" },
+        { label: "إجمالي التحصيل", value: `${Math.round(agg.totalCollected).toLocaleString("en-US")} ج.م`, rawValue: agg.totalCollected, tone: "success" },
+      ],
+      table: {
+        title: `مبيعات الفترة من ${from} إلى ${to}`,
+        sheetName: "مبيعات الفترة",
+        columns: [
+          { key: "date", header: "التاريخ", type: "date", width: 13 },
+          { key: "sales", header: "المبيعات", type: "currency", width: 16 },
+          { key: "collected", header: "التحصيل", type: "currency", width: 16 },
+          { key: "qty", header: "الكمية (كجم)", type: "number", width: 14 },
+        ],
+        rows: agg.days.map((d) => ({
+          date: d.date,
+          sales: Math.round(d.sales),
+          collected: Math.round(d.collected),
+          qty: Math.round(d.qty),
+        })),
+      },
+      meta: { sources },
+      citations: [{ label: `مبيعات ${from} إلى ${to}`, section: "sales", date: to }],
+    };
+  },
+};
+
+const getProductSalesStatsTool: AgentToolDefinition = {
+  name: "get_product_sales_stats",
+  section: "sales",
+  description:
+    "إحصائيات مبيعات وأسعار صنف دقيقاً: مبيعات صنف خلال N يوم، مقارنة مبيعات صنفين، سعر صنف في يوم محدد، مقارنة متوسط سعر آخر N يوم بالأسبوع السابق، أو أرخص وأغلى عميل اشترى الصنف.",
+  readOnly: true,
+  parameters: {
+    type: "object",
+    properties: {
+      mode: {
+        type: "string",
+        enum: [
+          "product_sales",
+          "compare_products",
+          "price_on_date",
+          "compare_price_windows",
+          "customer_prices",
+        ],
+        description: "نوع التحليل المطلوب للصنف.",
+      },
+      productName: {
+        type: "string",
+        description: "اسم الصنف الأول.",
+      },
+      secondProductName: {
+        type: "string",
+        description: "اسم الصنف الثاني (مطلوب مع compare_products فقط).",
+      },
+      days: {
+        type: "integer",
+        description: "عدد الأيام (الافتراضي: 7 للمبيعات والمقارنة السعرية، 14 لمقارنة صنفين، 60 لأسعار العملاء).",
+      },
+      date: {
+        type: "string",
+        description: "تاريخ محدد YYYY-MM-DD (مطلوب مع price_on_date).",
+      },
+    },
+    required: ["mode", "productName"],
+  },
+  execute(args, context): AgentQueryResult {
+    const reports = getSalesReports(context);
+    const asOfDate = String(reports[0]?.report?.report_date || "");
+    const sources = asOfDate ? [{ source: "sales" as const, asOfDate }] : [];
+    if (!reports.length) {
+      return {
+        answer: "البيان غير متوفر: لا توجد تقارير مبيعات محملة حالياً.",
+        source: "deterministic",
+        section: "sales",
+        meta: { sources },
+      };
+    }
+
+    const mode = String(args.mode || "product_sales");
+    const rawProd1 = String(args.productName || "").trim();
+    const prod1 = resolveSalesProductName(rawProd1, reports);
+    if (!prod1) {
+      return {
+        answer: `البيان غير متوفر: لم يتم العثور على الصنف "${rawProd1}" في تقارير المبيعات.`,
+        source: "deterministic",
+        section: "sales",
+        meta: { sources },
+      };
+    }
+
+    if (mode === "compare_products") {
+      const rawProd2 = String(args.secondProductName || "").trim();
+      const prod2 = rawProd2 ? resolveSalesProductName(rawProd2, reports) : null;
+      if (!prod2) {
+        return {
+          answer: `البيان غير متوفر: لم يتم العثور على الصنف الثاني "${rawProd2}" للمقارنة.`,
+          source: "deterministic",
+          section: "sales",
+          meta: { sources },
+        };
+      }
+      const days = Math.max(1, Math.min(120, Number(args.days) || 14));
+      const a = aggregateProductSales(reports, prod1, days);
+      const b = aggregateProductSales(reports, prod2, days);
+      if (!a || !b) {
+        return {
+          answer: `البيان غير متوفر لمقارنة ${prod1} و${prod2} في آخر ${days} يوم.`,
+          source: "deterministic",
+          section: "sales",
+          meta: { sources },
+        };
+      }
+      return {
+        answer: `مقارنة مبيعات آخر ${days} يوم: ${a.productName} — الكمية ${Math.round(a.qty).toLocaleString("en-US")} كجم بقيمة ${Math.round(a.value).toLocaleString("en-US")} ج.م (متوسط ${a.avgPrice !== null ? a.avgPrice.toFixed(2) : "—"}); ${b.productName} — الكمية ${Math.round(b.qty).toLocaleString("en-US")} كجم بقيمة ${Math.round(b.value).toLocaleString("en-US")} ج.م (متوسط ${b.avgPrice !== null ? b.avgPrice.toFixed(2) : "—"}).`,
+        source: "deterministic",
+        section: "sales",
+        table: {
+          title: `مقارنة مبيعات صنفين (آخر ${days} يوم)`,
+          sheetName: "مقارنة أصناف",
+          columns: [
+            { key: "product", header: "الصنف", type: "string", width: 26 },
+            { key: "qty", header: "الكمية (كجم)", type: "number", width: 14 },
+            { key: "value", header: "القيمة", type: "currency", width: 16 },
+            { key: "avg", header: "متوسط السعر", type: "currency", width: 14 },
+          ],
+          rows: [a, b].map((x) => ({
+            product: x.productName,
+            qty: Math.round(x.qty * 10) / 10,
+            value: Math.round(x.value),
+            avg: x.avgPrice !== null ? Math.round(x.avgPrice * 100) / 100 : null,
+          })),
+        },
+        meta: { sources },
+        citations: [{ label: `مبيعات آخر ${days} يوم`, section: "sales", date: a.toDate }],
+      };
+    }
+
+    if (mode === "price_on_date") {
+      const date = String(args.date || "").trim();
+      if (!date) {
+        return {
+          answer: "يرجى تحديد التاريخ بصيغة YYYY-MM-DD.",
+          source: "deterministic",
+          section: "pricing",
+          meta: { sources },
+        };
+      }
+      const onDate = productPriceOnDate(reports, prod1, date);
+      if (!onDate) {
+        return {
+          answer: `البيان غير متوفر: لا توجد مبيعات للصنف ${prod1} يوم ${date} في الفواتير.`,
+          source: "deterministic",
+          section: "pricing",
+          meta: { sources },
+        };
+      }
+      return {
+        answer: `سعر ${prod1} يوم ${date}: متوسط السعر المرجح ${onDate.avgPrice !== null ? onDate.avgPrice.toFixed(2) : "غير متاح"} ج.م (${onDate.lines} فواتير، كمية ${Math.round(onDate.qty).toLocaleString("en-US")} كجم، قيمة ${Math.round(onDate.value).toLocaleString("en-US")} ج.م${onDate.minPrice !== null && onDate.maxPrice !== null ? `، الأسعار بين ${onDate.minPrice.toFixed(2)} و${onDate.maxPrice.toFixed(2)} ج.م` : ""}).`,
+        source: "deterministic",
+        section: "pricing",
+        kpis: [
+          { label: "متوسط السعر", value: onDate.avgPrice !== null ? `${onDate.avgPrice.toFixed(2)} ج.م` : "غير متاح", tone: "info" },
+          { label: "الكمية", value: `${Math.round(onDate.qty).toLocaleString("en-US")} كجم`, rawValue: onDate.qty, tone: "neutral" },
+        ],
+        meta: { sources },
+        citations: [{ label: `فواتير ${date}`, section: "pricing", date }],
+      };
+    }
+
+    if (mode === "compare_price_windows") {
+      const days = Math.max(1, Math.min(60, Number(args.days) || 7));
+      const cmp = compareProductPriceWindows(reports, prod1, days);
+      if (!cmp || (cmp.recent.avgPrice === null && cmp.previous.avgPrice === null)) {
+        return {
+          answer: `البيان غير متوفر لمقارنة سعر ${prod1} خلال نافذتي ${days} يوم.`,
+          source: "deterministic",
+          section: "pricing",
+          meta: { sources },
+        };
+      }
+      const fmtAvg = (v: number | null) =>
+        v === null ? "غير متاح" : `${v.toFixed(2)} ج.م`;
+      return {
+        answer: `سعر ${prod1}: متوسط السعر المرجح في آخر ${days} أيام (${cmp.recent.fromDate} إلى ${cmp.recent.toDate}) ${fmtAvg(cmp.recent.avgPrice)}، مقابل الفترة السابقة (${cmp.previous.fromDate} إلى ${cmp.previous.toDate}) ${fmtAvg(cmp.previous.avgPrice)}${cmp.diff !== null && cmp.diffPct !== null ? ` — الفرق ${cmp.diff >= 0 ? "+" : ""}${cmp.diff.toFixed(2)} ج.م (${cmp.diff >= 0 ? "+" : ""}${cmp.diffPct.toFixed(1)}%)` : ""}.`,
+        source: "deterministic",
+        section: "pricing",
+        kpis: [
+          { label: `متوسط آخر ${days} أيام`, value: fmtAvg(cmp.recent.avgPrice), tone: "info" },
+          { label: "متوسط الفترة السابقة", value: fmtAvg(cmp.previous.avgPrice), tone: "neutral" },
+          ...(cmp.diffPct !== null
+            ? [{ label: "التغير", value: `${cmp.diffPct >= 0 ? "+" : ""}${cmp.diffPct.toFixed(1)}%`, tone: cmp.diffPct >= 0 ? ("warning" as const) : ("success" as const) }]
+            : []),
+        ],
+        meta: { sources },
+        citations: [{ label: `أسعار ${prod1}`, section: "pricing", date: cmp.recent.toDate }],
+      };
+    }
+
+    if (mode === "customer_prices") {
+      const days = Math.max(1, Math.min(120, Number(args.days) || 60));
+      const rows = productCustomerPrices(reports, prod1, days);
+      if (!rows.length) {
+        return {
+          answer: `البيان غير متوفر: لا توجد مبيعات للصنف ${prod1} خلال آخر ${days} يوم.`,
+          source: "deterministic",
+          section: "pricing",
+          meta: { sources },
+        };
+      }
+      const cheapest = rows[0];
+      const priciest = rows[rows.length - 1];
+      return {
+        answer: `أرخص عميل اشترى ${prod1} (آخر ${days} يوم): ${cheapest.customer} بمتوسط ${cheapest.avgPrice.toFixed(2)} ج.م (كمية ${Math.round(cheapest.qty).toLocaleString("en-US")} كجم). وأغلى عميل: ${priciest.customer} بمتوسط ${priciest.avgPrice.toFixed(2)} ج.م (كمية ${Math.round(priciest.qty).toLocaleString("en-US")} كجم).`,
+        source: "deterministic",
+        section: "pricing",
+        table: {
+          title: `أسعار عملاء ${prod1} (آخر ${days} يوم)`,
+          sheetName: "أسعار العملاء",
+          columns: [
+            { key: "customer", header: "العميل", type: "string", width: 28 },
+            { key: "avg", header: "متوسط السعر", type: "currency", width: 14 },
+            { key: "qty", header: "الكمية (كجم)", type: "number", width: 14 },
+            { key: "value", header: "القيمة", type: "currency", width: 16 },
+          ],
+          rows: [cheapest, priciest].map((r) => ({
+            customer: r.customer,
+            avg: Math.round(r.avgPrice * 100) / 100,
+            qty: Math.round(r.qty * 10) / 10,
+            value: Math.round(r.value),
+          })),
+        },
+        meta: { sources },
+        citations: [{ label: `فواتير ${prod1}`, section: "pricing", date: asOfDate }],
+      };
+    }
+
+    // Default: product_sales
+    const days = Math.max(1, Math.min(120, Number(args.days) || 7));
+    const agg = aggregateProductSales(reports, prod1, days);
+    if (!agg) {
+      return {
+        answer: `البيان غير متوفر: لا توجد مبيعات للصنف ${prod1} في آخر ${days} يوم.`,
+        source: "deterministic",
+        section: "sales",
+        meta: { sources },
+      };
+    }
+    return {
+      answer: `مبيعات ${prod1} في آخر ${days} أيام (${agg.fromDate} إلى ${agg.toDate}): الكمية ${Math.round(agg.qty).toLocaleString("en-US")} كجم، والقيمة ${Math.round(agg.value).toLocaleString("en-US")} ج.م (${agg.lines} فواتير، متوسط السعر ${agg.avgPrice !== null ? agg.avgPrice.toFixed(2) : "غير متاح"} ج.م).`,
+      source: "deterministic",
+      section: "sales",
+      kpis: [
+        { label: "الكمية", value: `${Math.round(agg.qty).toLocaleString("en-US")} كجم`, rawValue: agg.qty, tone: "info" },
+        { label: "القيمة", value: `${Math.round(agg.value).toLocaleString("en-US")} ج.م`, rawValue: agg.value, tone: "success" },
+      ],
+      table: {
+        title: `مبيعات ${prod1} (آخر ${days} يوم)`,
+        sheetName: "مبيعات صنف",
+        columns: [
+          { key: "product", header: "الصنف", type: "string", width: 26 },
+          { key: "qty", header: "الكمية (كجم)", type: "number", width: 14 },
+          { key: "value", header: "القيمة", type: "currency", width: 16 },
+          { key: "lines", header: "عدد الفواتير", type: "number", width: 13 },
+        ],
+        rows: [
+          {
+            product: prod1,
+            qty: Math.round(agg.qty * 10) / 10,
+            value: Math.round(agg.value),
+            lines: agg.lines,
+          },
+        ],
+      },
+      meta: { sources },
+      citations: [{ label: `مبيعات آخر ${days} يوم`, section: "sales", date: agg.toDate }],
+    };
+  },
+};
+
 export const salesAdapter: SectionAdapter = {
   id: "sales",
   label: "المبيعات والتسعير اليومي",
@@ -937,6 +1573,8 @@ export const salesAdapter: SectionAdapter = {
     return [
       getSalesOverviewTool,
       getSalesInvoicesTool,
+      getSalesPeriodSummaryTool,
+      getProductSalesStatsTool,
       getCustomerStatementTool,
       getProductPriceRangeTool,
       getSalesAnomaliesTool,

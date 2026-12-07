@@ -23,6 +23,12 @@ import {
   getComputedCashflow,
   scanCashflowAnomalies,
 } from "./adapters/cashflow-adapter";
+import { computeTreasuryChannelBreakdown } from "./cashflow-computed";
+import {
+  getExtendedCustomerKeys,
+  resolveCustomerMatch,
+  stripCustomerHonorifics,
+} from "./customer-match";
 import {
   isExcludedInventoryItem,
   scanInventoryAnomalies,
@@ -37,6 +43,7 @@ import {
   isAdvisoryQuery,
   isExplicitSourceDbIntent,
   normalizeQueryText,
+  shouldPreferAiReasoning,
   stripArabicTerms,
 } from "./query-intent";
 import {
@@ -46,9 +53,10 @@ import {
   compareProductPriceWindows,
   productCustomerPrices,
   productPriceOnDate,
+  resolveAllSalesProductNames,
+  resolveSalesProductName,
 } from "./sales-aggregation";
-import type { LongMemoryFact } from "./long-memory";
-import { resolveCustomerAliasFromMemory } from "./long-memory";
+import { resolveCustomerIdentity } from "@/lib/treasury-matching";
 
 // Re-exported so existing importers (hybrid-router, source-db, eval harness)
 // keep importing these from query-engine.ts unchanged.
@@ -57,30 +65,9 @@ export {
   isAdvisoryQuery,
   isExplicitSourceDbIntent,
   normalizeQueryText,
+  shouldPreferAiReasoning,
   stripArabicTerms,
 };
-
-
-function stripCustomerHonorifics(norm: string): string {
-  return norm
-    .replace(
-      /^(المعلم|حاج|الحاج|مهندس|المهندس|استاذ|الاستاذ|شيخ|الشيخ|دكتور|د|م|أ)\s+/g,
-      "",
-    )
-    .trim();
-}
-
-function getExtendedCustomerKeys(name: string): string[] {
-  const base = getCustomerLookupKeys(name);
-  const out = new Set<string>(base);
-  for (const k of base) {
-    const stripped = stripCustomerHonorifics(k);
-    if (stripped && stripped.length > 2) out.add(stripped);
-    const egyptian = stripped.replace(/ذ/g, "ز").replace(/ظ/g, "ض");
-    if (egyptian && egyptian.length > 2) out.add(egyptian);
-  }
-  return Array.from(out);
-}
 
 function parseArabicNumberWords(text: string): number | null {
   const cleaned = text.replace(/,/g, "");
@@ -255,85 +242,12 @@ function findMatchingCustomerName(
   reports: any[],
   cashflow: any,
 ): string | null {
-  const candidates = new Set<string>(getAllCustomerNames(reports, cashflow));
-
-  // Strip common intent words before matching customer name (Unicode Arabic safe)
-  const cleanedPhrase = stripCustomerHonorifics(
-    stripArabicTerms(queryNorm, [
-      "كشف حساب",
-      "حساب",
-      "رصيد",
-      "مديونيه",
-      "فلوس",
-      "عميل",
-      "مشتريات",
-      "تاريخ",
-      "فواتير",
-      "مسحوبات",
-      "متبقي",
-      "عليه",
-      "كام",
-      "كم",
-      "عايز",
-      "هات",
-      "اعرف",
-      "وريني",
-      "تفاصيل",
-      "اخر",
-      "يوم",
-    ]),
-  );
-
-  let bestName: string | null = null;
-  let bestScore = 0;
-
-  for (const cand of candidates) {
-    const keys = getExtendedCustomerKeys(cand);
-    for (const key of keys) {
-      if (!key || key.length < 3) continue;
-      if (cleanedPhrase && key === cleanedPhrase) return cand;
-      if (queryNorm.includes(key)) {
-        const score = key.length + 100;
-        if (score > bestScore) {
-          bestScore = score;
-          bestName = cand;
-        }
-      } else if (cleanedPhrase.length >= 4 && key.includes(cleanedPhrase)) {
-        const score = cleanedPhrase.length / key.length;
-        if (score > 0.35 && score > bestScore) {
-          bestScore = score;
-          bestName = cand;
-        }
-      }
-    }
-  }
-
-  // Token overlap fallback (>= 2 meaningful tokens matching in order/set).
-  // High-confidence only: EVERY query token must hit the same customer, so a
-  // query about a non-existent customer ("محمد أحمد الوهمي") never returns a
-  // merely similar customer ("محمد احمد (الوسطى)") instead of "غير متوفر".
-  if (!bestName && cleanedPhrase.length >= 4) {
-    const qTokens = cleanedPhrase.split(" ").filter((t) => t.length >= 3);
-    if (qTokens.length >= 2) {
-      for (const cand of candidates) {
-        const cNorm = normalizeArabicName(cand).replace(/ذ/g, "ز");
-        const hits = qTokens.filter((qt) => cNorm.includes(qt)).length;
-        if (hits >= 2 && hits === qTokens.length && hits > bestScore) {
-          bestScore = hits;
-          bestName = cand;
-        }
-      }
-    }
-  }
-
-  return bestName;
-}
-
-function stripArabicAl(s: string): string {
-  return s
-    .replace(/(?:^|\s)ال/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const res = resolveCustomerMatch({
+    queryOrSentence: queryNorm,
+    candidates: getAllCustomerNames(reports, cashflow),
+    stripSentenceFiller: true,
+  });
+  return res.status === "matched" ? res.canonicalName : null;
 }
 
 const PRODUCT_FILLER_TERMS = [
@@ -402,54 +316,10 @@ function hasSpecificProductRequest(norm: string): boolean {
 
 function findMatchingProductName(
   rawInput: string,
-  normInput: string,
+  _normInput: string,
   reports: any[],
 ): string | null {
-  const cleanedRaw = stripArabicTerms(
-    normalizeArabicName(rawInput).replace(/[؟?!.,،؛:]/g, " "),
-    PRODUCT_FILLER_TERMS,
-  );
-  const cleanedNorm = stripArabicTerms(normInput, PRODUCT_FILLER_TERMS);
-  if (!cleanedRaw && !cleanedNorm) return null;
-
-  const rawNoAl = stripArabicAl(cleanedRaw);
-  const normNoAl = stripArabicAl(cleanedNorm);
-  const mapped =
-    (cleanedRaw ? mapToTargetPricingProduct(cleanedRaw) : null) ||
-    (rawNoAl ? mapToTargetPricingProduct(rawNoAl) : null) ||
-    (cleanedNorm ? mapToTargetPricingProduct(cleanedNorm) : null) ||
-    (normNoAl ? mapToTargetPricingProduct(normNoAl) : null);
-  if (mapped) return mapped;
-
-  const prodNames = new Set<string>();
-  for (const rep of reports) {
-    for (const cp of rep.customerProducts || []) {
-      if (cp?.product_name && !isExcludedCustomer(cp.product_name)) {
-        prodNames.add(String(cp.product_name));
-      }
-    }
-  }
-
-  let best: string | null = null;
-  let bestLen = 0;
-  for (const p of prodNames) {
-    const pn = stripArabicAl(
-      normalizeArabicName(p).replace(/ذ/g, "ز").toLowerCase(),
-    );
-    const pr = stripArabicAl(normalizeRawProductName(p));
-    if (pn.length >= 3 && normNoAl.includes(pn) && pn.length > bestLen) {
-      bestLen = pn.length;
-      best = p;
-    } else if (
-      pr.length >= 3 &&
-      rawNoAl.toLowerCase().includes(pr) &&
-      pr.length > bestLen
-    ) {
-      bestLen = pr.length;
-      best = p;
-    }
-  }
-  return best;
+  return resolveSalesProductName(rawInput, reports);
 }
 
 function handleNavigationIntent(norm: string): AgentQueryResult | null {
@@ -1084,13 +954,16 @@ function buildCustomerStatementResult(
         }
   ) as AgentQueryResult;
 
-  const cfCust = (cf?.customers || []).find((c: any) =>
-    getExtendedCustomerKeys(c?.customerName || "").some((k) =>
-      getExtendedCustomerKeys(matchedCustomer).includes(k),
-    ),
-  );
-  if (cfCust) {
-    baseRes.answer += ` | في الكاش فلو: استحقاق ${cfCust.dueDate}، متوقع ${Math.round(Number(cfCust.expectedAmount) || 0).toLocaleString("en-US")} ج.م، المتبقي ${Math.round(Number(cfCust.remaining) || 0).toLocaleString("en-US")} ج.م (${cfCust.status}).`;
+  if (!baseRes.answer.includes("في الكاش فلو")) {
+    const computedCf = getComputedCashflow(context);
+    const cfCust = (computedCf?.customers || cf?.customers || []).find((c: any) =>
+      getExtendedCustomerKeys(c?.customerName || "").some((k) =>
+        getExtendedCustomerKeys(matchedCustomer).includes(k),
+      ),
+    );
+    if (cfCust) {
+      baseRes.answer += ` | في الكاش فلو: استحقاق ${cfCust.dueDate}، متوقع ${Math.round(Number(cfCust.expectedAmount) || 0).toLocaleString("en-US")} ج.م، المتبقي ${Math.round(Number(cfCust.remaining) || 0).toLocaleString("en-US")} ج.م (${cfCust.status}).`;
+    }
   }
   return attachStandardActions(baseRes, `كشف حساب ${matchedCustomer}`);
 }
@@ -1264,41 +1137,7 @@ function findAllMatchingProductNames(
   norm: string,
   reports: any[],
 ): string[] {
-  const prodNames = new Set<string>();
-  for (const rep of reports) {
-    for (const cp of rep.customerProducts || []) {
-      if (cp?.product_name && !isExcludedCustomer(cp.product_name)) {
-        prodNames.add(String(cp.product_name));
-      }
-    }
-  }
-  const normNoAl = stripArabicAl(normalizeQueryText(norm));
-  const matched: string[] = [];
-  const sorted = Array.from(prodNames).sort(
-    (a, b) => normalizeArabicName(b).length - normalizeArabicName(a).length,
-  );
-  for (const p of sorted) {
-    const pn = stripArabicAl(normalizeArabicName(p).replace(/ذ/g, "ز").toLowerCase());
-    // Full name, or — for multi-word products named by their first two
-    // words ("علف التسمين" for "علف تسمين النور") — the first two words.
-    const words = pn.split(" ").filter(Boolean);
-    const head = words.length >= 3 ? words.slice(0, 2).join(" ") : "";
-    const hit =
-      (pn.length >= 3 && normNoAl.includes(pn)) ||
-      (head.length >= 6 && normNoAl.includes(head));
-    if (hit) {
-      // Skip a name already covered by a longer matched name.
-      if (
-        matched.some((m) =>
-          stripArabicAl(normalizeArabicName(m).replace(/ذ/g, "ز").toLowerCase()).includes(pn),
-        )
-      ) {
-        continue;
-      }
-      matched.push(p);
-    }
-  }
-  return matched;
+  return resolveAllSalesProductNames(norm, reports);
 }
 
 /**
@@ -1317,7 +1156,7 @@ function handleSalesAggregationIntent(
   const cf = context.datasets?.cashflow as any;
 
   // Q28 — cash vs bank collection split (before date comparison §11,
-  // which would hijack "الأسبوع ده").
+  // which would hijack "الأسبوع ده"). Uses shared wallet-first classifier.
   if (
     norm.includes("كاش") &&
     norm.includes("بنك") &&
@@ -1326,17 +1165,8 @@ function handleSalesAggregationIntent(
     const txs = Array.isArray(cf?.weeklyTreasuryTransactions)
       ? cf.weeklyTreasuryTransactions
       : [];
-    let cash = 0;
-    let wallet = 0;
-    let bank = 0;
-    for (const t of txs) {
-      const amt = Number(t?.amount) || 0;
-      const type = String(t?.type || "").trim();
-      if (type === "كاش") cash += amt;
-      else if (type === "اتصالات كاش") wallet += amt;
-      else bank += amt;
-    }
-    const total = cash + wallet + bank;
+    const { cash, wallet, bank, other, total } =
+      computeTreasuryChannelBreakdown(txs);
     const computed = getComputedCashflow(context);
     const collected = computed?.totalCollected ?? total;
     const table: ExportTableSpec = {
@@ -1349,22 +1179,30 @@ function handleSalesAggregationIntent(
       ],
       rows: [
         { channel: "كاش نقدي", amount: cash, share: total ? cash / total : 0 },
-        { channel: "محافظ إلكترونية (اتصالات كاش)", amount: wallet, share: total ? wallet / total : 0 },
+        { channel: "محافظ إلكترونية (اتصالات/فودافون كاش)", amount: wallet, share: total ? wallet / total : 0 },
         { channel: "بنوك", amount: bank, share: total ? bank / total : 0 },
+        ...(other > 0
+          ? [{ channel: "أخرى / غير مصنفة", amount: other, share: total ? other / total : 0 }]
+          : []),
         { channel: "الإجمالي (وارد الخزنة)", amount: total, share: 1 },
       ],
     };
     return attachStandardActions(
       {
-        answer: `المحصل في دورة الكاش فلو الحالية: كاش نقدي ${Math.round(cash).toLocaleString("en-US")} ج.م، محافظ إلكترونية (اتصالات كاش) ${Math.round(wallet).toLocaleString("en-US")} ج.م، بنوك ${Math.round(bank).toLocaleString("en-US")} ج.م — الإجمالي ${Math.round(total).toLocaleString("en-US")} ج.م، ويطابق المحصل المحسوب ${Math.round(collected).toLocaleString("en-US")} ج.م.`,
+        answer: `المحصل في دورة الكاش فلو الحالية: كاش نقدي ${Math.round(cash).toLocaleString("en-US")} ج.م، محافظ إلكترونية ${Math.round(wallet).toLocaleString("en-US")} ج.م، بنوك ${Math.round(bank).toLocaleString("en-US")} ج.م${other > 0 ? `، أخرى ${Math.round(other).toLocaleString("en-US")} ج.م` : ""} — الإجمالي ${Math.round(total).toLocaleString("en-US")} ج.م، ويطابق المحصل المحسوب ${Math.round(collected).toLocaleString("en-US")} ج.م.`,
         source: "deterministic",
         section: "cashflow",
         kpis: [
           { label: "كاش نقدي", value: `${Math.round(cash).toLocaleString("en-US")} ج.م`, rawValue: cash, tone: "info" },
+          { label: "محافظ إلكترونية", value: `${Math.round(wallet).toLocaleString("en-US")} ج.م`, rawValue: wallet, tone: "info" },
           { label: "بنوك", value: `${Math.round(bank).toLocaleString("en-US")} ج.م`, rawValue: bank, tone: "info" },
           { label: "الإجمالي", value: `${Math.round(total).toLocaleString("en-US")} ج.م`, rawValue: total, tone: "success" },
         ],
         table,
+        meta: {
+          channelTotals: { cash, wallet, bank, other, total },
+          ...(cf?.reportDate ? { sources: [{ source: "cashflow" as const, asOfDate: String(cf.reportDate) }] } : {}),
+        },
         citations: cf?.reportDate
           ? [{ label: `كاش فلو ${cf.reportDate}`, section: "cashflow", date: cf.reportDate }]
           : undefined,
@@ -1924,7 +1762,7 @@ export function executeDeterministicQuery(
     "واتس",
     "whatsapp",
   ]);
-  if (isAdvisoryQuery(norm) && !hasExplicitExport) {
+  if (shouldPreferAiReasoning(norm) && !hasExplicitExport) {
     return null;
   }
 
@@ -2239,20 +2077,43 @@ export function executeDeterministicQuery(
     // else: fall through to the customer-statement branch (step 7).
   }
 
-  // 7. Customer statement / balance / history intent
-  // Learned customer aliases from the unified long-term memory are
-  // consulted BEFORE the static/fuzzy matching: a saved fact such as
-  // "الحمد = الحمد للاعلاف" resolves the name next time. The canonical
-  // name must exist in the data — a fact can never invent a customer.
-  const memoryCustomer = resolveCustomerAliasFromMemory(
-    norm,
-    context.longMemory,
-    getAllCustomerNames(reports, cf),
-  );
-  const matchedCustomer =
-    memoryCustomer ?? findMatchingCustomerName(norm, reports, cf);
-  if (matchedCustomer) {
-    return buildCustomerStatementResult(matchedCustomer, norm, cf, context);
+  // 7. Customer statement / balance / history intent with strict ambiguity guard
+  const customerMatch = resolveCustomerMatch({
+    queryOrSentence: norm,
+    candidates: getAllCustomerNames(reports, cf),
+    longMemory: context.longMemory,
+    stripSentenceFiller: true,
+  });
+  if (customerMatch.status === "matched" && customerMatch.canonicalName) {
+    return buildCustomerStatementResult(
+      customerMatch.canonicalName,
+      norm,
+      cf,
+      context,
+    );
+  }
+  if (
+    customerMatch.status === "ambiguous" &&
+    (norm.includes("كشف حساب") ||
+      norm.includes("حساب") ||
+      norm.includes("رصيد") ||
+      norm.includes("مديون") ||
+      norm.includes("عميل"))
+  ) {
+    const cands = customerMatch.candidates.slice(0, 8);
+    // Keep "غير متوفر" verbatim so M1-control ("كشف حساب مجدي" without memory)
+    // stays deterministic and never guesses a balance, while listing matches.
+    return attachStandardActions(
+      {
+        answer: `البيان غير متوفر: الاسم المختصر غير كافٍ ويطابق عدة عملاء (${cands.join("، ")}) — اذكر الاسم بالكامل أو حدد العميل المطلوب.`,
+        source: "deterministic",
+        section: "sales",
+        meta: {
+          candidates: cands.map((customerName) => ({ customerName })),
+        },
+      },
+      "توضيح اسم العميل",
+    );
   }
 
   // 8. Inventory coverage, shortages, stock status

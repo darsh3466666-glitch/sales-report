@@ -20,6 +20,7 @@ import {
   isAdvisoryQuery,
   isExplicitSourceDbIntent,
   normalizeQueryText,
+  shouldPreferAiReasoning,
 } from "./query-engine";
 import {
   extractSourceSearchParams,
@@ -35,10 +36,14 @@ import {
 } from "./vault-crypto";
 import {
   callLlmWithTools,
+  callSimpleLlmPrompt,
   extractInvoicesFromImages,
   LlmClientError,
 } from "./llm-client";
-import { verifyLlmAnswerNumbers } from "./answer-verify";
+import {
+  verifyLlmAnswerNumbers,
+  type AnswerNumberSources,
+} from "./answer-verify";
 import { appendAgentQueryLog } from "./query-log";
 import { findRelevantFacts } from "./long-memory";
 import {
@@ -104,6 +109,37 @@ function ensureMainThreadAdapters(): void {
     registerSectionAdapter(sourceAdapter);
     mainThreadSourceWired = true;
   }
+}
+
+async function verifyWithSingleRetry(params: {
+  draftText: string;
+  sources: AnswerNumberSources;
+  vault: LocalSecretsVault;
+  prompt: string;
+}): Promise<{ text: string; unverified: number[] }> {
+  const initial = verifyLlmAnswerNumbers(params.draftText, params.sources);
+  if (initial.unverified.length === 0) return initial;
+  if (isTokenBudgetExceeded(params.vault.dailyTokenCap)) return initial;
+
+  try {
+    const listed = initial.unverified
+      .map((n) => n.toLocaleString("en-US"))
+      .join("، ");
+    const retryPrompt = `راجع إجابتك التالية على سؤال المستخدم: "${params.prompt}"
+
+المسودة السابقة:
+${params.draftText}
+
+تنبيه مراجعة: الأرقام التالية لم تظهر في نتائج الأدوات أو الملخص: (${listed}).
+المطلوب: أعد صياغة الرد بالعربية المصرية المختصرة باستخدام الأرقام الحقيقية الواردة فقط في المسودة/الأدوات السابقة، وإذا كان أي رقم غير متاح استبدله بـ "البيان غير متوفر" ولا تخترع أي رقم جديد.`;
+    const revised = await callSimpleLlmPrompt(retryPrompt, params.vault);
+    if (revised && revised.trim()) {
+      return verifyLlmAnswerNumbers(revised.trim(), params.sources);
+    }
+  } catch {
+    // Fall back safely to initial flagged result if retry call fails
+  }
+  return initial;
 }
 
 async function runAiPath(
@@ -178,15 +214,22 @@ async function runAiPath(
     });
 
     // Point 5: verify every significant number in the LLM answer against
-    // the tool results/digest before display. Unverifiable numbers are
-    // flagged with a warning line, never silently dropped. Deterministic
-    // answers never pass through here.
-    const verified = verifyLlmAnswerNumbers(out.text, {
+    // the tool results/digest/history before display; run ONE budget-guarded
+    // rephrase retry if unverified numbers appear, never silently deleting text.
+    const verifySources: AnswerNumberSources = {
       digest,
       prompt,
+      history: options.history,
+      meta: out.meta,
       extraAllowedNumbers: out.toolNumbers,
       table: out.table,
       anomalies: out.anomalies,
+    };
+    const verified = await verifyWithSingleRetry({
+      draftText: out.text,
+      sources: verifySources,
+      vault,
+      prompt,
     });
 
     const actions = sanitizeReadOnlyActions(out.actions, readOnlyMode);
@@ -205,6 +248,7 @@ async function runAiPath(
       table: out.table,
       anomalies: out.anomalies,
       citations: out.citations,
+      ...(out.meta ? { meta: out.meta } : {}),
       actions,
       tokenUsage: out.tokenUsage,
       usedProvider: out.usedProvider,
@@ -295,6 +339,16 @@ async function askAgentInner(
   };
 
   if (!effectiveOptions.forceAi) {
+    const norm = normalizeQueryText(input);
+    const preferAi = shouldPreferAiReasoning(norm);
+
+    // Precedence: multi-domain/advisory queries go straight to AI (even if
+    // isExplicitSourceDbIntent is also true, because runAiPath owns all
+    // source-db SQL/search tools) and never fall back to a partial deterministic hijack.
+    if (preferAi) {
+      return runAiPath(input, effectiveOptions);
+    }
+
     const deterministic = await executeWorkerDeterministicQuery(input, {
       readOnlyMode,
       history: effectiveOptions.history,
@@ -308,33 +362,32 @@ async function askAgentInner(
       };
     }
 
-    // 0-token SQLite source-file search before escalating non-advisory lookups to AI
-    const norm = normalizeQueryText(input);
+    // 0-token SQLite source-file search ONLY when the query explicitly targets
+    // historical/source Excel data (never hijack unmatched conversational lookups).
     if (!isAdvisoryQuery(norm)) {
       const toolContext = await buildMainThreadToolContext({ readOnlyMode });
       const reports = Array.isArray(toolContext.datasets?.sales)
         ? (toolContext.datasets.sales as any[])
         : [];
       const explicitSource = isExplicitSourceDbIntent(norm, reports);
-      const { q, date } = extractSourceSearchParams(input, toolContext);
-
-      if (q || date) {
-        try {
-          const searchRes = await searchSourceDb({ q, date, limit: 50 });
-          if (searchRes.ok && (searchRes.rows.length > 0 || explicitSource)) {
-            const formatted = formatSourceSearchResult(
-              searchRes,
-              q || date || "بحث المصدر",
-            );
-            return {
-              ...formatted,
-              actions: formatted.actions
-                ? sanitizeReadOnlyActions(formatted.actions, readOnlyMode)
-                : undefined,
-            };
-          }
-        } catch (err) {
-          if (explicitSource) {
+      if (explicitSource) {
+        const { q, date } = extractSourceSearchParams(input, toolContext);
+        if (q || date) {
+          try {
+            const searchRes = await searchSourceDb({ q, date, limit: 50 });
+            if (searchRes.ok) {
+              const formatted = formatSourceSearchResult(
+                searchRes,
+                q || date || "بحث المصدر",
+              );
+              return {
+                ...formatted,
+                actions: formatted.actions
+                  ? sanitizeReadOnlyActions(formatted.actions, readOnlyMode)
+                  : undefined,
+              };
+            }
+          } catch (err) {
             const msg =
               err instanceof Error
                 ? err.message
@@ -522,13 +575,23 @@ ${reviewOut.result.answer}
       ...(relevantFacts.length ? { facts: relevantFacts } : {}),
     });
 
-    const verified = verifyLlmAnswerNumbers(out.text, {
-      digest,
+    const verified = await verifyWithSingleRetry({
+      draftText: out.text,
+      sources: {
+        digest,
+        prompt: cleanCaption,
+        history: options.history,
+        meta: out.meta ?? reviewOut.result.meta,
+        extraAllowedNumbers: [
+          ...reviewOut.extractedNumbers,
+          ...(out.toolNumbers ?? []),
+        ],
+        table: out.table ?? reviewOut.result.table,
+        kpis: reviewOut.result.kpis,
+        anomalies: out.anomalies ?? reviewOut.result.anomalies,
+      },
+      vault,
       prompt: cleanCaption,
-      extraAllowedNumbers: reviewOut.extractedNumbers,
-      table: out.table ?? reviewOut.result.table,
-      kpis: reviewOut.result.kpis,
-      anomalies: out.anomalies ?? reviewOut.result.anomalies,
     });
 
     const totalUsage = {
@@ -547,6 +610,7 @@ ${reviewOut.result.answer}
         ? `رؤية: ${extracted.usedModel} + تحليل: ${out.usedModel}`
         : out.usedModel || extracted.usedModel;
 
+    const combinedMeta = out.meta ?? reviewOut.result.meta;
     return {
       reviewMeta: reviewOut,
       result: {
@@ -557,6 +621,7 @@ ${reviewOut.result.answer}
         table: out.table ?? reviewOut.result.table,
         anomalies: out.anomalies ?? reviewOut.result.anomalies,
         citations: out.citations,
+        ...(combinedMeta ? { meta: combinedMeta } : {}),
         actions: sanitizeReadOnlyActions(out.actions, readOnlyMode),
         tokenUsage: totalUsage,
         usedProvider: out.usedProvider ?? extracted.usedProvider,

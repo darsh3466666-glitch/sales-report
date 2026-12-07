@@ -118,10 +118,77 @@ export function isAdvisoryQuery(norm: string): boolean {
     "كيف نحسن",
     "ازاي نزود",
     "نعمل ايه",
+    "اعمل ايه",
+    "ماذا افعل",
+    "تنصحني",
     "اسباب",
     "السبب",
   ];
   return advisoryTokens.some((tok) => norm.includes(tok));
+}
+
+/**
+ * Escalates ONLY genuine advisory prompts or multi-domain / cross-section
+ * compound queries (e.g., customer statement + product sales comparison,
+ * or inventory + cashflow/sales together).
+ * Deliberately ignores broad single words ("هل", "ازاي", "نزل", "دفع ولا لسه")
+ * so single-intent deterministic lookups stay 0-token.
+ */
+export function shouldPreferAiReasoning(norm: string): boolean {
+  if (!norm) return false;
+  const hasExplicitExport = hasArabicTerm(norm, [
+    "اكسل",
+    "excel",
+    "xlsx",
+    "pdf",
+    "واتساب",
+    "واتس",
+    "whatsapp",
+    "تصدير",
+    "صدر",
+  ]);
+  if (hasExplicitExport) return false;
+  if (isAdvisoryQuery(norm)) return true;
+
+  const hasCustomerLookup =
+    norm.includes("كشف حساب") ||
+    hasArabicTerm(norm, ["مديونيه", "رصيد العميل", "مسحوبات"]);
+  const hasProductComparisonOrPrice =
+    (norm.includes("قارن") || norm.includes("مقارن")) &&
+    (norm.includes("مبيعات") || norm.includes("اسعار") || norm.includes("سعر"));
+  if (hasCustomerLookup && hasProductComparisonOrPrice) return true;
+
+  const hasCustomerPlusCrossSection =
+    hasCustomerLookup &&
+    (hasArabicTerm(norm, ["مخزون", "رصيد المخزن", "نواقص", "راكد", "طلب شراء"]) ||
+      hasArabicTerm(norm, ["خزنه", "خزينه", "كاش فلو"]));
+  if (hasCustomerPlusCrossSection) return true;
+
+  const hasInventoryDomain = hasArabicTerm(norm, [
+    "مخزون",
+    "رصيد المخزن",
+    "نواقص",
+    "راكد",
+    "راكده",
+    "طلب شراء",
+    "يكفي كام يوم",
+  ]);
+  const hasCashflowDomain = hasArabicTerm(norm, [
+    "كاش فلو",
+    "كاشفلو",
+    "خزنه",
+    "خزينه",
+    "تحصيل اسبوعي",
+  ]);
+  const hasSalesOrPricingDomain =
+    hasArabicTerm(norm, ["مبيعات", "اسعار", "سعر", "فواتير"]) &&
+    !norm.includes("تغير سعر فاتور");
+
+  if (hasInventoryDomain && (hasCashflowDomain || hasSalesOrPricingDomain)) {
+    return true;
+  }
+
+  return false;
 }
 
 export function hasArabicTerm(norm: string, terms: string[]): boolean {

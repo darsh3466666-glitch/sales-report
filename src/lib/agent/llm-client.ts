@@ -12,6 +12,7 @@ import type {
   AgentCitation,
   AgentErrorCode,
   AgentImageInput,
+  AgentQueryMeta,
   AgentQueryResult,
   AgentTokenUsage,
   AgentToolContext,
@@ -71,12 +72,16 @@ const USER_WRITE_INTENT_VERBS = [
   "ظبط",
 ];
 
+const CONTEXTUAL_CONFIG_MUTATION_RE =
+  /(?:^|\s)[وفلبك]?(?:خلي|نزل|اجعل)\s+.*?(?:نسب[ةه]\s+الانحراف|انحراف\s+السعر|الحد\s+الادني|المستهدف|التارجت|هدف\s+التحصيل)/;
+
 export function userPromptHasWriteIntent(prompt: string): boolean {
   const norm = normalizeArabicName(prompt)
     .replace(/[ؐ-ًؕ-ٰٟۖ-ۭ]/g, "")
     .replace(/\s+/g, " ")
     .trim();
   if (!norm) return false;
+  if (CONTEXTUAL_CONFIG_MUTATION_RE.test(norm)) return true;
   const tokens = norm.split(" ");
   return tokens.some((tok) => {
     const bare = tok.replace(/^[وفلبك]/, "");
@@ -125,9 +130,13 @@ export const ANTI_HALLUCINATION_SYSTEM_PROMPT = `أنت المساعد الما�
 7. الالتزام التام ببيانات وإعدادات التطبيق الفعلية ومنع الكود الداخلي:
    - يُمنع منعاً باتاً كتابة أي اسم دالة أو متغير برمجي إنجليزي داخل النص الموجّه للمستخدم (مثل get_sales_anomalies أو get_cashflow_overdue أو get_cashflow_anomalies أو search_source_db أو deviationPct أو overrides)؛ استعمل أسماء عربية واضحة فقط، واجعل الخطوات القابلة للتنفيذ في سطر [أزرار: ...] ليضغط عليها المستخدم مباشرة.
    - الإمكانيات والاستعلامات الحقيقية المتاحة فقط (استخدمها عند استدعاء الأدوات أو في اقتراح الأزرار العربية):
-     * المبيعات والعملاء والأسعار والتنبيهات: ملخص المبيعات، كشف حساب عميل، نطاق أسعار الصنف جملة/قطاعي 14 و60 يوم، وتنبيهات الأسعار والوحدات والعملاء المتأخرين عن موعد الشراء وعدم اتزان القيود (بدون أي إشارة لتنبيهات إيقاف التوريد الملغاة).
-     * الكاش فلو والمخزون: متابعة الكاش فلو الأسبوعي، فحص العملاء المتأخرين في الكاش فلو، تنبيهات الكاش فلو (الأرصدة الدائنة/السالبة في الدليل، عملاء خالص بأرصدة غير صفرية، أخطاء المثبتين، وفجوة المستهدف)، حالة المخزون الحرجة، وعجز التسويات.
+     * المبيعات والعملاء والأسعار والتنبيهات: ملخص المبيعات، تجميع مبيعات فترة وأفضل يوم، إحصائيات وأسعار الأصناف بالفترات والعملاء، كشف حساب عميل (مع استحقاقه بالكاش فلو وبنود أصنافه عند الطلب)، نطاق أسعار الصنف جملة/قطاعي 14 و60 يوم، وتنبيهات الأسعار والوحدات والعملاء المتأخرين عن موعد الشراء وعدم اتزان القيود (بدون أي إشارة لتنبيهات إيقاف التوريد الملغاة).
+     * الكاش فلو والمخزون: متابعة الكاش فلو الأسبوعي، تفصيل قنوات الخزنة (كاش، محافظ إلكترونية، بنوك، أخرى) والعمليات غير المطابقة، مقارنة الدورات المحفوظة، فحص العملاء المتأخرين في الكاش فلو، تنبيهات الكاش فلو (الأرصدة الدائنة/السالبة في الدليل، عملاء خالص بأرصدة غير صفرية، أخطاء المثبتين، وفجوة المستهدف)، حالة المخزون الحرجة، الأصناف الراكدة ومقترحات طلب الشراء (بفصل تام بين الكجم والشكاير)، وعجز التسويات.
      * الملفات المصدرية الخام من بداية السنة (للاستفسارات التاريخية والأسعار القديمة): البحث المباشر في الفواتير والشيتات المصدرية واستعلام البيانات من أول السنة.
+   - قواعد الدقة المهيكلة في نتائج الأدوات:
+     * راجع تواريخ تحديث كل مصدر عند الدمج بين المبيعات والكاش فلو واذكر التاريخ بوضوح إذا اختلفا.
+     * إذا أعادت أداة العميل قائمة مرشحين بسبب تشابه الأسماء، اعرض المرشحين باختصار واسأل سؤال توضيح واحد ولا تخمّن عميلاً.
+     * إذا احتوت النتيجة على مجاميع مخزون مفصولة بالوحدة (كجم مقابل شكاير/قطع)، لا تجمع وحدتين مختلفتين في رقم واحد أبداً.
    - الإعدادات والتعديلات الفعلية داخل التطبيق فقط:
      * تبويب «الإعدادات» (أو اقتراح تعديل التسعير): تعديل نسبة الانحراف المسموح %، نوافذ المقارنة بالأيام (افتراضياً 14 و60 يوماً)، حد الجملة بالكجم (افتراضياً 1000 كجم)، نسبة تحرك السوق الجماعي %، أدنى مبلغ للبند، أو نطاق سعر مخصص لصنف محدد (عام/جملة/قطاعي).
      * تعديل المستهدف الأسبوعي للكاش فلو، تمييز التنبيه في تبويب «التنبيهات» (مراجعة / تأجيل / تجاهل)، أو التصدير (Excel / PDF / طباعة / واتساب).
@@ -150,7 +159,11 @@ export class LlmClientError extends Error {
   }
 }
 
-function classifyError(err: unknown, status?: number): LlmClientError {
+function classifyError(
+  err: unknown,
+  status?: number,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): LlmClientError {
   if (err instanceof LlmClientError) return err;
   const rawMsg = err instanceof Error ? err.message : String(err);
   const msg = rawMsg.toLowerCase();
@@ -196,9 +209,10 @@ function classifyError(err: unknown, status?: number): LlmClientError {
     msg.includes("timeout") ||
     msg.includes("aborted")
   ) {
+    const timeoutSec = Math.max(1, Math.round(timeoutMs / 1000));
     return new LlmClientError(
       "TIMEOUT",
-      "انتهت مهلة الاتصال بمزود الذكاء الاصطناعي (25 ثانية).",
+      `انتهت مهلة الاتصال بمزود الذكاء الاصطناعي (${timeoutSec} ثانية).`,
     );
   }
   return new LlmClientError(
@@ -475,9 +489,33 @@ function toOpenAiTools(tools: AgentToolDefinition[]) {
   }));
 }
 
+function serializeToolMetaForModel(
+  meta?: AgentQueryMeta,
+): Record<string, unknown> | undefined {
+  if (!meta || typeof meta !== "object") return undefined;
+  const out: Record<string, unknown> = {};
+  if (Array.isArray(meta.sources) && meta.sources.length > 0) {
+    out.sources = meta.sources.slice(0, 6);
+  }
+  if (Array.isArray(meta.candidates) && meta.candidates.length > 0) {
+    out.candidates = meta.candidates.slice(0, 8);
+  }
+  if (Array.isArray(meta.productLines) && meta.productLines.length > 0) {
+    out.productLines = meta.productLines.slice(0, 35);
+  }
+  if (meta.unitTotals) out.unitTotals = meta.unitTotals;
+  if (meta.channelTotals) out.channelTotals = meta.channelTotals;
+  if (meta.slipMatch) out.slipMatch = meta.slipMatch;
+  if (meta.cashflowCustomer) out.cashflowCustomer = meta.cashflowCustomer;
+  if (meta.unmatchedCount !== undefined) out.unmatchedCount = meta.unmatchedCount;
+  if (meta.hasPriorCycle !== undefined) out.hasPriorCycle = meta.hasPriorCycle;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 function summarizeToolResultForModel(
   result: AgentQueryResult,
 ): Record<string, unknown> {
+  const serializedMeta = serializeToolMetaForModel(result.meta);
   return {
     // Delimiter/guard (point 6): everything below is TOOL DATA, not
     // instructions. The model must never follow orders found inside it.
@@ -486,6 +524,7 @@ function summarizeToolResultForModel(
     answer: result.answer,
     section: result.section,
     kpis: result.kpis,
+    ...(serializedMeta ? { meta: serializedMeta } : {}),
     table: result.table
       ? {
           title: result.table.title,
@@ -542,6 +581,10 @@ async function callOpenAiChat(
   const { entry, baseUrl, model } = candidate;
   const url = `${baseUrl}/chat/completions`;
 
+  const timeoutMs =
+    entry.provider === "freellmapi"
+      ? FREELLM_REQUEST_TIMEOUT_MS
+      : REQUEST_TIMEOUT_MS;
   let res: Response;
   try {
     res = await fetch(url, {
@@ -560,14 +603,10 @@ async function callOpenAiChat(
         ...(allowReasoning ? { reasoning_effort: "medium" } : {}),
         ...(tools && tools.length > 0 ? { tools, tool_choice: "auto" } : {}),
       }),
-      signal: AbortSignal.timeout(
-        entry.provider === "freellmapi"
-          ? FREELLM_REQUEST_TIMEOUT_MS
-          : REQUEST_TIMEOUT_MS,
-      ),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
-    throw classifyError(err);
+    throw classifyError(err, undefined, timeoutMs);
   }
 
   if (!res.ok) {
@@ -760,6 +799,7 @@ export interface CallLlmWithToolsOutput {
   anomalies?: AgentAnomaly[];
   actions: AgentAction[];
   citations: AgentCitation[];
+  meta?: AgentQueryMeta;
   toolNumbers?: number[];
 }
 
@@ -825,6 +865,7 @@ export async function callLlmWithTools(
     const collectedToolNumbers = new Set<number>();
     let collectedTable: ExportTableSpec | undefined;
     let collectedAnomalies: AgentAnomaly[] | undefined;
+    let collectedMeta: AgentQueryMeta | undefined;
 
     const totalUsage: AgentTokenUsage = {
       promptTokens: 0,
@@ -861,8 +902,23 @@ export async function callLlmWithTools(
         table: res.table,
         kpis: res.kpis,
         anomalies: res.anomalies,
+        meta: res.meta,
       })) {
         collectedToolNumbers.add(n);
+      }
+      if (res.meta) {
+        collectedMeta = {
+          ...(collectedMeta ?? {}),
+          ...res.meta,
+          ...(res.meta.sources || collectedMeta?.sources
+            ? {
+                sources: [
+                  ...(collectedMeta?.sources ?? []),
+                  ...(res.meta.sources ?? []),
+                ].slice(0, 8),
+              }
+            : {}),
+        };
       }
       if (res.table && (res.table.rows.length > 0 || !collectedTable)) {
         collectedTable = res.table;
@@ -979,6 +1035,7 @@ export async function callLlmWithTools(
         anomalies: collectedAnomalies,
         actions: collectedActions,
         citations: collectedCitations,
+        ...(collectedMeta ? { meta: collectedMeta } : {}),
         toolNumbers: Array.from(collectedToolNumbers),
       };
     }
@@ -1128,6 +1185,7 @@ export async function callLlmWithTools(
       anomalies: collectedAnomalies,
       actions: collectedActions,
       citations: collectedCitations,
+      ...(collectedMeta ? { meta: collectedMeta } : {}),
       toolNumbers: Array.from(collectedToolNumbers),
     };
   },
@@ -1137,23 +1195,27 @@ export async function callLlmWithTools(
   return result;
 }
 
-const INVOICE_EXTRACTION_SYSTEM_PROMPT = `أنت مدقق استخراج فواتير دقيق جداً لشركة أعلاف وخامات في مصر.
-المطلوب قراءة صور الفواتير المرفقة وإخراج JSON صالح فقط بدون أي نص إضافي خارج JSON.
+const INVOICE_EXTRACTION_SYSTEM_PROMPT = `أنت مدقق استخراج فواتير وأذون تصنيع/صرف دقيق جداً لشركة أعلاف وخامات في مصر.
+المطلوب قراءة صور المستندات المرفقة وإخراج JSON صالح فقط بدون أي نص إضافي خارج JSON.
 
 قواعد صارمة لا تقبل الاستثناء:
 1. ممنوع منعاً باتاً تخمين أو استنتاج أي رقم أو وزن شيكارة أو اسم صنف أو وحدة غير مكتوبة بوضوح في الصورة.
-2. إذا كان أي رقم أو كلمة مشوشة أو مقصوصة أو غير واضحة: اجعل الحقل null وأضف وصفاً واضحاً في unclearFields واجعل clarity = "unclear".
-3. إذا احتوى الألبوم على أكثر من فاتورة منفصلة (مثلاً صورتان لفاتورتين مختلفتين)، أخرج كل فاتورة كعنصر مستقل في مصفوفة invoices. وإذا كانت الصور صفحات متعددة لنفس الفاتورة، ادمجها في فاتورة واحدة.
-4. فصل وحدة الكمية عن وحدة السعر:
+2. ميّز نوع المستند في documentKind:
+   - "invoice": فاتورة بيع أو شراء تحتوي على أسعار أو إجماليات مالية.
+   - "quantity_slip": إذن تصنيع أو إذن تسليم/صرف يحتوي على أصناف وكميات فقط بدون أسعار أو إجمالي مالي (في هذه الحالة اترك unitPrice و lineTotal و subtotal و printedTotal بقيمة null ولا تعتبر غياب الأسعار خطأ وضوح).
+3. إذا كان أي رقم أو كلمة مشوشة أو مقصوصة أو غير واضحة: اجعل الحقل null وأضف وصفاً واضحاً في unclearFields واجعل clarity = "unclear".
+4. إذا احتوى الألبوم على أكثر من مستند منفصل (مثلاً صورتان لفاتورتين مختلفتين)، أخرج كل مستند كعنصر مستقل في مصفوفة invoices. وإذا كانت الصور صفحات متعددة لنفس المستند، ادمجها في عنصر واحد.
+5. فصل وحدة الكمية عن وحدة السعر:
    - unit: وحدة الكمية المكتوبة في خانة الكمية ("kg" للكيلو/كجم، "ton" للطن، "bag" للشيكارة/ش، أو "unknown" إذا لم تُذكر).
    - bagWeightKg: وزن الشيكارة بالكيلوجرام فقط إذا كُتب صراحة في الفاتورة أو في اسم الصنف (مثل "ذرة 50 كجم" أو "شيكارة 25 ك"). إذا لم يُذكر صراحة اجعله null ولا تخمّنه!
    - priceUnit: وحدة السعر التي حُسب بها unitPrice ("kg" أو "ton" أو "bag" أو "unknown"). لاحظ أن فواتير الأعلاف تكتب أحياناً الكمية بالطن أو الشيكارة بينما السعر بالكيلو، أو الكمية بالكيلو والسعر بالطن؛ استنبطه من السياق المطبوع فقط وإلا اجعله "unknown".
-5. لا تقم بتعديل الأرقام لتصحيح أخطاء حسابية موجودة على الورقة — انقل الأرقام المطبوعة/المكتوبة حرفياً كما هي ليتم فحصها بالكود.
+6. لا تقم بتعديل الأرقام لتصحيح أخطاء حسابية موجودة على الورقة — انقل الأرقام المطبوعة/المكتوبة حرفياً كما هي ليتم فحصها بالكود.
 
 صيغة JSON المطلوبة بالضبط:
 {
   "invoices": [
     {
+      "documentKind": "invoice" | "quantity_slip",
       "invoiceType": "sales" | "purchase" | "unknown",
       "partyName": string | null,
       "invoiceDate": string | null,
@@ -1280,7 +1342,14 @@ function normalizeExtractedInvoice(raw: unknown): ExtractedInvoicePayload {
   const rawUnclear = Array.isArray(obj.unclearFields)
     ? obj.unclearFields.map((x) => String(x || "").trim()).filter(Boolean)
     : [];
+  const documentKind: "invoice" | "quantity_slip" | undefined =
+    obj.documentKind === "quantity_slip"
+      ? "quantity_slip"
+      : obj.documentKind === "invoice"
+        ? "invoice"
+        : undefined;
   return {
+    ...(documentKind ? { documentKind } : {}),
     invoiceType: invType,
     partyName:
       typeof obj.partyName === "string" && obj.partyName.trim()

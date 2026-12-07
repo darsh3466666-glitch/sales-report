@@ -274,6 +274,7 @@ export interface ExtractedInvoiceLine {
 }
 
 export interface ExtractedInvoicePayload {
+  documentKind?: "invoice" | "quantity_slip";
   invoiceType: "sales" | "purchase" | "unknown";
   partyName: string | null;
   invoiceDate: string | null;
@@ -288,6 +289,56 @@ export interface ExtractedInvoicePayload {
   unclearFields: string[];
 }
 
+export interface AgentQueryMeta {
+  sources?: Array<{
+    source: "sales" | "cashflow" | "inventory" | "source";
+    asOfDate: string;
+  }>;
+  candidates?: Array<{
+    customerName: string;
+    currentBalance?: number;
+    dueDate?: string;
+  }>;
+  productLines?: Array<{
+    date: string;
+    product: string;
+    qty: number;
+    unitPrice: number;
+    total: number;
+  }>;
+  unitTotals?: {
+    feedKg: {
+      count: number;
+      totalQtyKg: number;
+      recommendedRefillKg?: number;
+    };
+    piecesOrBags: {
+      count: number;
+      totalQtyPieces: number;
+      recommendedRefillPieces?: number;
+    };
+  };
+  channelTotals?: {
+    cash: number;
+    wallet: number;
+    bank: number;
+    other: number;
+    total: number;
+  };
+  slipMatch?: {
+    targetDate: string;
+    matchedCustomer: string | null;
+    sameDayInvoiceCount: number;
+    allLinesResolvedKg: boolean;
+    slipTotalKg: number;
+    reportTotalKg: number;
+    matchedLines: number;
+    unmatchedLines: number;
+    unresolvedBagLines: number;
+  };
+  [key: string]: unknown;
+}
+
 export interface AgentQueryResult {
   answer: string;
   source: "deterministic" | "llm" | "fallback";
@@ -298,6 +349,7 @@ export interface AgentQueryResult {
   anomalies?: AgentAnomaly[];
   actions?: AgentAction[];
   citations?: AgentCitation[];
+  meta?: AgentQueryMeta;
   tokenUsage?: AgentTokenUsage;
   usedProvider?: AiProviderId;
   usedModel?: string;
@@ -322,11 +374,13 @@ export interface CompactContextDigest {
     rawQty: number;
     feedQty: number;
     reportCount112d: number;
+    activePriceAlertCount?: number;
+    topDebtorsSource?: "cashflow" | "sales";
+    topDebtorsAsOfDate?: string;
     topDebtors: Array<{
       name: string;
       outstanding: number;
-      sales: number;
-      collected: number;
+      dueDate?: string;
     }>;
     topProducts: Array<{
       name: string;
@@ -335,6 +389,7 @@ export interface CompactContextDigest {
     }>;
   };
   cashflow?: {
+    asOfDate?: string;
     weekStart: string;
     weekEnd: string;
     weeklyGoal: number;
@@ -344,6 +399,16 @@ export interface CompactContextDigest {
     collectionRate: number;
     overdueCount: number;
     customerCount: number;
+    cashAmount?: number;
+    walletAmount?: number;
+    bankAmount?: number;
+    otherAmount?: number;
+    unmatchedCount?: number;
+    topOverdue?: Array<{
+      customerName: string;
+      remaining: number;
+      dueDate: string;
+    }>;
   };
   inventory?: {
     generatedAt: string;

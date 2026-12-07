@@ -214,7 +214,7 @@ export function createAgentWorkerEngine(options?: {
         danger,
         warning,
         info,
-        topAlerts: activeAnomalies.slice(0, 12).map((a) => ({
+        topAlerts: activeAnomalies.slice(0, 8).map((a) => ({
           id: a.id,
           severity: a.severity,
           category: a.category,

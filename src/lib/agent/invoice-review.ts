@@ -2,6 +2,7 @@ import {
   DEFAULT_PRICE_RANGE_CONFIG,
   type AgentAnomaly,
   type AgentQueryKpi,
+  type AgentQueryMeta,
   type AgentQueryResult,
   type AgentToolContext,
   type ExportRowRecord,
@@ -21,6 +22,9 @@ import {
   type ProductPriceBaseline,
 } from "./anomaly-engine";
 import { isExcludedInventoryItem } from "./adapters/inventory-adapter";
+import { getExtendedCustomerKeys, resolveCustomerMatch } from "./customer-match";
+import { resolveSalesProductName } from "./sales-aggregation";
+import { isExcludedCustomer } from "@/lib/excel-parser";
 import {
   mapToTargetPricingProduct,
   normalizeRawProductName,
@@ -84,6 +88,7 @@ export interface ReviewInvoicesOutput {
   extractedNumbers: number[];
   primaryPartyName: string | null;
   productNames: string[];
+  slipMatch?: AgentQueryMeta["slipMatch"];
 }
 
 function round2(n: number): number {
@@ -412,6 +417,522 @@ function collectPayloadNumbers(inv: ExtractedInvoicePayload, out: Set<number>): 
   }
 }
 
+function resolveCairoTodayIso(): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Africa/Cairo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+export function isQuantitySlipPayload(inv: ExtractedInvoicePayload): boolean {
+  if (inv.documentKind === "quantity_slip") return true;
+  return (
+    inv.lines.length > 0 &&
+    inv.printedTotal === null &&
+    inv.subtotal === null &&
+    inv.lines.every((l) => l.unitPrice === null && l.lineTotal === null)
+  );
+}
+
+function normalizeSlipProductToken(raw: string): string {
+  return normalizeRawProductName(normalizeArabicName(raw))
+    .replace(/ذ/g, "ز")
+    .replace(/(?:^|\s)ال/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function matchSlipProductToCustomerLines(
+  rawName: string,
+  targetReport: any,
+  customerLines: Array<{ product: string; qty: number }>,
+): string | null {
+  if (!customerLines.length) return null;
+  const prodNamesInCustomer = customerLines.map((c) => c.product);
+
+  // Tier 1: shared sales product resolver scoped to target report
+  const resolved = resolveSalesProductName(rawName, [targetReport]);
+  if (resolved) {
+    const resNorm = normalizeSlipProductToken(resolved);
+    const exactCust = prodNamesInCustomer.find(
+      (p) => normalizeSlipProductToken(p) === resNorm,
+    );
+    if (exactCust) return exactCust;
+  }
+
+  // Tier 2: canonical pricing map + normalized token/prefix overlap on customer lines
+  const mapped = mapToTargetPricingProduct(rawName);
+  const rawNorm = normalizeSlipProductToken(mapped || rawName);
+  if (!rawNorm) return null;
+
+  for (const p of prodNamesInCustomer) {
+    const pn = normalizeSlipProductToken(p);
+    if (pn === rawNorm) return p;
+  }
+  const rawTokens = rawNorm.split(" ").filter((t) => t.length >= 3);
+  for (const p of prodNamesInCustomer) {
+    const pn = normalizeSlipProductToken(p);
+    if (pn.includes(rawNorm) || rawNorm.includes(pn)) return p;
+    if (rawTokens.length > 0 && rawTokens.every((t) => pn.includes(t))) {
+      return p;
+    }
+  }
+  return null;
+}
+
+function reviewQuantitySlips(
+  invoices: ExtractedInvoicePayload[],
+  salesReports: any[],
+  context: AgentToolContext,
+): ReviewInvoicesOutput {
+  const todayIso = resolveCairoTodayIso();
+  const reportsUpToToday = salesReports.filter(
+    (r) => String(r?.report?.report_date || "") <= todayIso,
+  );
+  const effectiveReports =
+    reportsUpToToday.length > 0 ? reportsUpToToday : salesReports;
+
+  const allCustomerNames = new Set<string>();
+  for (const rep of salesReports) {
+    for (const c of rep.customers || []) {
+      if (c?.customer_name && !isExcludedCustomer(c.customer_name)) {
+        allCustomerNames.add(String(c.customer_name));
+      }
+    }
+  }
+  const rawCf = context.datasets?.cashflow as any;
+  for (const c of rawCf?.customers || []) {
+    if (c?.customerName) allCustomerNames.add(String(c.customerName));
+  }
+  for (const m of rawCf?.masterCustomers || []) {
+    if (m?.customerName) allCustomerNames.add(String(m.customerName));
+  }
+  const allCandidates = Array.from(allCustomerNames);
+
+  const extractedNumberSet = new Set<number>();
+  const reviews: ReviewedInvoiceSummary[] = [];
+  const allProductNames = new Set<string>();
+  const answerLines: string[] = [];
+  const tableRows: ExportRowRecord[] = [];
+  let primaryPartyName: string | null = null;
+  let primarySlipMatch: AgentQueryMeta["slipMatch"] | undefined;
+  let totalOkLines = 0;
+  let totalMismatchLines = 0;
+  let totalUnclearLines = 0;
+
+  invoices.forEach((inv, invIdx) => {
+    collectPayloadNumbers(inv, extractedNumberSet);
+    if (!primaryPartyName && inv.partyName) primaryPartyName = inv.partyName;
+
+    const custRes = inv.partyName
+      ? resolveCustomerMatch({
+          queryOrSentence: inv.partyName,
+          candidates: allCandidates,
+          longMemory: context.longMemory,
+          stripSentenceFiller: true,
+        })
+      : { status: "none" as const, canonicalName: null, candidates: [] };
+
+    const matchedCustomer =
+      custRes.status === "matched" ? custRes.canonicalName : null;
+    if (matchedCustomer) primaryPartyName = matchedCustomer;
+
+    // Resolve target date: explicit invoiceDate first; otherwise latest available
+    // report on or before today (preferring latest report within recent 3 reports
+    // where this customer actually has lines when undated).
+    let targetReport: any = null;
+    if (inv.invoiceDate) {
+      targetReport =
+        effectiveReports.find(
+          (r) => String(r?.report?.report_date || "") === inv.invoiceDate,
+        ) ?? null;
+    } else if (effectiveReports.length > 0) {
+      if (matchedCustomer) {
+        const targetKeys = getExtendedCustomerKeys(matchedCustomer);
+        targetReport =
+          effectiveReports.slice(0, 3).find((rep) =>
+            (rep.customerProducts || []).some(
+              (cp: any) =>
+                cp?.customer_name &&
+                getExtendedCustomerKeys(cp.customer_name).some((k) =>
+                  targetKeys.includes(k),
+                ),
+            ),
+          ) ?? effectiveReports[0];
+      } else {
+        targetReport = effectiveReports[0];
+      }
+    }
+
+    const targetDate = String(
+      targetReport?.report?.report_date || inv.invoiceDate || "غير محدد",
+    );
+
+    const custProductsMap = new Map<string, number>();
+    let sameDayInvoiceCount = 0;
+    const sameDayInvoiceNos: string[] = [];
+
+    if (targetReport && matchedCustomer) {
+      const targetKeys = getExtendedCustomerKeys(matchedCustomer);
+      for (const cp of targetReport.customerProducts || []) {
+        if (!cp?.customer_name || !cp?.product_name) continue;
+        if (isExcludedCustomer(cp.product_name) || isServiceLine(matchedCustomer, cp.product_name)) {
+          continue;
+        }
+        const hit = getExtendedCustomerKeys(cp.customer_name).some((k) =>
+          targetKeys.includes(k),
+        );
+        if (!hit) continue;
+        const pName = String(cp.product_name);
+        const qty = Number(cp.quantity) || 0;
+        custProductsMap.set(pName, (custProductsMap.get(pName) || 0) + qty);
+        extractedNumberSet.add(round2(qty));
+      }
+      for (const invRow of targetReport.invoices || []) {
+        const cName = String(invRow?.customer_name || "");
+        if (!cName) continue;
+        const hit = getExtendedCustomerKeys(cName).some((k) =>
+          targetKeys.includes(k),
+        );
+        if (hit) {
+          sameDayInvoiceCount++;
+          if (invRow?.invoice_no) sameDayInvoiceNos.push(String(invRow.invoice_no));
+        }
+      }
+    }
+
+    const custLines = Array.from(custProductsMap.entries()).map(
+      ([product, qty]) => ({ product, qty }),
+    );
+    const reportTotalKg = round2(
+      custLines.reduce((s, l) => s + l.qty, 0),
+    );
+    extractedNumberSet.add(reportTotalKg);
+
+    const preNormalized = inv.lines.map((line) => {
+      const isService = isServiceLine(inv.partyName, line.rawName);
+      const qtyNorm = isService
+        ? { normalizedQtyKg: line.qty }
+        : normalizeQuantityKg(line);
+      return { line, isService, qtyNorm };
+    });
+
+    const nonServiceLines = preNormalized.filter((x) => !x.isService);
+    const unresolvedBagLines = nonServiceLines.filter(
+      (x) => x.qtyNorm.normalizedQtyKg === null,
+    ).length;
+    const allLinesResolvedKg =
+      nonServiceLines.length > 0 && unresolvedBagLines === 0;
+    const slipTotalKg = round2(
+      nonServiceLines.reduce(
+        (s, x) => s + (x.qtyNorm.normalizedQtyKg ?? 0),
+        0,
+      ),
+    );
+    extractedNumberSet.add(slipTotalKg);
+
+    const reviewedLines: ReviewedInvoiceLine[] = [];
+    const matchedSlipTotalsByProduct = new Map<string, number>();
+    let matchedLineCount = 0;
+    let unmatchedLineCount = 0;
+
+    // First pass: accumulate slip kg per matched report product (handles multiple slip rows for same item)
+    const lineMatchPairs = preNormalized.map(({ line, isService, qtyNorm }) => {
+      const matchedProduct =
+        !isService && targetReport && matchedCustomer
+          ? matchSlipProductToCustomerLines(line.rawName, targetReport, custLines)
+          : null;
+      if (matchedProduct) {
+        allProductNames.add(matchedProduct);
+        if (qtyNorm.normalizedQtyKg !== null) {
+          matchedSlipTotalsByProduct.set(
+            matchedProduct,
+            (matchedSlipTotalsByProduct.get(matchedProduct) || 0) +
+              qtyNorm.normalizedQtyKg,
+          );
+        }
+      }
+      return { line, isService, qtyNorm, matchedProduct };
+    });
+
+    for (const { line, isService, qtyNorm, matchedProduct } of lineMatchPairs) {
+      const issues: string[] = [];
+      if (line.clarity === "unclear") {
+        issues.push(
+          line.clarityNote || `بند "${line.rawName}" غير واضح بالصورة`,
+        );
+      }
+      if (qtyNorm.issue) {
+        issues.push(
+          line.unit === "bag" && !line.bagWeightKg
+            ? `${line.qty ?? ""} شيكارة بدون وزن مطبوع — لم يُدمج في الوزن الكلي`
+            : qtyNorm.issue,
+        );
+      }
+
+      let matchNote = "";
+      let arithStatus: ReviewedInvoiceLine["arithmeticStatus"] = "ok";
+      if (!isService) {
+        if (qtyNorm.normalizedQtyKg === null) {
+          arithStatus = "unclear";
+          totalUnclearLines++;
+        } else if (!matchedCustomer || !targetReport) {
+          arithStatus = "unclear";
+          totalUnclearLines++;
+          matchNote = "بانتظار تحديد العميل/التقرير للمطابقة";
+        } else if (!matchedProduct) {
+          unmatchedLineCount++;
+          arithStatus = "mismatch";
+          totalMismatchLines++;
+          matchNote = `الصنف غير ظاهر للعميل في تقرير ${targetDate}`;
+          issues.push(matchNote);
+        } else {
+          const repQty = custProductsMap.get(matchedProduct) ?? 0;
+          const slipGroupKg =
+            matchedSlipTotalsByProduct.get(matchedProduct) ??
+            qtyNorm.normalizedQtyKg;
+          const diff = round2(slipGroupKg - repQty);
+          const tol = Math.max(1, repQty * 0.01);
+          if (Math.abs(diff) <= tol) {
+            matchedLineCount++;
+            totalOkLines++;
+            matchNote = `✅ مطابق لتقرير ${targetDate} (${fmtNum(repQty, 1)} كجم)`;
+          } else {
+            arithStatus = "mismatch";
+            totalMismatchLines++;
+            matchNote = `⚠️ فرق كمية: بالإذن ${fmtNum(slipGroupKg, 1)} كجم مقابل التقرير ${fmtNum(repQty, 1)} كجم (فرق ${diff > 0 ? "+" : ""}${fmtNum(diff, 1)} كجم)`;
+            issues.push(matchNote);
+          }
+        }
+      }
+
+      const qtyText =
+        line.qty !== null
+          ? `${fmtNum(line.qty)} ${unitLabelAr(line.unit)}${line.bagWeightKg ? ` (${line.bagWeightKg} كجم)` : ""}`
+          : "غير واضح";
+
+      reviewedLines.push({
+        rawName: line.rawName,
+        matchedProduct,
+        isService,
+        qty: line.qty,
+        unit: line.unit,
+        bagWeightKg: line.bagWeightKg,
+        normalizedQtyKg: qtyNorm.normalizedQtyKg,
+        unitPrice: null,
+        priceUnit: "unknown",
+        normalizedUnitPricePerKg: null,
+        printedLineTotal: null,
+        expectedLineTotal: null,
+        arithmeticStatus: arithStatus,
+        arithmeticNote: matchNote || undefined,
+        priceStatus: "service",
+        referencePricePerKg: null,
+        referenceRangeText:
+          matchedProduct && custProductsMap.has(matchedProduct)
+            ? `${fmtNum(custProductsMap.get(matchedProduct), 1)} كجم`
+            : "—",
+        deviationPct: null,
+        issues,
+      });
+
+      tableRows.push({
+        product: matchedProduct || line.rawName,
+        qty: qtyText,
+        resolvedKg:
+          qtyNorm.normalizedQtyKg !== null
+            ? fmtNum(qtyNorm.normalizedQtyKg, 1)
+            : "غير محدد الوزن",
+        reportQtyKg:
+          matchedProduct && custProductsMap.has(matchedProduct)
+            ? fmtNum(custProductsMap.get(matchedProduct), 1)
+            : "—",
+        status:
+          arithStatus === "ok"
+            ? "مطابق"
+            : arithStatus === "mismatch"
+              ? "فرق كمية"
+              : "يحتاج تأكيد",
+      });
+    }
+
+    const totalWeightMatchOk =
+      allLinesResolvedKg &&
+      matchedCustomer &&
+      custLines.length > 0 &&
+      Math.abs(slipTotalKg - reportTotalKg) <= Math.max(1, reportTotalKg * 0.01);
+
+    const hasIssue =
+      totalMismatchLines > 0 ||
+      (allLinesResolvedKg &&
+        Boolean(matchedCustomer) &&
+        custLines.length > 0 &&
+        !totalWeightMatchOk);
+    const hasUnclear =
+      !matchedCustomer ||
+      !targetReport ||
+      unresolvedBagLines > 0 ||
+      inv.unclearFields.length > 0;
+
+    const verdict: ReviewedInvoiceSummary["verdict"] = hasIssue
+      ? "needs_review"
+      : hasUnclear
+        ? "unclear"
+        : "ok";
+    const badge =
+      verdict === "ok"
+        ? "✅ الكميات مطابقة"
+        : verdict === "needs_review"
+          ? "⚠️ يوجد فروق كميات"
+          : "❓ يحتاج تأكيد جزئي";
+
+    answerLines.push(`**مراجعة إذن تصنيع/كميات — ${badge}**`);
+    if (custRes.status === "ambiguous") {
+      answerLines.push(
+        `• **العميل:** الاسم «${inv.partyName}» يطابق عدة عملاء (${custRes.candidates.slice(0, 5).join("، ")}) — حدد العميل للمطابقة.`,
+      );
+    } else if (matchedCustomer) {
+      answerLines.push(
+        `• **العميل:** ${matchedCustomer} | **التقرير المرجعي:** ${targetDate}`,
+      );
+    } else {
+      answerLines.push(
+        `• **العميل:** ${inv.partyName ? `لم يُطابق «${inv.partyName}» في التقارير` : "غير واضح بالصورة"} | **أقرب تقرير:** ${targetDate}`,
+      );
+    }
+
+    for (const rl of reviewedLines) {
+      if (rl.isService) continue;
+      const qLbl =
+        rl.qty !== null
+          ? `${fmtNum(rl.qty)} ${unitLabelAr(rl.unit)}${rl.bagWeightKg ? ` (${rl.bagWeightKg} كجم)` : ""}`
+          : "غير واضح";
+      answerLines.push(
+        `• **${rl.matchedProduct || rl.rawName}** (${qLbl}): ${rl.arithmeticNote || (rl.issues[0] ? `❓ ${rl.issues[0]}` : "✅ سليم")}`,
+      );
+    }
+
+    if (allLinesResolvedKg && matchedCustomer && custLines.length > 0) {
+      const wDiff = round2(slipTotalKg - reportTotalKg);
+      answerLines.push(
+        totalWeightMatchOk
+          ? `• **إجمالي الوزن:** ${fmtNum(slipTotalKg, 1)} كجم — ✅ مطابق لمشتريات العميل يوم ${targetDate} (${fmtNum(reportTotalKg, 1)} كجم).`
+          : `• **إجمالي الوزن:** ⚠️ بالإذن ${fmtNum(slipTotalKg, 1)} كجم مقابل التقرير ${fmtNum(reportTotalKg, 1)} كجم (فرق ${wDiff > 0 ? "+" : ""}${fmtNum(wDiff, 1)} كجم).`,
+      );
+    } else if (unresolvedBagLines > 0) {
+      answerLines.push(
+        `• **ملاحظة وحدات:** يوجد ${unresolvedBagLines} بند بالشكاير بدون وزن مطبوع — لم يتم جمعها مع الكجم لمنع تشويه الإجمالي.`,
+      );
+    }
+
+    if (sameDayInvoiceCount > 1) {
+      answerLines.push(
+        `• **تنبيه تعدد الفواتير:** العميل لديه **${sameDayInvoiceCount} فواتير** مسجلة يوم ${targetDate}${sameDayInvoiceNos.length ? ` (${sameDayInvoiceNos.join("، ")})` : ""}؛ المطابقة تمت على إجمالي مبيعات اليوم، ولمطابقة فاتورة مفردة اذكر رقمها مع تعليق لفحص قاعدة المصدر.`,
+      );
+    } else if (matchedCustomer && custLines.length === 0) {
+      answerLines.push(
+        `• **مبيعات يوم ${targetDate}:** لا توجد أصناف مسجلة للعميل ${matchedCustomer} في تقرير ${targetDate}.`,
+      );
+    }
+
+    if (invIdx === 0) {
+      primarySlipMatch = {
+        targetDate,
+        matchedCustomer,
+        sameDayInvoiceCount,
+        allLinesResolvedKg,
+        slipTotalKg,
+        reportTotalKg,
+        matchedLines: matchedLineCount,
+        unmatchedLines: unmatchedLineCount,
+        unresolvedBagLines,
+      };
+    }
+
+    reviews.push({
+      index: invIdx,
+      invoiceType: inv.invoiceType,
+      partyName: matchedCustomer || inv.partyName,
+      invoiceDate: targetDate,
+      invoiceNumber: inv.invoiceNumber,
+      tier: "unknown",
+      invoiceTotalKg: slipTotalKg,
+      lines: reviewedLines,
+      sumLines: null,
+      discount: 0,
+      freight: 0,
+      tax: 0,
+      expectedNetTotal: null,
+      printedTotal: null,
+      previousBalanceOrReturn: null,
+      totalTolerance: 1,
+      totalStatus: "unclear",
+      unclearFields: inv.unclearFields,
+      verdict,
+    });
+  });
+
+  const firstSlip = primarySlipMatch;
+  return {
+    reviews,
+    extractedNumbers: Array.from(extractedNumberSet),
+    primaryPartyName,
+    productNames: Array.from(allProductNames),
+    slipMatch: firstSlip,
+    result: {
+      answer: answerLines.join("\n").trim(),
+      source: "llm",
+      section: "pricing",
+      kpis: [
+        {
+          label: "تاريخ المطابقة",
+          value: firstSlip?.targetDate || "غير محدد",
+          tone: "info",
+        },
+        {
+          label: "وزن الإذن (كجم)",
+          value: firstSlip?.allLinesResolvedKg
+            ? `${fmtNum(firstSlip.slipTotalKg, 1)} كجم`
+            : "مختلط (بشكاير)",
+          rawValue: firstSlip?.allLinesResolvedKg ? firstSlip.slipTotalKg : undefined,
+          tone: "neutral",
+        },
+        {
+          label: "بنود مطابقة / فروق",
+          value: `${totalOkLines} مطابق · ${totalMismatchLines} فرق`,
+          tone: totalMismatchLines > 0 ? "danger" : totalUnclearLines > 0 ? "warning" : "success",
+        },
+      ],
+      table: {
+        id: "quantity_slip_review",
+        title: `مطابقة إذن كميات${primaryPartyName ? ` — ${primaryPartyName}` : ""}`,
+        subtitle: `تقرير يوم ${firstSlip?.targetDate || "اليوم"} · كميات فقط`,
+        sheetName: "مطابقة إذن تصنيع",
+        columns: [
+          { key: "product", header: "الصنف", type: "string", width: 22 },
+          { key: "qty", header: "كمية الإذن", type: "string", width: 15 },
+          { key: "resolvedKg", header: "الوزن (كجم)", type: "string", width: 14 },
+          { key: "reportQtyKg", header: "كمية التقرير (كجم)", type: "string", width: 16 },
+          { key: "status", header: "الحالة", type: "string", width: 12 },
+        ],
+        rows: tableRows,
+      },
+      meta: {
+        ...(firstSlip ? { slipMatch: firstSlip } : {}),
+        sources: firstSlip?.targetDate
+          ? [{ source: "sales", asOfDate: firstSlip.targetDate }]
+          : [],
+      },
+    },
+  };
+}
+
 export function reviewExtractedInvoices(
   invoices: ExtractedInvoicePayload[],
   context: AgentToolContext,
@@ -434,6 +955,11 @@ export function reviewExtractedInvoices(
           ),
         )
     : [];
+
+  if (invoices.length > 0 && invoices.every(isQuantitySlipPayload)) {
+    return reviewQuantitySlips(invoices, salesReports, context);
+  }
+
   const baselines = computeProductPriceBaselines(salesReports, pricingConfig);
   const inventoryData = context.datasets?.inventory;
 

@@ -902,3 +902,84 @@ export function computeCashflowSummary(
     unmatchedTreasuryTx,
   };
 }
+
+export type TreasuryChannelBucket = "wallet" | "bank" | "cash" | "other";
+
+/**
+ * Classifies a treasury transaction `type` into mutually exclusive buckets.
+ * Mandatory precedence: wallet FIRST (e.g. "اتصالات كاش", "فودافون كاش"
+ * contain "كاش"!), then bank, then cash, then other.
+ */
+export function classifyTreasuryChannel(rawType?: string | null): TreasuryChannelBucket {
+  const norm = normalizeArabicName(String(rawType || "")).toLowerCase();
+  if (!norm) return "other";
+
+  if (
+    norm.includes("اتصالات") ||
+    norm.includes("فودا") ||
+    norm.includes("انستا") ||
+    norm.includes("instapay") ||
+    norm.includes("اورانج") ||
+    norm.includes("وي باي") ||
+    norm.includes("wepay") ||
+    norm.includes("we pay") ||
+    norm.includes("محفظ")
+  ) {
+    return "wallet";
+  }
+
+  if (
+    norm.includes("ب مصر") ||
+    norm.includes("بنك") ||
+    norm.includes("الاهلي") ||
+    norm.includes("زراعي") ||
+    norm.includes("تنميه") ||
+    norm.includes("cib") ||
+    norm.includes("qnb") ||
+    norm.includes("تحويل") ||
+    norm.includes("حساب")
+  ) {
+    return "bank";
+  }
+
+  if (
+    norm.includes("كاش") ||
+    norm.includes("نقدي") ||
+    norm.includes("خزنه")
+  ) {
+    return "cash";
+  }
+
+  return "other";
+}
+
+export interface TreasuryChannelBreakdown {
+  cash: number;
+  wallet: number;
+  bank: number;
+  other: number;
+  total: number;
+  txCount: number;
+}
+
+/**
+ * Computes exhaustive channel totals where cash + wallet + bank + other === total.
+ */
+export function computeTreasuryChannelBreakdown(
+  txs: Array<{ amount?: unknown; type?: unknown }>,
+): TreasuryChannelBreakdown {
+  let cash = 0;
+  let wallet = 0;
+  let bank = 0;
+  let other = 0;
+  for (const t of txs) {
+    const amt = Number(t?.amount) || 0;
+    const bucket = classifyTreasuryChannel(String(t?.type || ""));
+    if (bucket === "wallet") wallet += amt;
+    else if (bucket === "bank") bank += amt;
+    else if (bucket === "cash") cash += amt;
+    else other += amt;
+  }
+  const total = cash + wallet + bank + other;
+  return { cash, wallet, bank, other, total, txCount: txs.length };
+}

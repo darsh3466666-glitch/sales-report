@@ -30,7 +30,7 @@ export function isExcludedInventoryItem(
   return INVENTORY_EXCLUDED_KEYWORDS.some((kw) => text.includes(kw));
 }
 
-function isBagOrPieceUnit(item: {
+export function isBagOrPieceUnit(item: {
   is_feed?: boolean;
   unit?: string;
   name?: string;
@@ -538,6 +538,190 @@ const getInventoryReconciliationsTool: AgentToolDefinition = {
   },
 };
 
+const getInventoryIdleAndReorderTool: AgentToolDefinition = {
+  name: "get_inventory_idle_and_reorder",
+  section: "inventory",
+  description:
+    "إرجاع الأصناف الراكدة بدون سحب (30 يوم) أو الأصناف التي تحتاج طلب شراء، مع فصل حسابي تام بين الخامات والأعلاف (كجم) والشكاير والمستلزمات (قطعة) داخل الجداول والمجاميع.",
+  readOnly: true,
+  parameters: {
+    type: "object",
+    properties: {
+      mode: {
+        type: "string",
+        enum: ["all", "idle", "reorder"],
+        description:
+          "نوع الفحص: idle للأصناف الراكدة 30 يوم، reorder للأصناف المحتاجة طلب شراء، أو all لكليهما.",
+      },
+    },
+  },
+  execute(args, context): AgentQueryResult {
+    const data = getFilteredInventory(context.datasets?.inventory);
+    if (!data) {
+      return {
+        answer: "البيان غير متوفر: بيانات المخزون غير محملة.",
+        source: "deterministic",
+        section: "inventory",
+      };
+    }
+
+    const mode =
+      args.mode === "idle" || args.mode === "reorder" ? args.mode : "all";
+    const active = data.inventory.filter(
+      (i: any) => !i?.eval_excluded && i?.stock_status !== "inactive",
+    );
+
+    const idleItems = active.filter(
+      (i: any) =>
+        Boolean(i?.is_idle) ||
+        ((Number(i?.daily_rate) || 0) === 0 && (Number(i?.balance) || 0) >= 50),
+    );
+    const reorderItems = active
+      .filter((i: any) => {
+        const refill = Number(i?.recommended_refill_qty) || 0;
+        if (refill <= 0) return false;
+        const cov = Number(i?.coverage_days);
+        const lead = Number(i?.lead_days) || 0;
+        return (
+          i.stock_status === "critical" ||
+          i.stock_status === "low" ||
+          (Number.isFinite(cov) && cov > 0 && cov <= lead + 1.5)
+        );
+      })
+      .sort(
+        (a: any, b: any) =>
+          (Number(a.coverage_days) ?? 9999) - (Number(b.coverage_days) ?? 9999),
+      );
+
+    const rows: Array<Record<string, string | number | null>> = [];
+    const pushRows = (list: any[], listKind: "راكد 30 يوم" | "طلب شراء") => {
+      for (const item of list) {
+        const isPiece = isBagOrPieceUnit(item);
+        rows.push({
+          listKind,
+          name: String(item.name || ""),
+          groupType: isPiece ? "شكائر/قطع" : "خامات/أعلاف",
+          balance: Math.round((Number(item.balance) || 0) * 100) / 100,
+          unit: String(item.unit || (isPiece ? "قطعة" : "كيلو")),
+          coverage:
+            item.coverage_days === null || item.coverage_days === undefined
+              ? null
+              : Number(item.coverage_days),
+          refill:
+            listKind === "طلب شراء"
+              ? Math.round((Number(item.recommended_refill_qty) || 0) * 100) / 100
+              : 0,
+          status: String(item.stock_status_label || item.stock_status || ""),
+        });
+      }
+    };
+
+    if (mode === "idle" || mode === "all") pushRows(idleItems, "راكد 30 يوم");
+    if (mode === "reorder" || mode === "all") pushRows(reorderItems, "طلب شراء");
+
+    const sourcePool =
+      mode === "idle"
+        ? idleItems
+        : mode === "reorder"
+          ? reorderItems
+          : [...idleItems, ...reorderItems];
+    const seenFeed = new Set<string>();
+    const seenPiece = new Set<string>();
+    let feedCount = 0;
+    let feedQtyKg = 0;
+    let feedRefillKg = 0;
+    let pieceCount = 0;
+    let pieceQty = 0;
+    let pieceRefill = 0;
+
+    for (const item of sourcePool) {
+      const key = String(item.code || item.name || "");
+      const isPiece = isBagOrPieceUnit(item);
+      const bal = Number(item.balance) || 0;
+      const refill = Number(item.recommended_refill_qty) || 0;
+      if (isPiece) {
+        if (seenPiece.has(key)) continue;
+        seenPiece.add(key);
+        pieceCount++;
+        pieceQty += bal;
+        if (reorderItems.includes(item)) pieceRefill += refill;
+      } else {
+        if (seenFeed.has(key)) continue;
+        seenFeed.add(key);
+        feedCount++;
+        feedQtyKg += bal;
+        if (reorderItems.includes(item)) feedRefillKg += refill;
+      }
+    }
+
+    const asOfDate = data.generatedAt.slice(0, 10) || "latest";
+    const idleSummary = idleItems.length
+      ? `${idleItems.length} أصناف راكدة بدون سحب 30 يوم: ${idleItems.map((i: any) => `${i.name} (${Math.round(Number(i.balance) || 0).toLocaleString("en-US")} ${i.unit || "كيلو"})`).join("، ")}.`
+      : "لا توجد أصناف راكدة بدون سحب خلال آخر 30 يوم.";
+    const reorderSummary = reorderItems.length
+      ? `${reorderItems.length} أصناف تحتاج طلب شراء: ${reorderItems.map((i: any) => `${i.name} (رصيد ${Math.round(Number(i.balance) || 0).toLocaleString("en-US")} ${i.unit || "كيلو"}، مقترح الطلب ${Math.round(Number(i.recommended_refill_qty) || 0).toLocaleString("en-US")} ${i.unit || "كيلو"})`).join("، ")}.`
+      : "لا توجد أصناف تحتاج طلب شراء حالياً.";
+
+    const answer =
+      mode === "idle"
+        ? idleSummary
+        : mode === "reorder"
+          ? reorderSummary
+          : `${reorderSummary} | ${idleSummary}`;
+
+    return {
+      answer,
+      source: "deterministic",
+      section: "inventory",
+      kpis: [
+        { label: "أصناف تحتاج شراء", value: String(reorderItems.length), rawValue: reorderItems.length, tone: reorderItems.length > 0 ? "warning" : "success" },
+        { label: "أصناف راكدة 30 يوم", value: String(idleItems.length), rawValue: idleItems.length, tone: idleItems.length > 0 ? "warning" : "success" },
+        { label: "مقترح شراء خامات (كجم)", value: `${Math.round(feedRefillKg).toLocaleString("en-US")} كجم`, rawValue: Math.round(feedRefillKg), tone: "info" },
+        { label: "أرصدة شكاير/قطع منفصلة", value: `${Math.round(pieceQty).toLocaleString("en-US")} ق`, rawValue: Math.round(pieceQty), tone: "neutral" },
+      ],
+      table: rows.length
+        ? {
+            title:
+              mode === "idle"
+                ? `الأصناف الراكدة بدون سحب 30 يوم (${idleItems.length} أصناف)`
+                : mode === "reorder"
+                  ? `الأصناف المحتاجة طلب شراء (${reorderItems.length} أصناف)`
+                  : "طلبات الشراء والأصناف الراكدة (مفصولة بالوحدة)",
+            sheetName: mode === "idle" ? "الأصناف الراكدة" : "طلبات الشراء والركود",
+            columns: [
+              { key: "listKind", header: "الفئة", type: "string", width: 14 },
+              { key: "name", header: "الصنف", type: "string", width: 26 },
+              { key: "groupType", header: "التصنيف", type: "string", width: 14 },
+              { key: "balance", header: "الرصيد", type: "number", width: 13 },
+              { key: "unit", header: "الوحدة", type: "string", width: 10 },
+              { key: "coverage", header: "التغطية (يوم)", type: "number", width: 12 },
+              { key: "refill", header: "مقترح الطلب", type: "number", width: 14 },
+            ],
+            rows,
+          }
+        : undefined,
+      meta: {
+        sources: [{ source: "inventory", asOfDate }],
+        unitTotals: {
+          feedKg: {
+            count: feedCount,
+            totalQtyKg: Math.round(feedQtyKg * 100) / 100,
+            recommendedRefillKg: Math.round(feedRefillKg * 100) / 100,
+          },
+          piecesOrBags: {
+            count: pieceCount,
+            totalQtyPieces: Math.round(pieceQty * 100) / 100,
+            recommendedRefillPieces: Math.round(pieceRefill * 100) / 100,
+          },
+        },
+      },
+      citations: [
+        { label: `المخزون ${asOfDate}`, section: "inventory", date: asOfDate },
+      ],
+    };
+  },
+};
+
 export const inventoryAdapter: SectionAdapter = {
   id: "inventory",
   label: "المخزون والتسويات",
@@ -552,6 +736,10 @@ export const inventoryAdapter: SectionAdapter = {
     return buildInventoryDigest(context) ?? null;
   },
   getTools(): AgentToolDefinition[] {
-    return [getInventoryStatusTool, getInventoryReconciliationsTool];
+    return [
+      getInventoryStatusTool,
+      getInventoryReconciliationsTool,
+      getInventoryIdleAndReorderTool,
+    ];
   },
 };
