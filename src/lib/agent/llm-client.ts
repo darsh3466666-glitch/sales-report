@@ -501,7 +501,7 @@ function serializeToolMetaForModel(
     out.candidates = meta.candidates.slice(0, 8);
   }
   if (Array.isArray(meta.productLines) && meta.productLines.length > 0) {
-    out.productLines = meta.productLines.slice(0, 35);
+    out.productLines = meta.productLines.slice(0, 20);
   }
   if (meta.unitTotals) out.unitTotals = meta.unitTotals;
   if (meta.channelTotals) out.channelTotals = meta.channelTotals;
@@ -530,13 +530,13 @@ function summarizeToolResultForModel(
           title: result.table.title,
           subtitle: result.table.subtitle,
           columns: result.table.columns.map((c) => c.header),
-          rows: result.table.rows.slice(0, 35),
+          rows: result.table.rows.slice(0, 15),
           totalsRow: result.table.totalsRow,
           totalRows: result.table.rows.length,
         }
       : undefined,
     anomaliesCount: result.anomalies?.length ?? 0,
-    topAnomalies: result.anomalies?.slice(0, 20).map((a) => ({
+    topAnomalies: result.anomalies?.slice(0, 10).map((a) => ({
       severity: a.severity,
       category: a.category,
       title: a.title,
@@ -546,7 +546,7 @@ function summarizeToolResultForModel(
       baselineValue: a.baselineValue,
       deviationPct: a.deviationPct,
       ...(Array.isArray(a.meta?.items)
-        ? { items: (a.meta.items as unknown[]).slice(0, 15) }
+        ? { items: (a.meta.items as unknown[]).slice(0, 8) }
         : {}),
     })),
     citations: result.citations?.map((c) =>
@@ -569,7 +569,11 @@ async function callOpenAiChat(
   candidate: CloudCandidate,
   messages: Array<Record<string, unknown>>,
   tools?: ReturnType<typeof toOpenAiTools>,
-  options: { allowToolFallback?: boolean; allowReasoning?: boolean } = {},
+  options: {
+    allowToolFallback?: boolean;
+    allowReasoning?: boolean;
+    allowCompactRetry?: boolean;
+  } = {},
 ): Promise<{
   content: string;
   toolCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>;
@@ -577,7 +581,11 @@ async function callOpenAiChat(
   actualModel?: string;
   usedReasoning: boolean;
 }> {
-  const { allowToolFallback = true, allowReasoning = true } = options;
+  const {
+    allowToolFallback = true,
+    allowReasoning = true,
+    allowCompactRetry = true,
+  } = options;
   const { entry, baseUrl, model } = candidate;
   const url = `${baseUrl}/chat/completions`;
 
@@ -611,28 +619,46 @@ async function callOpenAiChat(
 
   if (!res.ok) {
     const errBody = await res.text().catch(() => "");
+    const errLower = errBody.toLowerCase();
+    const isContextTooLarge =
+      res.status === 413 ||
+      errLower.includes("context_too_large") ||
+      errLower.includes("context length") ||
+      errLower.includes("too many tokens");
+    const isProviderBadReq =
+      res.status === 400 ||
+      res.status === 404 ||
+      res.status === 422 ||
+      (res.status === 502 && errLower.includes("provider_bad_request"));
+
+    // On context_too_large (often wrapped in HTTP 502 by FreeLLMAPI), trim older
+    // non-system history turns while keeping the latest prompt & tool context.
+    if (allowCompactRetry && isContextTooLarge && messages.length > 3) {
+      const compactMsgs = [messages[0], ...messages.slice(-2)];
+      return callOpenAiChat(candidate, compactMsgs, tools, {
+        allowToolFallback,
+        allowReasoning: false,
+        allowCompactRetry: false,
+      });
+    }
     // Drop reasoning_effort first if rejected, preserving tool calling
-    if (
-      allowReasoning &&
-      (res.status === 400 || res.status === 404 || res.status === 422)
-    ) {
+    if (allowReasoning && isProviderBadReq) {
       return callOpenAiChat(candidate, messages, tools, {
         allowToolFallback,
         allowReasoning: false,
+        allowCompactRetry,
       });
     }
     if (
       allowToolFallback &&
       tools &&
       tools.length > 0 &&
-      (res.status === 400 ||
-        res.status === 404 ||
-        res.status === 422 ||
-        res.status === 501)
+      (isProviderBadReq || isContextTooLarge || res.status === 501)
     ) {
       return callOpenAiChat(candidate, messages, undefined, {
         allowToolFallback: false,
         allowReasoning: false,
+        allowCompactRetry: false,
       });
     }
     throw classifyError(
@@ -773,7 +799,8 @@ function normalizeLlmHistory(
   if (!history || history.length === 0) return [];
   const merged: AgentChatHistoryItem[] = [];
   for (const item of history.slice(-maxTurns)) {
-    const content = String(item?.content || "").trim();
+    const raw = String(item?.content || "").trim();
+    const content = raw.length > 800 ? `${raw.slice(0, 800)}...` : raw;
     if (!content) continue;
     const role: "user" | "assistant" =
       item.role === "assistant" ? "assistant" : "user";

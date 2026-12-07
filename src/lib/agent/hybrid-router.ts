@@ -255,6 +255,23 @@ async function runAiPath(
       usedModel: out.usedModel,
     };
   } catch (err) {
+    const norm = normalizeQueryText(prompt);
+    // When forceAi (e.g. Telegram) hits an upstream AI outage/502 on a factual query,
+    // gracefully answer from the 0-token deterministic engine instead of failing with HTTP 502.
+    if (!shouldPreferAiReasoning(norm)) {
+      const detFallback = await executeWorkerDeterministicQuery(prompt, {
+        readOnlyMode,
+        history: options.history,
+      }).catch(() => null);
+      if (detFallback) {
+        return {
+          ...detFallback,
+          actions: detFallback.actions
+            ? sanitizeReadOnlyActions(detFallback.actions, readOnlyMode)
+            : undefined,
+        };
+      }
+    }
     const classified =
       err instanceof LlmClientError
         ? err
@@ -264,7 +281,7 @@ async function runAiPath(
           );
     // Same rule as the no-key branch: a factual lookup must not be answered
     // with a generic digest summary containing an unrelated inventory line.
-    if (!isAdvisoryQuery(normalizeQueryText(prompt))) {
+    if (!isAdvisoryQuery(norm)) {
       return {
         answer: classified.message,
         source: "fallback",
