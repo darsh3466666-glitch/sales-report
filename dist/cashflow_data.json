@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-08",
-  "generatedAt": "2026-12-08T13:16:32.192948",
+  "generatedAt": "2026-12-08T14:00:09.509842",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
@@ -5556,6 +5556,13 @@
       "receipt": "live_2026-12-08_7",
       "amount": 2000.0,
       "description": "يوسف ابو الحاج",
+      "type": "كاش",
+      "date": "2026-12-08"
+    },
+    {
+      "receipt": "live_2026-12-08_8",
+      "amount": 139980.0,
+      "description": "ابو حمزه",
       "type": "كاش",
       "date": "2026-12-08"
     }
