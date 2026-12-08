@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-08",
-  "generatedAt": "2026-12-08T16:55:50.794792",
+  "generatedAt": "2026-12-08T17:30:01.969281",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
@@ -1015,7 +1015,7 @@
       "customerName": "مزرعه الخيرات",
       "currentBalance": 1333218.4700000007,
       "dueDate": "2026-12-10",
-      "notes": "الخيرات بكرا 26/11/2026",
+      "notes": "الخيرات الخميس 10/12/2026",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -5642,6 +5642,27 @@
       "description": "احمد سيد جبالي",
       "type": "كاش",
       "date": "2026-12-08"
+    },
+    {
+      "receipt": "live_2026-12-08_20",
+      "amount": 1250.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-08"
+    },
+    {
+      "receipt": "live_2026-12-08_21",
+      "amount": 42000.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-08"
+    },
+    {
+      "receipt": "live_2026-12-08_22",
+      "amount": 100000.0,
+      "description": "مزرعه الخيرات",
+      "type": "م علي منير",
+      "date": "2026-12-08"
     }
   ],
   "customers": [
@@ -5669,7 +5690,7 @@
       "rate": 0.0,
       "status": "لم يسدد",
       "remaining": 200000.0,
-      "notes": "الخيرات بكرا 26/11/2026",
+      "notes": "الخيرات الخميس 10/12/2026",
       "isPinned": true,
       "index": 2
     },
