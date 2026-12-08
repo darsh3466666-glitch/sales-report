@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-07T15:49:50.344805",
-  "print_date": "2026-12-07 15:49:03",
+  "generated_at": "2026-12-08T16:46:17.316457",
+  "print_date": "2026-12-08 16:45:32",
   "invoices_print_date": "",
   "store_name": "النور لتجارة الأعلاف",
   "inventory": [
@@ -9,8 +9,8 @@
       "code": "50046",
       "name": "علف النور حلاب",
       "unit": "كيلو",
-      "balance": 551.0,
-      "detailed": "0 طن / 551 كيلو",
+      "balance": 1301.0,
+      "detailed": "1 طن / 301 كيلو",
       "detained": 0.0,
       "group": "مجموعة أعلاف النور",
       "supplier": "",
@@ -28,7 +28,7 @@
       "active_days_30d": 18,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 1.0,
+      "coverage_days": 2.4,
       "stock_status": "excluded_feed",
       "stock_status_label": "تصنيع يومي",
       "deficit_for_lead": 0.0,
@@ -39,8 +39,8 @@
       "code": "50010",
       "name": "علف تسمين النور",
       "unit": "كيلو",
-      "balance": 790.0,
-      "detailed": "0 طن / 790 كيلو",
+      "balance": 1640.0,
+      "detailed": "1 طن / 640 كيلو",
       "detained": 0.0,
       "group": "مجموعة أعلاف النور",
       "supplier": "",
@@ -58,7 +58,7 @@
       "active_days_30d": 26,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 0.2,
+      "coverage_days": 0.5,
       "stock_status": "excluded_feed",
       "stock_status_label": "تصنيع يومي",
       "deficit_for_lead": 0.0,
@@ -69,8 +69,8 @@
       "code": "50033",
       "name": "اكسيد ماغنسيوم",
       "unit": "كيلو",
-      "balance": 2102.925001,
-      "detailed": "2102 كيلو",
+      "balance": 2046.975001,
+      "detailed": "2046 كيلو",
       "detained": 0.0,
       "group": "مجموعة إضافات الأعلاف",
       "supplier": "",
@@ -88,7 +88,7 @@
       "active_days_30d": 26,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 57.3,
+      "coverage_days": 55.8,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -99,8 +99,8 @@
       "code": "3500473",
       "name": "املاح اغنام",
       "unit": "كيلو",
-      "balance": 17.75,
-      "detailed": "17 كيلو",
+      "balance": 16.5,
+      "detailed": "16 كيلو",
       "detained": 0.0,
       "group": "مجموعة إضافات الأعلاف",
       "supplier": "",
@@ -118,7 +118,7 @@
       "active_days_30d": 1,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 142.0,
+      "coverage_days": 132.0,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -129,8 +129,8 @@
       "code": "50039",
       "name": "بريمكس تسمين",
       "unit": "كيلو",
-      "balance": 2307.875001,
-      "detailed": "2307 كيلو",
+      "balance": 2200.875001,
+      "detailed": "2200 كيلو",
       "detained": 0.0,
       "group": "مجموعة إضافات الأعلاف",
       "supplier": "",
@@ -148,7 +148,7 @@
       "active_days_30d": 26,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 37.6,
+      "coverage_days": 35.9,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -159,8 +159,8 @@
       "code": "50038",
       "name": "بيكربونات صوديوم",
       "unit": "كيلو",
-      "balance": 1298.655,
-      "detailed": "1298 كيلو",
+      "balance": 1125.905,
+      "detailed": "1125 كيلو",
       "detained": 0.0,
       "group": "مجموعة إضافات الأعلاف",
       "supplier": "",
@@ -178,11 +178,11 @@
       "active_days_30d": 26,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 8.7,
+      "coverage_days": 7.5,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
-      "recommended_refill_qty": 790.82
+      "recommended_refill_qty": 963.57
     },
     {
       "store": "النور لتجارة الأعلاف",
@@ -219,8 +219,8 @@
       "code": "50002",
       "name": "حجر جيرى",
       "unit": "كيلو",
-      "balance": 17826.275,
-      "detailed": "17826 كيلو",
+      "balance": 17428.025,
+      "detailed": "17428 كيلو",
       "detained": 0.0,
       "group": "مجموعة إضافات الأعلاف",
       "supplier": "",
@@ -238,7 +238,7 @@
       "active_days_30d": 26,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 76.3,
+      "coverage_days": 74.6,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -249,8 +249,8 @@
       "code": "50024",
       "name": "خميره",
       "unit": "كيلو",
-      "balance": 9.25,
-      "detailed": "9 كيلو",
+      "balance": 16.5,
+      "detailed": "16 كيلو",
       "detained": 0.0,
       "group": "مجموعة إضافات الأعلاف",
       "supplier": "",
@@ -268,11 +268,11 @@
       "active_days_30d": 25,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 1.8,
-      "stock_status": "critical",
-      "stock_status_label": "حرج جداً",
-      "deficit_for_lead": 27.02,
-      "recommended_refill_qty": 63.3
+      "coverage_days": 3.2,
+      "stock_status": "low",
+      "stock_status_label": "منخفض",
+      "deficit_for_lead": 19.77,
+      "recommended_refill_qty": 56.05
     },
     {
       "store": "النور لتجارة الأعلاف",
@@ -429,8 +429,8 @@
       "code": "50025",
       "name": "مضاد سموم  كيميائي",
       "unit": "كيلو",
-      "balance": 1522.685008,
-      "detailed": "1522 كيلو",
+      "balance": 1484.985008,
+      "detailed": "1484 كيلو",
       "detained": 0.0,
       "group": "مجموعة إضافات الأعلاف",
       "supplier": "",
@@ -448,7 +448,7 @@
       "active_days_30d": 26,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 68.1,
+      "coverage_days": 66.5,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -489,8 +489,8 @@
       "code": "50001",
       "name": "ملح طعام",
       "unit": "كيلو",
-      "balance": 5027.845,
-      "detailed": "5027 كيلو",
+      "balance": 4720.595,
+      "detailed": "4720 كيلو",
       "detained": 0.0,
       "group": "مجموعة إضافات الأعلاف",
       "supplier": "",
@@ -508,7 +508,7 @@
       "active_days_30d": 26,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 26.7,
+      "coverage_days": 25.1,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -569,36 +569,6 @@
       "is_idle": false,
       "is_active_depleted": false,
       "coverage_days": 870.9,
-      "stock_status": "ok",
-      "stock_status_label": "متوفر",
-      "deficit_for_lead": 0.0,
-      "recommended_refill_qty": 0.0
-    },
-    {
-      "store": "النور لتجارة الأعلاف",
-      "code": "1115094",
-      "name": "بذرة قطن",
-      "unit": "كيلو",
-      "balance": 9240.0,
-      "detailed": "9240 كيلو",
-      "detained": 0.0,
-      "group": "مجموعة خامات الأعلاف",
-      "supplier": "",
-      "category_key": "raw",
-      "eval_excluded": false,
-      "lead_days": 3,
-      "critical_days": 1,
-      "target_days": 7,
-      "daily_rate": 1233.867,
-      "wh_out_30d": 37016.0,
-      "sales_wh_30d": 0.0,
-      "mfg_30d": 37016.0,
-      "tractors_30d": 0.0,
-      "tractors_all": 0.0,
-      "active_days_30d": 4,
-      "is_idle": false,
-      "is_active_depleted": false,
-      "coverage_days": 7.5,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -699,8 +669,8 @@
       "code": "50020",
       "name": "دي دي جي",
       "unit": "كيلو",
-      "balance": 7662.0,
-      "detailed": "7662 كيلو",
+      "balance": 6715.0,
+      "detailed": "6715 كيلو",
       "detained": 0.0,
       "group": "مجموعة خامات الأعلاف",
       "supplier": "",
@@ -718,7 +688,7 @@
       "active_days_30d": 26,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 13.4,
+      "coverage_days": 11.7,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -729,8 +699,8 @@
       "code": "50005",
       "name": "ذره صفراء",
       "unit": "كيلو",
-      "balance": 48316.0,
-      "detailed": "48316 كيلو",
+      "balance": 92919.25,
+      "detailed": "92919 كيلو",
       "detained": 0.0,
       "group": "مجموعة خامات الأعلاف",
       "supplier": "",
@@ -748,19 +718,19 @@
       "active_days_30d": 26,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 3.1,
+      "coverage_days": 6.0,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
-      "recommended_refill_qty": 60237.9
+      "recommended_refill_qty": 15634.65
     },
     {
       "store": "النور لتجارة الأعلاف",
       "code": "50011",
       "name": "رجيعه (رجيع كون)",
       "unit": "كيلو",
-      "balance": 6448.5,
-      "detailed": "6448 كيلو",
+      "balance": 5835.0,
+      "detailed": "5835 كيلو",
       "detained": 0.0,
       "group": "مجموعة خامات الأعلاف",
       "supplier": "",
@@ -778,7 +748,7 @@
       "active_days_30d": 24,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 8.8,
+      "coverage_days": 8.0,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -849,8 +819,8 @@
       "code": "50016",
       "name": "فول صويا46%",
       "unit": "كيلو",
-      "balance": 1386.450001,
-      "detailed": "1386 كيلو",
+      "balance": 17376.950001,
+      "detailed": "17376 كيلو",
       "detained": 0.0,
       "group": "مجموعة خامات الأعلاف",
       "supplier": "",
@@ -868,11 +838,11 @@
       "active_days_30d": 26,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 0.3,
-      "stock_status": "critical",
-      "stock_status_label": "حرج جداً",
-      "deficit_for_lead": 11379.76,
-      "recommended_refill_qty": 28401.36
+      "coverage_days": 4.1,
+      "stock_status": "ok",
+      "stock_status_label": "متوفر",
+      "deficit_for_lead": 0.0,
+      "recommended_refill_qty": 12410.86
     },
     {
       "store": "النور لتجارة الأعلاف",
@@ -939,8 +909,8 @@
       "code": "6950740",
       "name": "كسب النور",
       "unit": "كيلو",
-      "balance": 1493.5,
-      "detailed": "1 طن / 493 كيلو",
+      "balance": 8113.5,
+      "detailed": "8 طن / 113 كيلو",
       "detained": 0.0,
       "group": "مجموعة خامات الأعلاف",
       "supplier": "",
@@ -958,11 +928,11 @@
       "active_days_30d": 26,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 1.2,
-      "stock_status": "low",
-      "stock_status_label": "منخفض",
-      "deficit_for_lead": 2319.45,
-      "recommended_refill_qty": 7403.38
+      "coverage_days": 6.4,
+      "stock_status": "ok",
+      "stock_status_label": "متوفر",
+      "deficit_for_lead": 0.0,
+      "recommended_refill_qty": 783.38
     },
     {
       "store": "النور لتجارة الأعلاف",
@@ -999,8 +969,8 @@
       "code": "50008",
       "name": "نخاله",
       "unit": "كيلو",
-      "balance": 24780.64,
-      "detailed": "24780 كيلو",
+      "balance": 16235.14,
+      "detailed": "16235 كيلو",
       "detained": 0.0,
       "group": "مجموعة خامات الأعلاف",
       "supplier": "",
@@ -1018,19 +988,19 @@
       "active_days_30d": 26,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 4.9,
+      "coverage_days": 3.2,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
-      "recommended_refill_qty": 10490.38
+      "recommended_refill_qty": 19035.88
     },
     {
       "store": "النور لتجارة الأعلاف",
       "code": "1941822",
       "name": "شكاير شفاف احمر 60*115 بذره",
       "unit": "قطعه",
-      "balance": 2800.0,
-      "detailed": "2800 قطعه",
+      "balance": 2615.2,
+      "detailed": "2615 قطعه",
       "detained": 0.0,
       "group": "مجموعة مستلزمات الإنتاج",
       "supplier": "",
@@ -1059,8 +1029,8 @@
       "code": "2209192",
       "name": "شكاير منسوجة لون أصفر مقاس  110*60",
       "unit": "قطعه",
-      "balance": 2460.0,
-      "detailed": "2460 قطعه",
+      "balance": 2420.0,
+      "detailed": "2420 قطعه",
       "detained": 0.0,
       "group": "مجموعة مستلزمات الإنتاج",
       "supplier": "",
@@ -1078,7 +1048,7 @@
       "active_days_30d": 11,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 230.6,
+      "coverage_days": 226.9,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -1119,8 +1089,8 @@
       "code": "1801610",
       "name": "شكاير منسوجه  لون أبيض  بيور مقاس 110*60 (علف النور )",
       "unit": "قطعه",
-      "balance": 4140.0,
-      "detailed": "4140 قطعه",
+      "balance": 3960.0,
+      "detailed": "3960 قطعه",
       "detained": 0.0,
       "group": "مجموعة مستلزمات الإنتاج",
       "supplier": "",
@@ -1138,7 +1108,7 @@
       "active_days_30d": 21,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 63.4,
+      "coverage_days": 60.6,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -40300,7 +40270,7 @@
             "shortage_level_label": "عجز طبيعي آمن"
           }
         ],
-        "current_stock_balance": 1493.5
+        "current_stock_balance": 8113.5
       },
       {
         "code": "50018",
@@ -40538,7 +40508,7 @@
             "shortage_level_label": "عجز طبيعي آمن"
           }
         ],
-        "current_stock_balance": 48316.0
+        "current_stock_balance": 92919.25
       },
       {
         "code": "50013",
@@ -40866,7 +40836,7 @@
             "shortage_level_label": "عجز طبيعي آمن"
           }
         ],
-        "current_stock_balance": 6448.5
+        "current_stock_balance": 5835.0
       },
       {
         "code": "50020",
@@ -41030,7 +41000,7 @@
             "shortage_level_label": "عجز طبيعي آمن"
           }
         ],
-        "current_stock_balance": 7662.0
+        "current_stock_balance": 6715.0
       },
       {
         "code": "50016",
@@ -41284,7 +41254,7 @@
             "shortage_level_label": "فائض جرد"
           }
         ],
-        "current_stock_balance": 1386.450001
+        "current_stock_balance": 17376.950001
       },
       {
         "code": "50008",
@@ -41340,7 +41310,7 @@
             "shortage_level_label": "فائض جرد"
           }
         ],
-        "current_stock_balance": 24780.64
+        "current_stock_balance": 16235.14
       },
       {
         "code": "50046",
@@ -41396,7 +41366,7 @@
             "shortage_level_label": "فائض جرد"
           }
         ],
-        "current_stock_balance": 551.0
+        "current_stock_balance": 1301.0
       },
       {
         "code": "50010",
@@ -41452,7 +41422,7 @@
             "shortage_level_label": "فائض جرد"
           }
         ],
-        "current_stock_balance": 790.0
+        "current_stock_balance": 1640.0
       },
       {
         "code": "50038",
@@ -41508,7 +41478,7 @@
             "shortage_level_label": "فائض جرد"
           }
         ],
-        "current_stock_balance": 1298.655
+        "current_stock_balance": 1125.905
       },
       {
         "code": "50039",
@@ -41600,7 +41570,7 @@
             "shortage_level_label": "فائض جرد"
           }
         ],
-        "current_stock_balance": 2307.875001
+        "current_stock_balance": 2200.875001
       },
       {
         "code": "50033",
@@ -41674,7 +41644,7 @@
             "shortage_level_label": "فائض جرد"
           }
         ],
-        "current_stock_balance": 2102.925001
+        "current_stock_balance": 2046.975001
       },
       {
         "code": "3500473",
@@ -41730,7 +41700,7 @@
             "shortage_level_label": "فائض جرد"
           }
         ],
-        "current_stock_balance": 17.75
+        "current_stock_balance": 16.5
       },
       {
         "code": "50024",
@@ -41822,7 +41792,7 @@
             "shortage_level_label": "فائض جرد"
           }
         ],
-        "current_stock_balance": 9.25
+        "current_stock_balance": 16.5
       },
       {
         "code": "50025",
@@ -41878,7 +41848,7 @@
             "shortage_level_label": "فائض جرد"
           }
         ],
-        "current_stock_balance": 1522.685008
+        "current_stock_balance": 1484.985008
       },
       {
         "code": "3900354",
@@ -42334,7 +42304,7 @@
             "shortage_level_label": "عجز مرتفع"
           }
         ],
-        "current_stock_balance": 2800.0
+        "current_stock_balance": 2615.2
       },
       {
         "code": "2209192",
@@ -42570,7 +42540,7 @@
             "shortage_level_label": "عجز مرتفع"
           }
         ],
-        "current_stock_balance": 2460.0
+        "current_stock_balance": 2420.0
       },
       {
         "code": "1801610",
@@ -42806,7 +42776,7 @@
             "shortage_level_label": "عجز مرتفع"
           }
         ],
-        "current_stock_balance": 4140.0
+        "current_stock_balance": 3960.0
       }
     ],
     "summary": {
@@ -42845,57 +42815,21 @@
     },
     "alerts": [
       {
-        "code": "50016",
-        "name": "فول صويا46%",
-        "group": "مجموعة خامات الأعلاف",
-        "category_key": "raw",
-        "unit": "كيلو",
-        "balance": 1386.45,
-        "daily_rate": 4255.402,
-        "coverage_days": 0.3,
-        "lead_days": 3,
-        "critical_days": 1,
-        "target_days": 7,
-        "stock_status": "critical",
-        "stock_status_label": "حرج جداً",
-        "deficit_for_lead": 11379.76,
-        "recommended_refill_qty": 28401.36,
-        "tractors_30d": 30310.0
-      },
-      {
         "code": "50024",
         "name": "خميره",
         "group": "مجموعة إضافات الأعلاف",
         "category_key": "additives",
         "unit": "كيلو",
-        "balance": 9.25,
+        "balance": 16.5,
         "daily_rate": 5.182,
-        "coverage_days": 1.8,
+        "coverage_days": 3.2,
         "lead_days": 7,
         "critical_days": 2,
         "target_days": 14,
-        "stock_status": "critical",
-        "stock_status_label": "حرج جداً",
-        "deficit_for_lead": 27.02,
-        "recommended_refill_qty": 63.3,
-        "tractors_30d": 0.0
-      },
-      {
-        "code": "6950740",
-        "name": "كسب النور",
-        "group": "مجموعة خامات الأعلاف",
-        "category_key": "raw",
-        "unit": "كيلو",
-        "balance": 1493.5,
-        "daily_rate": 1270.983,
-        "coverage_days": 1.2,
-        "lead_days": 3,
-        "critical_days": 1,
-        "target_days": 7,
         "stock_status": "low",
         "stock_status_label": "منخفض",
-        "deficit_for_lead": 2319.45,
-        "recommended_refill_qty": 7403.38,
+        "deficit_for_lead": 19.77,
+        "recommended_refill_qty": 56.05,
         "tractors_30d": 0.0
       }
     ],
@@ -46888,8 +46822,8 @@
         "code": "1115094",
         "name": "بذرة قطن",
         "unit": "كيلو",
-        "group": "مجموعة خامات الأعلاف",
-        "category_key": "raw",
+        "group": "غير مصنف",
+        "category_key": "additives",
         "total_out": 343819.0,
         "total_sales_wh": 0.0,
         "total_mfg": 343819.0,
@@ -54838,150 +54772,6 @@
         "daily_tractors": {}
       },
       {
-        "code": "50030",
-        "name": "سلفات ماغنسيوم",
-        "unit": "كيلو",
-        "group": "مجموعة إضافات الأعلاف",
-        "category_key": "additives",
-        "total_out": 400.0,
-        "total_sales_wh": 400.0,
-        "total_mfg": 0.0,
-        "total_tractors": 0.0,
-        "tx_count": 2,
-        "rate_30d": 0.0,
-        "out_30d": 0.0,
-        "sales_wh_30d": 0.0,
-        "mfg_30d": 0.0,
-        "tractors_30d": 0.0,
-        "active_days_30d": 0,
-        "daily_out": {
-          "2026-06-27": 100.0,
-          "2026-08-15": 300.0
-        },
-        "daily_sales_wh": {
-          "2026-06-27": 100.0,
-          "2026-08-15": 300.0
-        },
-        "daily_mfg": {},
-        "daily_tractors": {}
-      },
-      {
-        "code": "50032",
-        "name": "كلوريد كالسيوم",
-        "unit": "كيلو",
-        "group": "غير مصنف",
-        "category_key": "additives",
-        "total_out": 200.0,
-        "total_sales_wh": 200.0,
-        "total_mfg": 0.0,
-        "total_tractors": 0.0,
-        "tx_count": 1,
-        "rate_30d": 0.0,
-        "out_30d": 0.0,
-        "sales_wh_30d": 0.0,
-        "mfg_30d": 0.0,
-        "tractors_30d": 0.0,
-        "active_days_30d": 0,
-        "daily_out": {
-          "2026-08-15": 200.0
-        },
-        "daily_sales_wh": {
-          "2026-08-15": 200.0
-        },
-        "daily_mfg": {},
-        "daily_tractors": {}
-      },
-      {
-        "code": "50034",
-        "name": "احادي فوسفات الكالسيوم",
-        "unit": "كيلو",
-        "group": "غير مصنف",
-        "category_key": "additives",
-        "total_out": 100.0,
-        "total_sales_wh": 100.0,
-        "total_mfg": 0.0,
-        "total_tractors": 0.0,
-        "tx_count": 1,
-        "rate_30d": 0.0,
-        "out_30d": 0.0,
-        "sales_wh_30d": 0.0,
-        "mfg_30d": 0.0,
-        "tractors_30d": 0.0,
-        "active_days_30d": 0,
-        "daily_out": {
-          "2026-08-02": 100.0
-        },
-        "daily_sales_wh": {
-          "2026-08-02": 100.0
-        },
-        "daily_mfg": {},
-        "daily_tractors": {}
-      },
-      {
-        "code": "1941822",
-        "name": "شكاير شفاف احمر 60*115 بذره",
-        "unit": "قطعه",
-        "group": "مجموعة مستلزمات الإنتاج",
-        "category_key": "bags",
-        "total_out": 3712.9,
-        "total_sales_wh": 0.0,
-        "total_mfg": 3712.9,
-        "total_tractors": 0.0,
-        "tx_count": 30,
-        "rate_30d": 0.0,
-        "out_30d": 0.0,
-        "sales_wh_30d": 0.0,
-        "mfg_30d": 0.0,
-        "tractors_30d": 0.0,
-        "active_days_30d": 0,
-        "daily_out": {
-          "2026-01-05": 199.2,
-          "2026-01-14": 194.4,
-          "2026-01-25": 100.0,
-          "2026-01-26": 104.0,
-          "2026-02-02": 196.8,
-          "2026-02-11": 196.8,
-          "2026-02-22": 192.0,
-          "2026-03-03": 204.0,
-          "2026-03-14": 192.0,
-          "2026-03-25": 184.8,
-          "2026-03-31": 202.8,
-          "2026-04-07": 190.1,
-          "2026-04-13": 200.6,
-          "2026-04-26": 208.2,
-          "2026-05-02": 194.4,
-          "2026-05-09": 201.6,
-          "2026-05-17": 188.8,
-          "2026-05-31": 192.0,
-          "2026-06-13": 184.8,
-          "2026-08-13": 185.6
-        },
-        "daily_sales_wh": {},
-        "daily_mfg": {
-          "2026-01-05": 199.2,
-          "2026-01-14": 194.4,
-          "2026-01-25": 100.0,
-          "2026-01-26": 104.0,
-          "2026-02-02": 196.8,
-          "2026-02-11": 196.8,
-          "2026-02-22": 192.0,
-          "2026-03-03": 204.0,
-          "2026-03-14": 192.0,
-          "2026-03-25": 184.8,
-          "2026-03-31": 202.8,
-          "2026-04-07": 190.1,
-          "2026-04-13": 200.6,
-          "2026-04-26": 208.2,
-          "2026-05-02": 194.4,
-          "2026-05-09": 201.6,
-          "2026-05-17": 188.8,
-          "2026-05-31": 192.0,
-          "2026-06-13": 184.8,
-          "2026-08-13": 185.6
-        },
-        "daily_tractors": {}
-      },
-      {
         "code": "50027",
         "name": "فيتامينات حلاب",
         "unit": "كيلو",
@@ -55056,109 +54846,6 @@
           "2026-03-17": 24.0,
           "2026-03-18": 4.0,
           "2026-03-24": 4.0
-        },
-        "daily_tractors": {}
-      },
-      {
-        "code": "50026",
-        "name": "مضاد سموم بيولوجي",
-        "unit": "كيلو",
-        "group": "مجموعة إضافات الأعلاف",
-        "category_key": "additives",
-        "total_out": 76.5,
-        "total_sales_wh": 76.5,
-        "total_mfg": 0.0,
-        "total_tractors": 0.0,
-        "tx_count": 18,
-        "rate_30d": 0.0,
-        "out_30d": 0.0,
-        "sales_wh_30d": 0.0,
-        "mfg_30d": 0.0,
-        "tractors_30d": 0.0,
-        "active_days_30d": 0,
-        "daily_out": {
-          "2026-01-04": 4.375,
-          "2026-01-15": 4.375,
-          "2026-01-25": 4.375,
-          "2026-02-02": 5.25,
-          "2026-02-16": 5.25,
-          "2026-02-28": 6.375,
-          "2026-04-13": 5.0,
-          "2026-04-23": 4.5,
-          "2026-05-03": 5.0,
-          "2026-05-13": 5.0,
-          "2026-05-17": 2.0,
-          "2026-05-24": 14.0,
-          "2026-06-06": 2.0,
-          "2026-06-07": 4.0,
-          "2026-06-17": 5.0
-        },
-        "daily_sales_wh": {
-          "2026-01-04": 4.375,
-          "2026-01-15": 4.375,
-          "2026-01-25": 4.375,
-          "2026-02-02": 5.25,
-          "2026-02-16": 5.25,
-          "2026-02-28": 6.375,
-          "2026-04-13": 5.0,
-          "2026-04-23": 4.5,
-          "2026-05-03": 5.0,
-          "2026-05-13": 5.0,
-          "2026-05-17": 2.0,
-          "2026-05-24": 14.0,
-          "2026-06-06": 2.0,
-          "2026-06-07": 4.0,
-          "2026-06-17": 5.0
-        },
-        "daily_mfg": {},
-        "daily_tractors": {}
-      },
-      {
-        "code": "1124907",
-        "name": "بريمكس تسمين اغنام",
-        "unit": "كيلو",
-        "group": "مجموعة خامات الأعلاف",
-        "category_key": "raw",
-        "total_out": 118.75,
-        "total_sales_wh": 18.75,
-        "total_mfg": 100.0,
-        "total_tractors": 0.0,
-        "tx_count": 19,
-        "rate_30d": 0.0,
-        "out_30d": 0.0,
-        "sales_wh_30d": 0.0,
-        "mfg_30d": 0.0,
-        "tractors_30d": 0.0,
-        "active_days_30d": 0,
-        "daily_out": {
-          "2026-01-04": 3.0,
-          "2026-01-13": 3.0,
-          "2026-01-21": 3.75,
-          "2026-03-18": 16.0,
-          "2026-03-19": 27.0,
-          "2026-03-22": 6.0,
-          "2026-03-23": 6.0,
-          "2026-03-24": 12.0,
-          "2026-03-25": 12.0,
-          "2026-03-26": 6.0,
-          "2026-03-28": 24.0
-        },
-        "daily_sales_wh": {
-          "2026-01-04": 3.0,
-          "2026-01-13": 3.0,
-          "2026-01-21": 3.75,
-          "2026-03-19": 3.0,
-          "2026-03-24": 6.0
-        },
-        "daily_mfg": {
-          "2026-03-18": 16.0,
-          "2026-03-19": 24.0,
-          "2026-03-22": 6.0,
-          "2026-03-23": 6.0,
-          "2026-03-24": 6.0,
-          "2026-03-25": 12.0,
-          "2026-03-26": 6.0,
-          "2026-03-28": 24.0
         },
         "daily_tractors": {}
       },
@@ -55253,6 +54940,34 @@
         "daily_tractors": {}
       },
       {
+        "code": "50030",
+        "name": "سلفات ماغنسيوم",
+        "unit": "كيلو",
+        "group": "مجموعة إضافات الأعلاف",
+        "category_key": "additives",
+        "total_out": 400.0,
+        "total_sales_wh": 400.0,
+        "total_mfg": 0.0,
+        "total_tractors": 0.0,
+        "tx_count": 2,
+        "rate_30d": 0.0,
+        "out_30d": 0.0,
+        "sales_wh_30d": 0.0,
+        "mfg_30d": 0.0,
+        "tractors_30d": 0.0,
+        "active_days_30d": 0,
+        "daily_out": {
+          "2026-06-27": 100.0,
+          "2026-08-15": 300.0
+        },
+        "daily_sales_wh": {
+          "2026-06-27": 100.0,
+          "2026-08-15": 300.0
+        },
+        "daily_mfg": {},
+        "daily_tractors": {}
+      },
+      {
         "code": "6905703",
         "name": "مولاس",
         "unit": "كيلو",
@@ -55274,6 +54989,38 @@
         },
         "daily_sales_wh": {
           "2026-01-18": 100.0
+        },
+        "daily_mfg": {},
+        "daily_tractors": {}
+      },
+      {
+        "code": "50031",
+        "name": "دهن محمي",
+        "unit": "كيلو",
+        "group": "غير مصنف",
+        "category_key": "additives",
+        "total_out": 4000.0,
+        "total_sales_wh": 4000.0,
+        "total_mfg": 0.0,
+        "total_tractors": 0.0,
+        "tx_count": 4,
+        "rate_30d": 0.0,
+        "out_30d": 0.0,
+        "sales_wh_30d": 0.0,
+        "mfg_30d": 0.0,
+        "tractors_30d": 0.0,
+        "active_days_30d": 0,
+        "daily_out": {
+          "2026-05-11": 1000.0,
+          "2026-07-05": 1000.0,
+          "2026-08-30": 1000.0,
+          "2026-10-28": 1000.0
+        },
+        "daily_sales_wh": {
+          "2026-05-11": 1000.0,
+          "2026-07-05": 1000.0,
+          "2026-08-30": 1000.0,
+          "2026-10-28": 1000.0
         },
         "daily_mfg": {},
         "daily_tractors": {}
@@ -55381,16 +55128,16 @@
         "daily_tractors": {}
       },
       {
-        "code": "50031",
-        "name": "دهن محمي",
+        "code": "50032",
+        "name": "كلوريد كالسيوم",
         "unit": "كيلو",
         "group": "غير مصنف",
         "category_key": "additives",
-        "total_out": 4000.0,
-        "total_sales_wh": 4000.0,
+        "total_out": 200.0,
+        "total_sales_wh": 200.0,
         "total_mfg": 0.0,
         "total_tractors": 0.0,
-        "tx_count": 4,
+        "tx_count": 1,
         "rate_30d": 0.0,
         "out_30d": 0.0,
         "sales_wh_30d": 0.0,
@@ -55398,16 +55145,203 @@
         "tractors_30d": 0.0,
         "active_days_30d": 0,
         "daily_out": {
-          "2026-05-11": 1000.0,
-          "2026-07-05": 1000.0,
-          "2026-08-30": 1000.0,
-          "2026-10-28": 1000.0
+          "2026-08-15": 200.0
         },
         "daily_sales_wh": {
-          "2026-05-11": 1000.0,
-          "2026-07-05": 1000.0,
-          "2026-08-30": 1000.0,
-          "2026-10-28": 1000.0
+          "2026-08-15": 200.0
+        },
+        "daily_mfg": {},
+        "daily_tractors": {}
+      },
+      {
+        "code": "1941822",
+        "name": "شكاير شفاف احمر 60*115 بذره",
+        "unit": "قطعه",
+        "group": "مجموعة مستلزمات الإنتاج",
+        "category_key": "bags",
+        "total_out": 3712.9,
+        "total_sales_wh": 0.0,
+        "total_mfg": 3712.9,
+        "total_tractors": 0.0,
+        "tx_count": 30,
+        "rate_30d": 0.0,
+        "out_30d": 0.0,
+        "sales_wh_30d": 0.0,
+        "mfg_30d": 0.0,
+        "tractors_30d": 0.0,
+        "active_days_30d": 0,
+        "daily_out": {
+          "2026-01-05": 199.2,
+          "2026-01-14": 194.4,
+          "2026-01-25": 100.0,
+          "2026-01-26": 104.0,
+          "2026-02-02": 196.8,
+          "2026-02-11": 196.8,
+          "2026-02-22": 192.0,
+          "2026-03-03": 204.0,
+          "2026-03-14": 192.0,
+          "2026-03-25": 184.8,
+          "2026-03-31": 202.8,
+          "2026-04-07": 190.1,
+          "2026-04-13": 200.6,
+          "2026-04-26": 208.2,
+          "2026-05-02": 194.4,
+          "2026-05-09": 201.6,
+          "2026-05-17": 188.8,
+          "2026-05-31": 192.0,
+          "2026-06-13": 184.8,
+          "2026-08-13": 185.6
+        },
+        "daily_sales_wh": {},
+        "daily_mfg": {
+          "2026-01-05": 199.2,
+          "2026-01-14": 194.4,
+          "2026-01-25": 100.0,
+          "2026-01-26": 104.0,
+          "2026-02-02": 196.8,
+          "2026-02-11": 196.8,
+          "2026-02-22": 192.0,
+          "2026-03-03": 204.0,
+          "2026-03-14": 192.0,
+          "2026-03-25": 184.8,
+          "2026-03-31": 202.8,
+          "2026-04-07": 190.1,
+          "2026-04-13": 200.6,
+          "2026-04-26": 208.2,
+          "2026-05-02": 194.4,
+          "2026-05-09": 201.6,
+          "2026-05-17": 188.8,
+          "2026-05-31": 192.0,
+          "2026-06-13": 184.8,
+          "2026-08-13": 185.6
+        },
+        "daily_tractors": {}
+      },
+      {
+        "code": "1124907",
+        "name": "بريمكس تسمين اغنام",
+        "unit": "كيلو",
+        "group": "مجموعة خامات الأعلاف",
+        "category_key": "raw",
+        "total_out": 118.75,
+        "total_sales_wh": 18.75,
+        "total_mfg": 100.0,
+        "total_tractors": 0.0,
+        "tx_count": 19,
+        "rate_30d": 0.0,
+        "out_30d": 0.0,
+        "sales_wh_30d": 0.0,
+        "mfg_30d": 0.0,
+        "tractors_30d": 0.0,
+        "active_days_30d": 0,
+        "daily_out": {
+          "2026-01-04": 3.0,
+          "2026-01-13": 3.0,
+          "2026-01-21": 3.75,
+          "2026-03-18": 16.0,
+          "2026-03-19": 27.0,
+          "2026-03-22": 6.0,
+          "2026-03-23": 6.0,
+          "2026-03-24": 12.0,
+          "2026-03-25": 12.0,
+          "2026-03-26": 6.0,
+          "2026-03-28": 24.0
+        },
+        "daily_sales_wh": {
+          "2026-01-04": 3.0,
+          "2026-01-13": 3.0,
+          "2026-01-21": 3.75,
+          "2026-03-19": 3.0,
+          "2026-03-24": 6.0
+        },
+        "daily_mfg": {
+          "2026-03-18": 16.0,
+          "2026-03-19": 24.0,
+          "2026-03-22": 6.0,
+          "2026-03-23": 6.0,
+          "2026-03-24": 6.0,
+          "2026-03-25": 12.0,
+          "2026-03-26": 6.0,
+          "2026-03-28": 24.0
+        },
+        "daily_tractors": {}
+      },
+      {
+        "code": "50026",
+        "name": "مضاد سموم بيولوجي",
+        "unit": "كيلو",
+        "group": "مجموعة إضافات الأعلاف",
+        "category_key": "additives",
+        "total_out": 76.5,
+        "total_sales_wh": 76.5,
+        "total_mfg": 0.0,
+        "total_tractors": 0.0,
+        "tx_count": 18,
+        "rate_30d": 0.0,
+        "out_30d": 0.0,
+        "sales_wh_30d": 0.0,
+        "mfg_30d": 0.0,
+        "tractors_30d": 0.0,
+        "active_days_30d": 0,
+        "daily_out": {
+          "2026-01-04": 4.375,
+          "2026-01-15": 4.375,
+          "2026-01-25": 4.375,
+          "2026-02-02": 5.25,
+          "2026-02-16": 5.25,
+          "2026-02-28": 6.375,
+          "2026-04-13": 5.0,
+          "2026-04-23": 4.5,
+          "2026-05-03": 5.0,
+          "2026-05-13": 5.0,
+          "2026-05-17": 2.0,
+          "2026-05-24": 14.0,
+          "2026-06-06": 2.0,
+          "2026-06-07": 4.0,
+          "2026-06-17": 5.0
+        },
+        "daily_sales_wh": {
+          "2026-01-04": 4.375,
+          "2026-01-15": 4.375,
+          "2026-01-25": 4.375,
+          "2026-02-02": 5.25,
+          "2026-02-16": 5.25,
+          "2026-02-28": 6.375,
+          "2026-04-13": 5.0,
+          "2026-04-23": 4.5,
+          "2026-05-03": 5.0,
+          "2026-05-13": 5.0,
+          "2026-05-17": 2.0,
+          "2026-05-24": 14.0,
+          "2026-06-06": 2.0,
+          "2026-06-07": 4.0,
+          "2026-06-17": 5.0
+        },
+        "daily_mfg": {},
+        "daily_tractors": {}
+      },
+      {
+        "code": "50034",
+        "name": "احادي فوسفات الكالسيوم",
+        "unit": "كيلو",
+        "group": "غير مصنف",
+        "category_key": "additives",
+        "total_out": 100.0,
+        "total_sales_wh": 100.0,
+        "total_mfg": 0.0,
+        "total_tractors": 0.0,
+        "tx_count": 1,
+        "rate_30d": 0.0,
+        "out_30d": 0.0,
+        "sales_wh_30d": 0.0,
+        "mfg_30d": 0.0,
+        "tractors_30d": 0.0,
+        "active_days_30d": 0,
+        "daily_out": {
+          "2026-08-02": 100.0
+        },
+        "daily_sales_wh": {
+          "2026-08-02": 100.0
         },
         "daily_mfg": {},
         "daily_tractors": {}
@@ -55415,29 +55349,29 @@
     ]
   },
   "stats": {
-    "total_items": 38,
-    "total_balance": 149406.93,
-    "critical_stock": 2,
+    "total_items": 37,
+    "total_balance": 197396.98,
+    "critical_stock": 0,
     "low_stock": 1,
-    "low_and_critical_stock": 3,
-    "ok_stock": 28,
+    "low_and_critical_stock": 1,
+    "ok_stock": 29,
     "out_of_stock": 0,
     "groups": {
       "مجموعة أعلاف النور": {
         "count": 2,
-        "balance": 1341.0
+        "balance": 2941.0
       },
       "مجموعة إضافات الأعلاف": {
         "count": 17,
-        "balance": 31610.590010000004
+        "balance": 30537.690010000002
       },
       "مجموعة خامات الأعلاف": {
-        "count": 15,
-        "balance": 102055.340001
+        "count": 14,
+        "balance": 149923.09000100003
       },
       "مجموعة مستلزمات الإنتاج": {
         "count": 4,
-        "balance": 14400.0
+        "balance": 13995.2
       }
     },
     "total_transactions": 27451

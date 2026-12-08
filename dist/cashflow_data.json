@@ -1,14 +1,14 @@
 {
   "reportDate": "2026-12-08",
-  "generatedAt": "2026-12-08T16:11:01.041153",
+  "generatedAt": "2026-12-08T16:46:01.228031",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
-  "totalExpected": 7062264.0,
+  "totalExpected": 7062679.0,
   "totalCollected": 11580.0,
-  "customerCount": 61,
+  "customerCount": 64,
   "remainingToTarget": 3988420.0,
-  "collectionRate": 0.0016397008098252913,
+  "collectionRate": 0.0016396044617063865,
   "masterCustomerNames": [
     "محمد سيف الترساوي(ابو شويقي)",
     "احمد صابر ضيف الله (ابوشويقي)",
@@ -5607,6 +5607,41 @@
       "description": "نقدي",
       "type": "كاش",
       "date": "2026-12-08"
+    },
+    {
+      "receipt": "live_2026-12-08_15",
+      "amount": 220.0,
+      "description": "مرسي مدشه",
+      "type": "كاش",
+      "date": "2026-12-08"
+    },
+    {
+      "receipt": "live_2026-12-08_16",
+      "amount": 800.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-08"
+    },
+    {
+      "receipt": "live_2026-12-08_17",
+      "amount": 30000.0,
+      "description": "احمد شعبان",
+      "type": "كاش",
+      "date": "2026-12-08"
+    },
+    {
+      "receipt": "live_2026-12-08_18",
+      "amount": 600.0,
+      "description": "شعبان محمد",
+      "type": "كاش",
+      "date": "2026-12-08"
+    },
+    {
+      "receipt": "live_2026-12-08_19",
+      "amount": 20000.0,
+      "description": "احمد سيد جبالي",
+      "type": "كاش",
+      "date": "2026-12-08"
     }
   ],
   "customers": [
@@ -5821,6 +5856,20 @@
       "index": 15
     },
     {
+      "customerName": "شعبان محمد - نجع اللهيب",
+      "normalizedName": "شعبان محمد نجع اللهيب",
+      "currentBalance": 0.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-11-06",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "شعبان محمد نجع اللهيب جي المدشه",
+      "isPinned": false,
+      "index": 16
+    },
+    {
       "customerName": "يوسف ابو الحاج",
       "normalizedName": "يوسف ابو الحاج",
       "currentBalance": 0.0,
@@ -5832,7 +5881,7 @@
       "remaining": 0.0,
       "notes": "يوسف ابو الحاج لسه بهايمو صغيره ما بعتش",
       "isPinned": false,
-      "index": 16
+      "index": 17
     },
     {
       "customerName": "مهندس- حماصة محمد(طريق اسيوط)",
@@ -5846,7 +5895,21 @@
       "remaining": 0.0,
       "notes": "السبت اخر النهار",
       "isPinned": false,
-      "index": 17
+      "index": 18
+    },
+    {
+      "customerName": "مرسي (مدشه)",
+      "normalizedName": "مرسي مدشه",
+      "currentBalance": 415.0,
+      "expectedAmount": 415.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-11-22",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 415.0,
+      "notes": "السبت او الاحد",
+      "isPinned": false,
+      "index": 19
     },
     {
       "customerName": "بدوي حجازي البطل (الشوبك )",
@@ -5860,7 +5923,7 @@
       "remaining": 82150.0,
       "notes": "",
       "isPinned": false,
-      "index": 18
+      "index": 20
     },
     {
       "customerName": "حمدي عبد الحميد(سيلا)",
@@ -5874,7 +5937,7 @@
       "remaining": 78510.0,
       "notes": "مطالبة ب استمرار",
       "isPinned": false,
-      "index": 19
+      "index": 21
     },
     {
       "customerName": "ياسر عبد الصمد",
@@ -5888,7 +5951,7 @@
       "remaining": 250750.0,
       "notes": "",
       "isPinned": false,
-      "index": 20
+      "index": 22
     },
     {
       "customerName": "محمود عباس (القطوري)",
@@ -5902,7 +5965,7 @@
       "remaining": 7325.0,
       "notes": "المرة الجاية هصفي  مش هيبقي تاني",
       "isPinned": false,
-      "index": 21
+      "index": 23
     },
     {
       "customerName": "مجدي ابو المجد (المريوطية)",
@@ -5916,7 +5979,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 22
+      "index": 24
     },
     {
       "customerName": "محمد حمدين الغنام",
@@ -5930,7 +5993,7 @@
       "remaining": 366745.0,
       "notes": "يومين تلاته",
       "isPinned": false,
-      "index": 23
+      "index": 25
     },
     {
       "customerName": "الحاج /ايمن منصور - البحيرة",
@@ -5944,7 +6007,7 @@
       "remaining": 155750.0,
       "notes": "الاربعاء 2/12/2026 تصفية",
       "isPinned": false,
-      "index": 24
+      "index": 26
     },
     {
       "customerName": "حاج / حازم برغوت",
@@ -5958,7 +6021,7 @@
       "remaining": 136700.0,
       "notes": "",
       "isPinned": false,
-      "index": 25
+      "index": 27
     },
     {
       "customerName": "احمد فرحات عبد الحميد (منشأة دمو)",
@@ -5972,7 +6035,7 @@
       "remaining": 325000.0,
       "notes": "من الثلاثاء للخميس حسابه هيكون صفر",
       "isPinned": false,
-      "index": 26
+      "index": 28
     },
     {
       "customerName": "مجدي محمد عبد العال",
@@ -5986,7 +6049,7 @@
       "remaining": 1761455.0,
       "notes": "مجدي محمد عبدالعال يوم الخميس  3/12/2026",
       "isPinned": false,
-      "index": 27
+      "index": 29
     },
     {
       "customerName": "احمد عيد (مزرعة الدولية) كوم ابور راضي",
@@ -6000,7 +6063,7 @@
       "remaining": 8690.0,
       "notes": "",
       "isPinned": false,
-      "index": 28
+      "index": 30
     },
     {
       "customerName": "حماده ابو خضره سيلا",
@@ -6014,7 +6077,7 @@
       "remaining": 1350635.0,
       "notes": "بكرا 6/12/2026",
       "isPinned": false,
-      "index": 29
+      "index": 31
     },
     {
       "customerName": "نزيه حسني (الخرابة)",
@@ -6028,7 +6091,7 @@
       "remaining": 125860.0,
       "notes": "ع يوم الأحد  6/12/2026",
       "isPinned": false,
-      "index": 30
+      "index": 32
     },
     {
       "customerName": "مفرح سيد فهيم",
@@ -6042,7 +6105,7 @@
       "remaining": 118500.0,
       "notes": "مفرح يوم الاثنين  10/11/2026",
       "isPinned": false,
-      "index": 31
+      "index": 33
     },
     {
       "customerName": "شحات قرني البسيونيه",
@@ -6056,7 +6119,7 @@
       "remaining": 87470.0,
       "notes": "",
       "isPinned": false,
-      "index": 32
+      "index": 34
     },
     {
       "customerName": "احمد سيد جبالى مهدى بيه",
@@ -6070,7 +6133,7 @@
       "remaining": 47355.0,
       "notes": "20 الف حد هيجبها والباقي +تصفية ف شهر رمضان",
       "isPinned": false,
-      "index": 33
+      "index": 35
     },
     {
       "customerName": "محمود صالح عبد العاطي",
@@ -6084,7 +6147,7 @@
       "remaining": 19000.0,
       "notes": "والفلوس هيجي يوم الأحد يسدد  6/12/2026",
       "isPinned": false,
-      "index": 34
+      "index": 36
     },
     {
       "customerName": "م / أكرم أبو السعود",
@@ -6098,7 +6161,7 @@
       "remaining": 13500.0,
       "notes": "انهردة اخر النهار",
       "isPinned": false,
-      "index": 35
+      "index": 37
     },
     {
       "customerName": "محمد ابو فهد-المنيب",
@@ -6112,7 +6175,7 @@
       "remaining": 0.0,
       "notes": "اخر النهار 6/12/2026",
       "isPinned": false,
-      "index": 36
+      "index": 38
     },
     {
       "customerName": "طارق عطية رزق (الهداهدة)",
@@ -6126,7 +6189,7 @@
       "remaining": 0.0,
       "notes": "بكرا",
       "isPinned": false,
-      "index": 37
+      "index": 39
     },
     {
       "customerName": "عدلي عبدالهادي (ابو شويقي)",
@@ -6140,7 +6203,7 @@
       "remaining": 187185.0,
       "notes": "عدلي عبد الهادي بكره  7/12/2026",
       "isPinned": false,
-      "index": 38
+      "index": 40
     },
     {
       "customerName": "هاني مبروك - قمن العروس",
@@ -6154,7 +6217,7 @@
       "remaining": 80464.0,
       "notes": "الباقي الاربعاء 2/12",
       "isPinned": false,
-      "index": 39
+      "index": 41
     },
     {
       "customerName": "الحمد للاعلاف",
@@ -6168,7 +6231,7 @@
       "remaining": 40200.0,
       "notes": "لو محمولش نزله ل ا علي",
       "isPinned": false,
-      "index": 40
+      "index": 42
     },
     {
       "customerName": "جمال مختار - قمن العروس",
@@ -6182,7 +6245,7 @@
       "remaining": 25.0,
       "notes": "الاثتين 7/12/2026",
       "isPinned": false,
-      "index": 41
+      "index": 43
     },
     {
       "customerName": "محمد جابر عبدالحميد(قيصر)",
@@ -6196,7 +6259,7 @@
       "remaining": 214365.0,
       "notes": "انتظار بيع",
       "isPinned": false,
-      "index": 42
+      "index": 44
     },
     {
       "customerName": "الحاج /شريف الديب - البحيرة",
@@ -6210,7 +6273,7 @@
       "remaining": 129600.0,
       "notes": "كل ١٥ يوم هيحول 50 الف من العلف اللي هياخده  اتصال من مصطفى",
       "isPinned": false,
-      "index": 43
+      "index": 45
     },
     {
       "customerName": "كرم مسعود ابو بكر (الهداهده)",
@@ -6224,7 +6287,7 @@
       "remaining": 72280.0,
       "notes": "الاثنين او الثلاثاء +دورة جديدة  ودفعة الفلوس الجاية ف او اسبوع رمضان",
       "isPinned": false,
-      "index": 44
+      "index": 46
     },
     {
       "customerName": "احمد سعد (السحابه)",
@@ -6238,7 +6301,7 @@
       "remaining": 52285.0,
       "notes": "احمد سعد هيبعت 15000وهيحول 5000بكره",
       "isPinned": false,
-      "index": 45
+      "index": 47
     },
     {
       "customerName": "حسن محمد حسن(الحطي وحيد كامل)",
@@ -6252,7 +6315,7 @@
       "remaining": 30465.0,
       "notes": "",
       "isPinned": false,
-      "index": 46
+      "index": 48
     },
     {
       "customerName": "راضي عبدالفتاح (اللاطة)",
@@ -6266,7 +6329,7 @@
       "remaining": 0.0,
       "notes": "الاربعاء 9/12/2026",
       "isPinned": false,
-      "index": 47
+      "index": 49
     },
     {
       "customerName": "فرج محمد مسلم (السحابه)",
@@ -6280,7 +6343,21 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 48
+      "index": 50
+    },
+    {
+      "customerName": "احمد شعبان (البيضاء)",
+      "normalizedName": "احمد شعبان البيضاء",
+      "currentBalance": 276040.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-12",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "دفعات لحد البيع مطالبة بعد 10 ايام",
+      "isPinned": false,
+      "index": 51
     },
     {
       "customerName": "طارق ايوب (باديه فارم)",
@@ -6294,7 +6371,7 @@
       "remaining": 0.0,
       "notes": "مطالبة تاني حتى التصفية",
       "isPinned": false,
-      "index": 49
+      "index": 52
     },
     {
       "customerName": "قرنى احمد محمد حسين (كمال علوى)",
@@ -6308,7 +6385,7 @@
       "remaining": 0.0,
       "notes": "باخد علف واسدد القديم",
       "isPinned": false,
-      "index": 50
+      "index": 53
     },
     {
       "customerName": "احمد سلامه (حلوان)",
@@ -6322,7 +6399,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 51
+      "index": 54
     },
     {
       "customerName": "محمود دبور",
@@ -6336,7 +6413,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 52
+      "index": 55
     },
     {
       "customerName": "علي سيد - الخواجات",
@@ -6350,7 +6427,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 53
+      "index": 56
     },
     {
       "customerName": "جمعه محمد (مصطفى الصعيدي)",
@@ -6364,7 +6441,7 @@
       "remaining": 0.0,
       "notes": "اخر الشهر 2/12/2026",
       "isPinned": false,
-      "index": 54
+      "index": 57
     },
     {
       "customerName": "حسام عدلي عبود(قيصر)",
@@ -6378,7 +6455,7 @@
       "remaining": 0.0,
       "notes": "انهردة اخر النهار  25/11/2026",
       "isPinned": false,
-      "index": 55
+      "index": 58
     },
     {
       "customerName": "صابر مصطفى محمد",
@@ -6392,7 +6469,7 @@
       "remaining": 0.0,
       "notes": "مطالبة يوميا",
       "isPinned": false,
-      "index": 56
+      "index": 59
     },
     {
       "customerName": "ابراهيم عبدالمولى - الهداهدة",
@@ -6406,7 +6483,7 @@
       "remaining": 0.0,
       "notes": "بلاغ ا احمد",
       "isPinned": false,
-      "index": 57
+      "index": 60
     },
     {
       "customerName": "جمال موسى (عربيه)",
@@ -6420,7 +6497,7 @@
       "remaining": 0.0,
       "notes": "طالبه بعد 5 ايام",
       "isPinned": false,
-      "index": 58
+      "index": 61
     },
     {
       "customerName": "خميس محمد يتيم (قيصر)",
@@ -6434,7 +6511,7 @@
       "remaining": 0.0,
       "notes": "شهرين بلاغ ا احمد",
       "isPinned": false,
-      "index": 59
+      "index": 62
     },
     {
       "customerName": "عمر مدحت يوسف (الحموى)",
@@ -6448,7 +6525,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 60
+      "index": 63
     },
     {
       "customerName": "علي العمده - كورنيش المعادي",
@@ -6462,7 +6539,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 61
+      "index": 64
     }
   ]
 }
