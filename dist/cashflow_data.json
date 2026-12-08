@@ -1,14 +1,14 @@
 {
   "reportDate": "2026-12-08",
-  "generatedAt": "2026-12-08T15:37:06.495959",
+  "generatedAt": "2026-12-08T15:46:25.947941",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
-  "totalExpected": 6847899.0,
+  "totalExpected": 7062264.0,
   "totalCollected": 11580.0,
   "customerCount": 61,
   "remainingToTarget": 3988420.0,
-  "collectionRate": 0.001691029613608495,
+  "collectionRate": 0.0016397008098252913,
   "masterCustomerNames": [
     "محمد سيف الترساوي(ابو شويقي)",
     "احمد صابر ضيف الله (ابوشويقي)",
@@ -4497,7 +4497,7 @@
     {
       "customerName": "محمد جابر عبدالحميد(قيصر)",
       "currentBalance": 214365.0,
-      "dueDate": "2026-12-11",
+      "dueDate": "2026-12-08",
       "notes": "انتظار بيع",
       "isActive2026": true,
       "isKhalis": false,
@@ -6185,6 +6185,20 @@
       "index": 41
     },
     {
+      "customerName": "محمد جابر عبدالحميد(قيصر)",
+      "normalizedName": "محمد جابر عبدالحميد قيصر",
+      "currentBalance": 214365.0,
+      "expectedAmount": 214365.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-08",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 214365.0,
+      "notes": "انتظار بيع",
+      "isPinned": false,
+      "index": 42
+    },
+    {
       "customerName": "الحاج /شريف الديب - البحيرة",
       "normalizedName": "الحاج شريف الديب البحيره",
       "currentBalance": 129600.0,
@@ -6196,7 +6210,7 @@
       "remaining": 129600.0,
       "notes": "كل ١٥ يوم هيحول 50 الف من العلف اللي هياخده  اتصال من مصطفى",
       "isPinned": false,
-      "index": 42
+      "index": 43
     },
     {
       "customerName": "كرم مسعود ابو بكر (الهداهده)",
@@ -6210,7 +6224,7 @@
       "remaining": 72280.0,
       "notes": "الاثنين او الثلاثاء +دورة جديدة  ودفعة الفلوس الجاية ف او اسبوع رمضان",
       "isPinned": false,
-      "index": 43
+      "index": 44
     },
     {
       "customerName": "احمد سعد (السحابه)",
@@ -6224,7 +6238,7 @@
       "remaining": 52285.0,
       "notes": "احمد سعد هيبعت 15000وهيحول 5000بكره",
       "isPinned": false,
-      "index": 44
+      "index": 45
     },
     {
       "customerName": "حسن محمد حسن(الحطي وحيد كامل)",
@@ -6238,7 +6252,7 @@
       "remaining": 30465.0,
       "notes": "",
       "isPinned": false,
-      "index": 45
+      "index": 46
     },
     {
       "customerName": "راضي عبدالفتاح (اللاطة)",
@@ -6252,7 +6266,7 @@
       "remaining": 0.0,
       "notes": "الاربعاء 9/12/2026",
       "isPinned": false,
-      "index": 46
+      "index": 47
     },
     {
       "customerName": "فرج محمد مسلم (السحابه)",
@@ -6265,20 +6279,6 @@
       "status": "لم يسدد",
       "remaining": 0.0,
       "notes": "",
-      "isPinned": false,
-      "index": 47
-    },
-    {
-      "customerName": "محمد جابر عبدالحميد(قيصر)",
-      "normalizedName": "محمد جابر عبدالحميد قيصر",
-      "currentBalance": 214365.0,
-      "expectedAmount": 0.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-11",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 0.0,
-      "notes": "انتظار بيع",
       "isPinned": false,
       "index": 48
     },
