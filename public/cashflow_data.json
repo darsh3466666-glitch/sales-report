@@ -1,14 +1,14 @@
 {
   "reportDate": "2026-12-08",
-  "generatedAt": "2026-12-08T18:26:00.186407",
+  "generatedAt": "2026-12-08T18:27:04.546689",
   "weekStart": "2026-12-02",
   "weekEnd": "2026-12-08",
   "weeklyGoal": 4000000,
-  "totalExpected": 7494510.65,
+  "totalExpected": 7494540.65,
   "totalCollected": 53775.0,
   "customerCount": 67,
   "remainingToTarget": 3946225.0,
-  "collectionRate": 0.007175251662361704,
+  "collectionRate": 0.0071752229404479905,
   "masterCustomerNames": [
     "محمد سيف الترساوي(ابو شويقي)",
     "احمد صابر ضيف الله (ابوشويقي)",
@@ -4127,11 +4127,11 @@
     },
     {
       "customerName": "شعبان محمد - نجع اللهيب",
-      "currentBalance": -560.0,
+      "currentBalance": 30.0,
       "dueDate": "2026-11-06",
       "notes": "شعبان محمد نجع اللهيب جي المدشه",
       "isActive2026": true,
-      "isKhalis": true,
+      "isKhalis": false,
       "collectedFromSheet": 0.0
     },
     {
@@ -5893,13 +5893,13 @@
     {
       "customerName": "شعبان محمد - نجع اللهيب",
       "normalizedName": "شعبان محمد نجع اللهيب",
-      "currentBalance": -560.0,
-      "expectedAmount": 0.0,
+      "currentBalance": 30.0,
+      "expectedAmount": 30.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-11-06",
       "rate": 0.0,
       "status": "لم يسدد",
-      "remaining": 0.0,
+      "remaining": 30.0,
       "notes": "شعبان محمد نجع اللهيب جي المدشه",
       "isPinned": false,
       "index": 17
