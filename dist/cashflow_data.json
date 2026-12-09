@@ -1,10 +1,10 @@
 {
   "reportDate": "2026-12-09",
-  "generatedAt": "2026-12-09T17:10:06.784535",
+  "generatedAt": "2026-12-09T17:12:09.709856",
   "weekStart": "2026-12-09",
   "weekEnd": "2026-12-15",
   "weeklyGoal": 4000000,
-  "totalExpected": 9479950.65,
+  "totalExpected": 9473250.65,
   "totalCollected": 0.0,
   "customerCount": 57,
   "remainingToTarget": 4000000.0,
@@ -941,7 +941,7 @@
     },
     {
       "customerName": "عدلي عبدالهادي (ابو شويقي)",
-      "currentBalance": 187185.0,
+      "currentBalance": 162185.0,
       "dueDate": "2026-12-07",
       "notes": "عدلي عبد الهادي بكره  7/12/2026",
       "isActive2026": true,
@@ -1454,7 +1454,7 @@
     },
     {
       "customerName": "خالد عبد الوهاب (البيضاء)",
-      "currentBalance": 114130.0,
+      "currentBalance": 123380.0,
       "dueDate": "2026-12-16",
       "notes": "اسبوع بلاغ محمد شعبان",
       "isActive2026": true,
@@ -1706,7 +1706,7 @@
     },
     {
       "customerName": "حسين احمدحسين (قيصر)",
-      "currentBalance": 91690.0,
+      "currentBalance": 112590.0,
       "dueDate": "2026-12-12",
       "notes": "عليه 3 الف قديم لما يجي المرة الجاية",
       "isActive2026": true,
@@ -1760,7 +1760,7 @@
     },
     {
       "customerName": "يوسف ابو الحاج",
-      "currentBalance": 7025.0,
+      "currentBalance": 15995.0,
       "dueDate": "2027-06-07",
       "notes": "دورة جديدة",
       "isActive2026": true,
@@ -1832,7 +1832,7 @@
     },
     {
       "customerName": "المزرعه",
-      "currentBalance": 3743222.499996001,
+      "currentBalance": 3907532.499996001,
       "dueDate": "2027-02-16",
       "notes": "خارج برنامج التحصيل (أ علي منير)",
       "isActive2026": true,
@@ -2363,7 +2363,7 @@
     },
     {
       "customerName": "د.هاني محمود يوسف (طاميه)",
-      "currentBalance": 1487531.0,
+      "currentBalance": 1639386.0,
       "dueDate": "2026-12-13",
       "notes": "",
       "isActive2026": true,
@@ -3011,7 +3011,7 @@
     },
     {
       "customerName": "محمد يونس عبد اللطيف(قلمشاه)",
-      "currentBalance": 1025648.0500000007,
+      "currentBalance": 725648.0500000007,
       "dueDate": "2026-12-12",
       "notes": "خلال الاسبوع ده هيجيب من 450 ل500 الف",
       "isActive2026": true,
@@ -3758,11 +3758,11 @@
     },
     {
       "customerName": "مزرعة الصفا - كوم ابو راضي",
-      "currentBalance": 0.0,
+      "currentBalance": 18200.0,
       "dueDate": "2026-06-25",
       "notes": "وقبل العيد بأسبوع تصفية الحساب.",
       "isActive2026": false,
-      "isKhalis": true,
+      "isKhalis": false,
       "collectedFromSheet": 0.0
     },
     {
@@ -3830,7 +3830,7 @@
     },
     {
       "customerName": "حسني صلاح عبدالمعبود - قيصر",
-      "currentBalance": 238855.0,
+      "currentBalance": 258115.0,
       "dueDate": "2027-01-31",
       "notes": "التصفية بعد 90 يوم بمكالمة مع صلاح حسني صلاح",
       "isActive2026": true,
@@ -4334,7 +4334,7 @@
     },
     {
       "customerName": "الحاج /شريف الديب - البحيرة",
-      "currentBalance": 129600.0,
+      "currentBalance": 79600.0,
       "dueDate": "2026-12-08",
       "notes": "كل ١٥ يوم هيحول 50 الف من العلف اللي هياخده  اتصال من مصطفى",
       "isActive2026": true,
@@ -4550,7 +4550,7 @@
     },
     {
       "customerName": "ناصر سيد جبالي (مهدي بيه)",
-      "currentBalance": 70435.0,
+      "currentBalance": 103635.0,
       "dueDate": "2026-12-12",
       "notes": "وتصفية  رمضان  هيجيب 10 تاني السبت 12/6/2026",
       "isActive2026": true,
@@ -4649,7 +4649,7 @@
     },
     {
       "customerName": "توفيق محمد - اللاطه",
-      "currentBalance": 0.0,
+      "currentBalance": -2100.0,
       "dueDate": "2026-08-09",
       "notes": "",
       "isActive2026": true,
@@ -4937,7 +4937,7 @@
     },
     {
       "customerName": "راضي عبدالفتاح (اللاطة)",
-      "currentBalance": 715340.0,
+      "currentBalance": 711340.0,
       "dueDate": "2026-12-09",
       "notes": "الاربعاء 9/12/2026",
       "isActive2026": true,
@@ -5095,7 +5095,7 @@
     {
       "customerName": "محمد يونس عبد اللطيف(قلمشاه)",
       "normalizedName": "محمد يونس عبداللطيف قلمشاه",
-      "currentBalance": 1025648.0500000007,
+      "currentBalance": 725648.0500000007,
       "expectedAmount": 300000.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-12-12",
@@ -5123,7 +5123,7 @@
     {
       "customerName": "د.هاني محمود يوسف (طاميه)",
       "normalizedName": "د هاني محمود يوسف طاميه",
-      "currentBalance": 1487531.0,
+      "currentBalance": 1639386.0,
       "expectedAmount": 200000.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-12-13",
@@ -5179,13 +5179,13 @@
     {
       "customerName": "مزرعة الصفا - كوم ابو راضي",
       "normalizedName": "مزرعه الصفا كوم ابو راضي",
-      "currentBalance": 0.0,
-      "expectedAmount": 0.0,
+      "currentBalance": 18200.0,
+      "expectedAmount": 18200.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-06-25",
       "rate": 0.0,
       "status": "لم يسدد",
-      "remaining": 0.0,
+      "remaining": 18200.0,
       "notes": "وقبل العيد بأسبوع تصفية الحساب.",
       "isPinned": false,
       "index": 12
@@ -5403,13 +5403,13 @@
     {
       "customerName": "عدلي عبدالهادي (ابو شويقي)",
       "normalizedName": "عدلي عبدالهادي ابو شويقي",
-      "currentBalance": 187185.0,
-      "expectedAmount": 187185.0,
+      "currentBalance": 162185.0,
+      "expectedAmount": 162185.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-12-07",
       "rate": 0.0,
       "status": "لم يسدد",
-      "remaining": 187185.0,
+      "remaining": 162185.0,
       "notes": "عدلي عبد الهادي بكره  7/12/2026",
       "isPinned": false,
       "index": 28
@@ -5431,13 +5431,13 @@
     {
       "customerName": "الحاج /شريف الديب - البحيرة",
       "normalizedName": "الحاج شريف الديب البحيره",
-      "currentBalance": 129600.0,
-      "expectedAmount": 129600.0,
+      "currentBalance": 79600.0,
+      "expectedAmount": 79600.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-12-08",
       "rate": 0.0,
       "status": "لم يسدد",
-      "remaining": 129600.0,
+      "remaining": 79600.0,
       "notes": "كل ١٥ يوم هيحول 50 الف من العلف اللي هياخده  اتصال من مصطفى",
       "isPinned": false,
       "index": 30
@@ -5473,13 +5473,13 @@
     {
       "customerName": "راضي عبدالفتاح (اللاطة)",
       "normalizedName": "راضي عبدالفتاح اللاطه",
-      "currentBalance": 715340.0,
-      "expectedAmount": 715340.0,
+      "currentBalance": 711340.0,
+      "expectedAmount": 711340.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-12-09",
       "rate": 0.0,
       "status": "لم يسدد",
-      "remaining": 715340.0,
+      "remaining": 711340.0,
       "notes": "الاربعاء 9/12/2026",
       "isPinned": false,
       "index": 33
@@ -5627,16 +5627,30 @@
     {
       "customerName": "حسين احمدحسين (قيصر)",
       "normalizedName": "حسين احمدحسين قيصر",
-      "currentBalance": 91690.0,
-      "expectedAmount": 91690.0,
+      "currentBalance": 112590.0,
+      "expectedAmount": 112590.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-12-12",
       "rate": 0.0,
       "status": "لم يسدد",
-      "remaining": 91690.0,
+      "remaining": 112590.0,
       "notes": "عليه 3 الف قديم لما يجي المرة الجاية",
       "isPinned": false,
       "index": 44
+    },
+    {
+      "customerName": "ناصر سيد جبالي (مهدي بيه)",
+      "normalizedName": "ناصر سيد جبالي مهدي بيه",
+      "currentBalance": 103635.0,
+      "expectedAmount": 103635.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-12",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 103635.0,
+      "notes": "وتصفية  رمضان  هيجيب 10 تاني السبت 12/6/2026",
+      "isPinned": false,
+      "index": 45
     },
     {
       "customerName": "احمد سعد (السحابه)",
@@ -5649,20 +5663,6 @@
       "status": "لم يسدد",
       "remaining": 88145.0,
       "notes": "خلال يومين هيحول 5 الف",
-      "isPinned": false,
-      "index": 45
-    },
-    {
-      "customerName": "ناصر سيد جبالي (مهدي بيه)",
-      "normalizedName": "ناصر سيد جبالي مهدي بيه",
-      "currentBalance": 70435.0,
-      "expectedAmount": 70435.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-12",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 70435.0,
-      "notes": "وتصفية  رمضان  هيجيب 10 تاني السبت 12/6/2026",
       "isPinned": false,
       "index": 46
     },
