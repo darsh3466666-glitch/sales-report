@@ -142,6 +142,15 @@ if (checkName === "manual-rollover-only") {
     "isCycleCandidateValid helper must guard open cycle retention"
   );
 
+  assert(
+    fnCode.includes("isCashRow && rawMatchesActiveWeek && rawData && rawCashSheet === 0"),
+    "Cash customer must self-heal stale collectedFromSheet when active cashflow_data.json has 0"
+  );
+  assert(
+    fnCode.includes("overrideAmt !== undefined ? overrideAmt : isCashRow ? 0 : c.expectedAmount"),
+    "Cash customer expectedAmount must reset to 0 on End Week when no fixed override exists"
+  );
+
   const tmpCheckFile = path.join(os.tmpdir(), `verify-rollover-${Date.now()}.ts`);
   const tsCheckCode = [
     'import assert from "assert";',

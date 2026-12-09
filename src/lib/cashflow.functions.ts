@@ -2019,6 +2019,12 @@ export async function getLiveCashFlowData(options?: {
     }
 
     const CASH_NAME = "عميل نقدي (كاش)";
+    const rawCashCust = (rawData?.customers || []).find(
+      (c: any) => c.customerName === CASH_NAME || String(c.customerName || "").includes("نقدي")
+    );
+    const rawCashSheet = rawMatchesActiveWeek
+      ? (Number(rawCashCust?.collectedFromSheet) || 0)
+      : 0;
     let baseCustomers: CashFlowCustomer[] = [];
 
     // Index master customer names from raw base data
@@ -2095,12 +2101,17 @@ export async function getLiveCashFlowData(options?: {
           notes = "";
         }
 
-        const collectedFromSheet = rawMatchesActiveWeek
-          ? Math.max(
-              Number(c.collectedFromSheet) || 0,
-              Number(masterCust?.collectedFromSheet) || 0
-            )
-          : Number(c.collectedFromSheet) || 0;
+        const isCashRow =
+          c.customerName === CASH_NAME || String(c.customerName || "").includes("نقدي");
+        const collectedFromSheet =
+          isCashRow && rawMatchesActiveWeek && rawData && rawCashSheet === 0
+            ? 0
+            : rawMatchesActiveWeek
+            ? Math.max(
+                Number(c.collectedFromSheet) || 0,
+                Number(masterCust?.collectedFromSheet) || 0
+              )
+            : Number(c.collectedFromSheet) || 0;
 
         return {
           ...c,
@@ -2383,13 +2394,6 @@ export async function getLiveCashFlowData(options?: {
       });
     }
     // Ensure permanent Cash Customer exists and is pinned weekly
-    const rawCashCust = (rawData?.customers || []).find(
-      (c: any) => c.customerName === CASH_NAME || c.customerName.includes("نقدي")
-    );
-    const rawCashSheet = rawMatchesActiveWeek
-      ? (Number(rawCashCust?.collectedFromSheet) || 0)
-      : 0;
-
     let cashCust = baseCustomers.find(
       (c) => c.customerName === CASH_NAME || c.customerName.includes("نقدي")
     );
@@ -3594,8 +3598,12 @@ export async function archiveCurrentWeekAndStartNew(
   for (const c of currentSummary.customers) {
     const isPinned = c.isPinned || getOverridePinned(overrides, c.customerName) || false;
     if (isPinned) {
+      const isCashRow =
+        c.customerName === "عميل نقدي (كاش)" ||
+        isCashNorm(normalizeArabicName(c.customerName));
       const overrideAmt = getOverrideFixedAmount(overrides, c.customerName, undefined, nextCycleId, true);
-      const fixedAmt = overrideAmt !== undefined ? overrideAmt : c.expectedAmount;
+      const fixedAmt =
+        overrideAmt !== undefined ? overrideAmt : isCashRow ? 0 : c.expectedAmount;
       const liveM = masterMap.get(c.normalizedName || normalizeArabicName(c.customerName));
       const actualBal = liveM?.currentBalance !== undefined ? Number(liveM.currentBalance) : c.currentBalance;
       const actualDue = liveM?.dueDate || c.dueDate;
@@ -3610,8 +3618,8 @@ export async function archiveCurrentWeekAndStartNew(
         collectedFromTreasury: 0,
         totalCollected: 0,
         remaining: fixedAmt,
-        rate: 0,
-        status: fixedAmt > 0 ? "لم يسدد" : "لا يوجد استحقاق",
+        rate: fixedAmt === 0 && isCashRow ? 1 : 0,
+        status: fixedAmt > 0 ? "لم يسدد" : isCashRow ? "مكتمل" : "لا يوجد استحقاق",
         treasuryTransactions: [],
         isPinned: true,
       });
