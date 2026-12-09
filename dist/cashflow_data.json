@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-09",
-  "generatedAt": "2026-12-09T17:14:37.595137",
+  "generatedAt": "2026-12-09T17:31:09.045043",
   "weekStart": "2026-12-09",
   "weekEnd": "2026-12-15",
   "weeklyGoal": 4000000,
@@ -2175,7 +2175,7 @@
     {
       "customerName": "بدر مسعود صابر",
       "currentBalance": 630.0,
-      "dueDate": "2026-11-20",
+      "dueDate": "2026-12-30",
       "notes": "",
       "isActive2026": true,
       "isKhalis": false,
@@ -5018,6 +5018,13 @@
       "amount": 1700.0,
       "description": "نقدي",
       "type": "كاش",
+      "date": "2026-12-09"
+    },
+    {
+      "receipt": "live_2026-12-09_8",
+      "amount": 29800.0,
+      "description": "نقدي",
+      "type": "ب مصر",
       "date": "2026-12-09"
     }
   ],
