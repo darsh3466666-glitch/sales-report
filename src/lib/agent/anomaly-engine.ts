@@ -1088,11 +1088,12 @@ export function scanSalesPricingAndCreditAnomalies(
       },
     });
   }
-  // Longest absence first.
+  // Highest historical sales first (tie-break by longest absence).
   lateAnomalies.sort(
     (a, b) =>
+      Number(b.meta?.totalSales ?? 0) - Number(a.meta?.totalSales ?? 0) ||
       Number(b.meta?.daysSinceLastPurchase ?? 0) -
-      Number(a.meta?.daysSinceLastPurchase ?? 0),
+        Number(a.meta?.daysSinceLastPurchase ?? 0),
   );
   anomalies.push(...lateAnomalies);
 

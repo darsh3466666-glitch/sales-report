@@ -888,21 +888,20 @@ check(
   ),
 );
 check(
-  "Late list: sorted by days stopped descending (longest absence first)",
+  "Late list: sorted by historical sales descending (highest sales first)",
   lateAnomalies.every(
     (a, i) =>
       i === 0 ||
-      Number((lateAnomalies[i - 1]!.meta as Record<string, unknown>).daysSinceLastPurchase) >=
-        Number((a.meta as Record<string, unknown>).daysSinceLastPurchase),
+      Number((lateAnomalies[i - 1]!.meta as Record<string, unknown>).totalSales) >=
+        Number((a.meta as Record<string, unknown>).totalSales),
   ),
-  `first=${lateAnomalies[0]?.customerName} (${(lateAnomalies[0]?.meta as Record<string, unknown>).daysSinceLastPurchase}d) last=${lateAnomalies[lateAnomalies.length - 1]?.customerName} (${(lateAnomalies[lateAnomalies.length - 1]?.meta as Record<string, unknown>).daysSinceLastPurchase}d)`,
+  `first=${lateAnomalies[0]?.customerName} (${(lateAnomalies[0]?.meta as Record<string, unknown>).totalSales}) last=${lateAnomalies[lateAnomalies.length - 1]?.customerName} (${(lateAnomalies[lateAnomalies.length - 1]?.meta as Record<string, unknown>).totalSales})`,
 );
 check(
-  "Late list: longest-absent first (<=90d) is مصطفى محمد حسن (الحطي) (89d, gap 23.5, overdue 66d)",
-  lateAnomalies[0]?.customerName === "مصطفى محمد حسن (الحطي)" &&
-    Number((lateAnomalies[0]?.meta as Record<string, unknown>).daysSinceLastPurchase) === 89 &&
-    Number((lateAnomalies[0]?.meta as Record<string, unknown>).daysOverdue) === 66 &&
-    Number((lateAnomalies[0]?.meta as Record<string, unknown>).currentBalance) === 3375,
+  "Late list: highest-sales first (<=90d) is محمد رجب عبد الشفيق (قيصر) (797,780 sales, 31d stopped)",
+  lateAnomalies[0]?.customerName === "محمد رجب عبد الشفيق (قيصر)" &&
+    Number((lateAnomalies[0]?.meta as Record<string, unknown>).daysSinceLastPurchase) === 31 &&
+    Math.round(Number((lateAnomalies[0]?.meta as Record<string, unknown>).totalSales)) === 797780,
 );
 check(
   "Late list excludes >90d customers (أيمن منصور / احمد كردي / ابراهيم) & boundary 90d vs 91d holds",
@@ -955,7 +954,9 @@ const lateCustomers: LateCustomer[] = lateAnomalies
   .filter((c): c is LateCustomer => c !== null);
 check(
   "lateCustomerFromAnomaly converts all 16 engine anomalies with currentBalance",
-  lateCustomers.length === 16 && lateCustomers[0]?.currentBalance === 3375,
+  lateCustomers.length === 16 &&
+    lateCustomers.find((c) => c.customerName === "مصطفى محمد حسن (الحطي)")
+      ?.currentBalance === 3375,
 );
 check(
   "lateCustomerFromAnomaly returns null for a non-late anomaly",
