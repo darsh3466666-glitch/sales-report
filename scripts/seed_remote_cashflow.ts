@@ -39,8 +39,43 @@ async function main() {
     remoteOv = ovSnap.data() || {};
   }
 
+  const cycleRef = doc(db, FIRESTORE_CF_COLLECTION, FIRESTORE_CF_CYCLE_DOC);
+  let remoteCycleSource = "";
+  let remoteCycleLastEdit: any = null;
+  let remoteCycleArchivedSigs: string[] = [];
+  let remoteCycleId = "";
+  const cSnap = await getDoc(cycleRef);
+  if (cSnap.exists()) {
+    const cData = cSnap.data();
+    remoteCycleSource = String(cData?.source || "");
+    remoteCycleLastEdit = cData?.lastEdit || null;
+    if (Array.isArray(cData?.archivedTxSignatures)) {
+      remoteCycleArchivedSigs = cData.archivedTxSignatures;
+    }
+    if (
+      cData?.weekStart &&
+      cData?.weekEnd &&
+      Array.isArray(cData?.customers) &&
+      cData.customers.length > 0
+    ) {
+      remoteCycleId = String(cData.cycleId || `week_${cData.weekStart}_to_${cData.weekEnd}`);
+    }
+  }
+
+  let fallbackRawCycleId = "";
+  const rawDataPath = path.resolve(process.cwd(), "public", "cashflow_data.json");
+  if (!remoteCycleId && fs.existsSync(rawDataPath)) {
+    try {
+      const rawCf = JSON.parse(fs.readFileSync(rawDataPath, "utf8"));
+      if (rawCf?.weekStart && rawCf?.weekEnd) {
+        fallbackRawCycleId = `week_${rawCf.weekStart}_to_${rawCf.weekEnd}`;
+      }
+    } catch (e) {}
+  }
+
   const weekInfo = getCurrentCashFlowWeekWindow();
-  const currentCycleId = `week_${weekInfo.weekStart}_to_${weekInfo.weekEnd}`;
+  // Respect the open cycle in Firestore / cashflow_data.json; never auto-advance to a new week without End Week button
+  const currentCycleId = remoteCycleId || fallbackRawCycleId || `week_${weekInfo.weekStart}_to_${weekInfo.weekEnd}`;
 
   // Merge pinned without overwriting live Firestore browser edits or resurrecting stale config notes over Excel
   const mergedPinned: Record<string, boolean> = { ...cfgPinned, ...(remoteOv.pinnedStatus || {}) };
@@ -76,16 +111,6 @@ async function main() {
   // Replace whole overrides doc (no merge:true) so deleted/pruned fixedAmounts keys are actually removed from Firestore
   await setDoc(ovRef, JSON.parse(JSON.stringify(cleanedOverrides)));
 
-  const cycleRef = doc(db, FIRESTORE_CF_COLLECTION, FIRESTORE_CF_CYCLE_DOC);
-  let remoteCycleSource = "";
-  let remoteCycleLastEdit: any = null;
-  const cSnap = await getDoc(cycleRef);
-  if (cSnap.exists()) {
-    const cData = cSnap.data();
-    remoteCycleSource = String(cData?.source || "");
-    remoteCycleLastEdit = cData?.lastEdit || null;
-  }
-
   // 2. Get current authentic cashflow summary using cleaned Firestore overrides & live Master_Data
   // Only force-refresh when migrating from schemas predating seed_sync_v12 / browser_sync
   const forceRefreshNonPinnedBaseline = Boolean(
@@ -104,6 +129,7 @@ async function main() {
     weekLabel: summary.weekLabel,
     weeklyGoal: summary.weeklyGoal || 4000000,
     customers: summary.customers,
+    archivedTxSignatures: remoteCycleArchivedSigs,
     weeklyTreasuryTransactions: summary.weeklyTreasuryTransactions || [],
     updatedAt: new Date().toISOString(),
     source: "seed_sync_v12",

@@ -33,10 +33,12 @@ from functools import lru_cache
 import datetime
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 
 TREASURY_REPO_URL = "https://github.com/cowshedelnour-glitch/treasury-dashboard.git"
@@ -86,6 +88,81 @@ def is_internal_treasury_tx(norm_desc):
         return True
     internal_markers = ("النور نقد", "نقديه النور", "نقدية النور", "نقدي النور")
     return any(m in norm_desc for m in internal_markers) or norm_desc in ("النور", "معلف النور")
+
+
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _default_calendar_week_window():
+    """Fallback Wednesday-to-Tuesday window in Cairo time when no open cycle exists."""
+    cairo_tz = datetime.timezone(datetime.timedelta(hours=2))
+    today = datetime.datetime.now(cairo_tz).date()
+    offset = (today.weekday() - 2) % 7
+    start_date = today - datetime.timedelta(days=offset)
+    end_date = start_date + datetime.timedelta(days=6)
+    return start_date.strftime("%Y-%m-%d"), end_date.strftime("%Y-%m-%d")
+
+
+def _read_firestore_active_cycle_window(repo_root, timeout_sec=5):
+    """Read (weekStart, weekEnd) of the open cycle from Firestore cashflow_settings/active_cycle."""
+    cfg_path = os.path.join(repo_root, "firebase-applet-config.json")
+    if not os.path.exists(cfg_path):
+        return None
+    try:
+        with open(cfg_path, "r", encoding="utf-8") as f:
+            cfg = json.load(f)
+        project_id = cfg.get("projectId")
+        db_id = urllib.parse.quote(cfg.get("firestoreDatabaseId") or "(default)", safe="")
+        if not project_id:
+            return None
+        url = (
+            f"https://firestore.googleapis.com/v1/projects/{urllib.parse.quote(project_id, safe='')}"
+            f"/databases/{db_id}/documents/cashflow_settings/active_cycle"
+        )
+        req = urllib.request.Request(url, headers={"Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        fields = payload.get("fields") or {}
+        ws = str((fields.get("weekStart") or {}).get("stringValue") or "").strip()[:10]
+        we = str((fields.get("weekEnd") or {}).get("stringValue") or "").strip()[:10]
+        if _ISO_DATE_RE.match(ws) and _ISO_DATE_RE.match(we) and ws <= we:
+            return ws, we
+    except Exception as exc:
+        print(f"Note: could not read Firestore active_cycle window: {exc}")
+    return None
+
+
+def get_active_cashflow_week_window(cache_paths=None, fallback_fn=None):
+    """
+    Resolve the authoritative active cashflow week window without automatic rollover.
+
+    Priority:
+    1. Live Firestore cashflow_settings/active_cycle (respects manual End Week / open cycle).
+    2. Local cached cashflow_data.json files (preserves open cycle even when offline).
+    3. Fallback calendar calculator (only when no cycle exists yet).
+    """
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    remote_win = _read_firestore_active_cycle_window(repo_root)
+    if remote_win:
+        return remote_win
+
+    for p in cache_paths or [
+        os.path.join(repo_root, "public", "cashflow_data.json"),
+        os.path.join(repo_root, "dist", "cashflow_data.json"),
+    ]:
+        if not p or not os.path.exists(p):
+            continue
+        try:
+            with open(p, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            ws = str(data.get("weekStart") or "").strip()[:10]
+            we = str(data.get("weekEnd") or "").strip()[:10]
+            if _ISO_DATE_RE.match(ws) and _ISO_DATE_RE.match(we) and ws <= we:
+                return ws, we
+        except Exception:
+            continue
+
+    return fallback_fn() if callable(fallback_fn) else _default_calendar_week_window()
 
 
 def get_github_auth_token():

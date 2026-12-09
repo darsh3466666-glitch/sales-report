@@ -139,6 +139,31 @@ export interface CashFlowConfig {
 
 const LOCAL_STORAGE_KEY = "cashflow_user_overrides_v1";
 
+const ARABIC_MONTH_NAMES = [
+  "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+  "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
+];
+
+/**
+ * Formats an Arabic Wednesday-to-Tuesday cycle label from Dates or YYYY-MM-DD strings.
+ */
+export function formatCashFlowWeekLabel(
+  startInput: Date | string,
+  endInput: Date | string
+): string {
+  const startDate =
+    typeof startInput === "string"
+      ? new Date(`${startInput.slice(0, 10)}T12:00:00`)
+      : new Date(startInput);
+  const endDate =
+    typeof endInput === "string"
+      ? new Date(`${endInput.slice(0, 10)}T12:00:00`)
+      : new Date(endInput);
+  const startStr = `${startDate.getDate()} ${ARABIC_MONTH_NAMES[startDate.getMonth()]}`;
+  const endStr = `${endDate.getDate()} ${ARABIC_MONTH_NAMES[endDate.getMonth()]} ${endDate.getFullYear()}`;
+  return `دورة الأسبوع: من الأربعاء (${startStr}) إلى الثلاثاء (${endStr})`;
+}
+
 /**
  * Calculates Wednesday to Tuesday week window for any given reference date.
  */
@@ -149,7 +174,6 @@ export function getCurrentCashFlowWeekWindow(refDate: Date | string = new Date()
 } {
   const d = typeof refDate === "string" ? new Date(refDate) : new Date(refDate);
   const day = d.getDay(); // 0: Sun, 1: Mon, 2: Tue, 3: Wed, 4: Thu, 5: Fri, 6: Sat
-  const hours = d.getHours();
 
   let daysToWed = 0;
   if (day >= 3) {
@@ -174,20 +198,11 @@ export function getCurrentCashFlowWeekWindow(refDate: Date | string = new Date()
     const dayNum = String(date.getDate()).padStart(2, "0");
     return `${y}-${m}-${dayNum}`;
   };
-  
-  const arabicMonthNames = [
-    "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
-    "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
-  ];
-
-  const startStr = `${startDate.getDate()} ${arabicMonthNames[startDate.getMonth()]}`;
-  const endStr = `${endDate.getDate()} ${arabicMonthNames[endDate.getMonth()]} ${endDate.getFullYear()}`;
-  const weekLabel = `دورة الأسبوع: من الأربعاء (${startStr}) إلى الثلاثاء (${endStr})`;
 
   return {
     weekStart: fmt(startDate),
     weekEnd: fmt(endDate),
-    weekLabel,
+    weekLabel: formatCashFlowWeekLabel(startDate, endDate),
   };
 }
 
@@ -568,17 +583,18 @@ export function getActiveCycleState(): ActiveCashFlowCycleState | null {
 export function saveActiveCycleState(
   state: ActiveCashFlowCycleState,
   options?: { skipRemote?: boolean }
-) {
-  if (typeof window === "undefined") return;
+): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
   try {
     localStorage.setItem(ACTIVE_CYCLE_STORAGE_KEY, JSON.stringify(state));
     if (!options?.skipRemote) {
       // Asynchronously push to cloud Firestore only on explicit user edits or cycle creation
-      saveRemoteCycleState(state).catch(() => {});
+      return saveRemoteCycleState(state).catch(() => {});
     }
   } catch (e) {
     console.error("Failed to save active cycle state:", e);
   }
+  return Promise.resolve();
 }
 
 /**
@@ -937,9 +953,12 @@ export function syncRemoteOverridesToLocal(
       }
     }
 
+    const fallbackCycle = typeof window !== "undefined" ? getActiveCycleState() : null;
     const wInfo = getCurrentCashFlowWeekWindow();
-    const activeCycleId = currentCycleId || `week_${wInfo.weekStart}_to_${wInfo.weekEnd}`;
-    const cycleStartMs = new Date(`${wInfo.weekStart}T00:00:00`).getTime();
+    const activeCycleId = currentCycleId || fallbackCycle?.cycleId || `week_${wInfo.weekStart}_to_${wInfo.weekEnd}`;
+    const cycleStartMatch = /^week_(\d{4}-\d{2}-\d{2})_to_/.exec(activeCycleId);
+    const cycleStartStr = cycleStartMatch?.[1] || fallbackCycle?.weekStart || wInfo.weekStart;
+    const cycleStartMs = new Date(`${cycleStartStr}T00:00:00`).getTime();
 
     const deletedTsMap: Record<string, number> = { ...(normalizedRemote.deletedTimestamps || {}) };
     const deletedCycleMap: Record<string, string> = { ...(normalizedRemote.deletedCycleIds || {}) };
@@ -1903,8 +1922,69 @@ export async function getLiveCashFlowData(options?: {
       remotePrevWeek = rPrevWeek;
     }
 
-    const weekInfo = getCurrentCashFlowWeekWindow(options?.referenceDate || rawData?.reportDate || new Date());
-    const currentCycleId = `week_${weekInfo.weekStart}_to_${weekInfo.weekEnd}`;
+    const hasExplicitRefDate = Boolean(options?.referenceDate);
+    const requestedWeekInfo = getCurrentCashFlowWeekWindow(
+      options?.referenceDate || rawData?.reportDate || new Date()
+    );
+    const requestedCycleId = `week_${requestedWeekInfo.weekStart}_to_${requestedWeekInfo.weekEnd}`;
+
+    const isCycleCandidateValid = (cycle: ActiveCashFlowCycleState | null | undefined): cycle is ActiveCashFlowCycleState => {
+      if (!cycle || !cycle.weekStart || !cycle.weekEnd) return false;
+      if (!Array.isArray(cycle.customers) || cycle.customers.length === 0) return false;
+      if (hasExplicitRefDate) {
+        return cycle.cycleId === requestedCycleId || cycle.weekEnd >= requestedWeekInfo.weekStart;
+      }
+      // Without an explicit referenceDate, NEVER auto-expire an open cycle just because Wednesday passed.
+      // Weekly rollover happens strictly when the user clicks "إنهاء وبدء أسبوع جديد".
+      return true;
+    };
+
+    const localSavedCycle = getActiveCycleState();
+    const isRemoteValid = isCycleCandidateValid(remoteCycle);
+
+    let savedCycle: ActiveCashFlowCycleState | null = isCycleCandidateValid(localSavedCycle)
+      ? localSavedCycle
+      : null;
+    if (isRemoteValid && remoteCycle) {
+      const remoteTime = remoteCycle.updatedAt ? new Date(remoteCycle.updatedAt).getTime() : 0;
+      const localTime = localSavedCycle?.updatedAt ? new Date(localSavedCycle.updatedAt).getTime() : 0;
+      const isRemoteFreshSeed = Boolean(remoteCycle.source && remoteCycle.source.includes("seed_sync_v12"));
+      // Cloud Firestore is authoritative across devices unless this browser has an un-flushed local edit in flight
+      if (!localSavedCycle || !hasPendingLocalCycleWrite() || isRemoteFreshSeed || remoteTime >= localTime) {
+        savedCycle = remoteCycle;
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.setItem(ACTIVE_CYCLE_STORAGE_KEY, JSON.stringify(remoteCycle));
+          } catch (e) {}
+        }
+      }
+    }
+
+    const isSavedCycleValid = Boolean(
+      !options?.forceRefreshNonPinnedBaseline &&
+      isCycleCandidateValid(savedCycle)
+    );
+
+    // Resolve authoritative week window from the open cycle (Firestore / localStorage / rawData) BEFORE pruning overrides
+    const openCycleForWindow = !hasExplicitRefDate ? (savedCycle || (isRemoteValid ? remoteCycle : null)) : null;
+    const weekInfo =
+      openCycleForWindow?.weekStart && openCycleForWindow?.weekEnd
+        ? {
+            weekStart: openCycleForWindow.weekStart,
+            weekEnd: openCycleForWindow.weekEnd,
+            weekLabel:
+              openCycleForWindow.weekLabel ||
+              formatCashFlowWeekLabel(openCycleForWindow.weekStart, openCycleForWindow.weekEnd),
+          }
+        : !hasExplicitRefDate && rawData?.weekStart && rawData?.weekEnd
+        ? {
+            weekStart: String(rawData.weekStart),
+            weekEnd: String(rawData.weekEnd),
+            weekLabel: formatCashFlowWeekLabel(String(rawData.weekStart), String(rawData.weekEnd)),
+          }
+        : requestedWeekInfo;
+    const currentCycleId =
+      openCycleForWindow?.cycleId || `week_${weekInfo.weekStart}_to_${weekInfo.weekEnd}`;
 
     const rawOverrides = remoteOverrides
       ? syncRemoteOverridesToLocal(remoteOverrides, currentCycleId)
@@ -1920,33 +2000,6 @@ export async function getLiveCashFlowData(options?: {
       } catch (e) {}
     }
 
-    const localSavedCycle = getActiveCycleState();
-    const isRemoteValid = Boolean(
-      remoteCycle &&
-      (remoteCycle.cycleId === currentCycleId ||
-        (!remoteCycle.weekEnd || remoteCycle.weekEnd >= weekInfo.weekStart)) &&
-      Array.isArray(remoteCycle.customers) &&
-      remoteCycle.customers.length > 0
-    );
-
-    let savedCycle: ActiveCashFlowCycleState | null = localSavedCycle;
-    if (isRemoteValid && remoteCycle) {
-      const remoteTime = remoteCycle.updatedAt ? new Date(remoteCycle.updatedAt).getTime() : 0;
-      const localTime = localSavedCycle?.updatedAt ? new Date(localSavedCycle.updatedAt).getTime() : 0;
-      const isRemoteFreshSeed = Boolean(remoteCycle.source && remoteCycle.source.includes("seed_sync_v12"));
-      // Cloud Firestore is authoritative across devices unless this browser has an un-flushed local edit in flight
-      if (!localSavedCycle || !hasPendingLocalCycleWrite() || isRemoteFreshSeed || remoteTime >= localTime) {
-        savedCycle = remoteCycle;
-        if (typeof window !== "undefined") {
-          try {
-            localStorage.setItem(ACTIVE_CYCLE_STORAGE_KEY, JSON.stringify(remoteCycle));
-          } catch (e) {}
-        }
-      } else {
-        savedCycle = localSavedCycle;
-      }
-    }
-
     const CASH_NAME = "عميل نقدي (كاش)";
     let baseCustomers: CashFlowCustomer[] = [];
 
@@ -1957,15 +2010,6 @@ export async function getLiveCashFlowData(options?: {
         masterNamesSet.add(normalizeArabicName(name));
       }
     }
-
-    const isSavedCycleValid = Boolean(
-      !options?.forceRefreshNonPinnedBaseline &&
-      savedCycle &&
-      (savedCycle.cycleId === currentCycleId ||
-        (!savedCycle.weekEnd || savedCycle.weekEnd >= weekInfo.weekStart)) &&
-      Array.isArray(savedCycle.customers) &&
-      savedCycle.customers.length > 0
-    );
 
     if (isSavedCycleValid && savedCycle) {
       // 1. REUSE ACTIVE CYCLE BASELINE - DO NOT RE-EXTRACT FROM RAW DATA!
@@ -2369,7 +2413,9 @@ export async function getLiveCashFlowData(options?: {
     const effectiveWeekEnd = (isSavedCycleValid && savedCycle?.weekEnd) ? savedCycle.weekEnd : weekInfo.weekEnd;
 
     // Track signatures of treasury transactions from genuinely previous/archived cycles
-    const archivedTxSet = new Set<string>();
+    const archivedTxSet = new Set<string>(
+      Array.isArray(savedCycle?.archivedTxSignatures) ? savedCycle.archivedTxSignatures : []
+    );
     if (savedCycle && savedCycle.weekEnd && savedCycle.weekEnd < weekInfo.weekStart) {
       // ONLY seal transactions that genuinely belong to an old, archived past week!
       for (const c of savedCycle.customers || []) {
@@ -3287,7 +3333,14 @@ export async function getLiveCashFlowData(options?: {
     };
   } catch (err) {
     console.error("Critical error in getLiveCashFlowData processing:", err);
-    const weekInfo = getCurrentCashFlowWeekWindow(options?.referenceDate || rawData?.reportDate || new Date());
+    const weekInfo =
+      !options?.referenceDate && rawData?.weekStart && rawData?.weekEnd
+        ? {
+            weekStart: String(rawData.weekStart),
+            weekEnd: String(rawData.weekEnd),
+            weekLabel: formatCashFlowWeekLabel(String(rawData.weekStart), String(rawData.weekEnd)),
+          }
+        : getCurrentCashFlowWeekWindow(options?.referenceDate || rawData?.reportDate || new Date());
     const fallbackCustomers: CashFlowCustomer[] = (rawData?.customers || []).map((c: any, idx: number) => ({
       index: idx + 1,
       customerName: c.customerName || `عميل ${idx + 1}`,
@@ -3492,11 +3545,11 @@ export async function archiveCurrentWeekAndStartNew(
     }
     await saveRemotePreviousWeek(newPreviousWeek);
 
-  // 4. Compute next week window (advancing forward)
-  const currentEnd = new Date(currentSummary.weekEnd);
+  // 4. Compute next week window (advancing forward from ended weekEnd safely at local noon)
+  const currentEnd = new Date(`${String(currentSummary.weekEnd).slice(0, 10)}T12:00:00`);
   const nextStart = new Date(currentEnd);
   nextStart.setDate(currentEnd.getDate() + 1);
-  nextStart.setHours(0, 0, 0, 0);
+  nextStart.setHours(12, 0, 0, 0);
 
   const nextWeekInfo = getCurrentCashFlowWeekWindow(nextStart);
   const nextCycleId = `week_${nextWeekInfo.weekStart}_to_${nextWeekInfo.weekEnd}`;
@@ -3678,7 +3731,7 @@ export async function archiveCurrentWeekAndStartNew(
     freshOverrides.lastEdit = buildClientEditMeta("إنهاء الأسبوع وبداية أسبوع جديد", nextWeekInfo.weekLabel);
     freshOverrides.updatedAt = new Date().toISOString();
     localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(freshOverrides));
-    saveRemoteUserOverrides(freshOverrides).catch(() => {});
+    await saveRemoteUserOverrides(freshOverrides).catch(() => {});
   } catch (e) {}
 
   let totalExpected = 0;
@@ -3750,7 +3803,7 @@ export async function archiveCurrentWeekAndStartNew(
     currentTreasurySigs.push(sig);
   }
 
-  saveActiveCycleState({
+  await saveActiveCycleState({
     cycleId: `week_${nextWeekInfo.weekStart}_to_${nextWeekInfo.weekEnd}`,
     weekStart: nextWeekInfo.weekStart,
     weekEnd: nextWeekInfo.weekEnd,

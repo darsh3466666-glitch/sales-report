@@ -132,5 +132,57 @@ if (checkName === "treasury-matching") {
   process.exit(0);
 }
 
+if (checkName === "manual-rollover-only") {
+  assert(
+    !fnCode.includes("remoteCycle.weekEnd >= weekInfo.weekStart"),
+    "Open remote cycle must NOT be invalidated on Wednesday without manual End Week"
+  );
+  assert(
+    fnCode.includes("isCycleCandidateValid"),
+    "isCycleCandidateValid helper must guard open cycle retention"
+  );
+
+  const tmpCheckFile = path.join(os.tmpdir(), `verify-rollover-${Date.now()}.ts`);
+  const tsCheckCode = [
+    'import assert from "assert";',
+    `import { formatCashFlowWeekLabel, getCurrentCashFlowWeekWindow, pruneExpiredNonPinnedOverrides } from ${JSON.stringify(path.resolve("src/lib/cashflow.functions.ts"))};`,
+    `import { normalizeArabicName } from ${JSON.stringify(path.resolve("src/lib/excel-parser.functions.ts"))};`,
+    'const win = getCurrentCashFlowWeekWindow(new Date("2026-12-09T10:00:00"));',
+    'assert.strictEqual(win.weekStart, "2026-12-09");',
+    'assert.strictEqual(win.weekEnd, "2026-12-15");',
+    'assert.strictEqual(formatCashFlowWeekLabel("2026-12-02", "2026-12-08"), "دورة الأسبوع: من الأربعاء (2 ديسمبر) إلى الثلاثاء (8 ديسمبر 2026)");',
+    'const openCycleId = "week_2026-12-02_to_2026-12-08";',
+    'const delName = "مجدي محمد عبد العال";',
+    'const delNorm = normalizeArabicName(delName);',
+    'const ov = {',
+    '  fixedAmounts: { "عميل اختبار": 50000 },',
+    '  fixedCycleIds: { [normalizeArabicName("عميل اختبار")]: openCycleId },',
+    '  notes: {},',
+    '  pinnedStatus: { "عميل اختبار": false },',
+    '  deletedCustomers: [delName],',
+    '  deletedCycleIds: { [delNorm]: openCycleId },',
+    '  deletedTimestamps: { [delNorm]: Date.parse("2026-12-06T10:43:17.964Z") },',
+    '  addedCustomers: [],',
+    '};',
+    'const { cleaned, changed } = pruneExpiredNonPinnedOverrides(ov as any, openCycleId);',
+    'assert.strictEqual(changed, false);',
+    'assert.deepStrictEqual(cleaned.deletedCustomers, [delName]);',
+    'assert.strictEqual(cleaned.fixedAmounts["عميل اختبار"], 50000);',
+    'process.exit(0);',
+  ].join("\n");
+  fs.writeFileSync(tmpCheckFile, tsCheckCode, "utf-8");
+  try {
+    execFileSync(
+      process.platform === "win32" ? "npx.cmd" : "npx",
+      ["tsx", tmpCheckFile],
+      { stdio: "inherit", shell: process.platform === "win32" }
+    );
+  } finally {
+    try { fs.unlinkSync(tmpCheckFile); } catch {}
+  }
+  console.log("PASS: manual rollover retention verified");
+  process.exit(0);
+}
+
 console.error("Unknown check:", checkName);
 process.exit(1);

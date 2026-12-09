@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from treasury_history import (
     TREASURY_CUSTOMER_ALIASES,
     assemble_weekly_treasury_transactions,
+    get_active_cashflow_week_window,
     normalize_arabic,
 )
 
@@ -332,19 +333,23 @@ def extract_cashflow():
     # 1. Load active week treasury transactions dynamically via shared resilient fetcher:
     # Uses shallow Git mirror (zero API rate limit), authenticated paginated REST API fallback,
     # live today overlay, and ironclad per-date cache preservation so past days are never wiped.
-    week_start, week_end = get_current_week_window()
     data_path = os.path.join(PUBLIC_DIR, 'cashflow_data.json')
     dist_data_path = os.path.join(DIST_DIR, 'cashflow_data.json')
+    # Never roll over automatically on Wednesday: keep Firestore / cached open cycle until End Week button is clicked.
+    week_start, week_end = get_active_cashflow_week_window(
+        cache_paths=[data_path, dist_data_path],
+        fallback_fn=get_current_week_window,
+    )
     existing_weekly_tx, _tx_meta = assemble_weekly_treasury_transactions(
         week_start,
         week_end,
         cache_paths=[data_path, dist_data_path],
         default_type='خزينة',
     )
+    print(f"Active cycle window: {week_start} -> {week_end}")
     print(f"Total authentic weekly treasury transactions assembled: {len(existing_weekly_tx)}, sum = {sum(t['amount'] for t in existing_weekly_tx)}")
 
     # 2. Extract actual collections from 'قبض' sheet in 'شيت تحصيل.xlsm' for the active week
-    week_start, week_end = get_current_week_window()
     sheet_collections = {}
     sheet_cash_amt = 0.0
     if qabd_rows:

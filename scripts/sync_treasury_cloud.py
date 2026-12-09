@@ -4,7 +4,10 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from treasury_history import assemble_weekly_treasury_transactions
+from treasury_history import (
+    assemble_weekly_treasury_transactions,
+    get_active_cashflow_week_window,
+)
 
 
 CAIRO_TZ = datetime.timezone(datetime.timedelta(hours=2))
@@ -20,10 +23,12 @@ def get_current_week_window(ref_date=None):
 
 
 def sync_treasury():
-    week_start, week_end = get_current_week_window()
-    print(f"Syncing Treasury for Active Week: {week_start} to {week_end}")
-
     paths = ["public/cashflow_data.json", "dist/cashflow_data.json"]
+    week_start, week_end = get_active_cashflow_week_window(
+        cache_paths=paths,
+        fallback_fn=get_current_week_window,
+    )
+    print(f"Syncing Treasury for Active Week: {week_start} to {week_end}")
     merged_txs, meta = assemble_weekly_treasury_transactions(
         week_start,
         week_end,
