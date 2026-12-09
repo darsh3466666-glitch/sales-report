@@ -350,22 +350,9 @@ def extract_cashflow():
     print(f"Total authentic weekly treasury transactions assembled: {len(existing_weekly_tx)}, sum = {sum(t['amount'] for t in existing_weekly_tx)}")
 
     # 2. Extract actual collections from 'قبض' sheet in 'شيت تحصيل.xlsm' for the active week
+    # Official collections (including عميل نقدي (كاش)) come strictly from Treasury vouchers, not 'قبض' sheet.
     sheet_collections = {}
     sheet_cash_amt = 0.0
-    if qabd_rows:
-        for r in qabd_rows[1:]:
-            if r and len(r) > 2 and r[0] and r[1] and r[2]:
-                q_name = str(r[0]).strip()
-                q_date = format_date(r[1])
-                q_amt = float(r[2]) if r[2] is not None and isinstance(r[2], (int, float)) else 0.0
-                if q_amt > 0 and q_date and week_start <= q_date <= week_end:
-                    norm_q = normalize_arabic(q_name)
-                    if 'النور نقد' in norm_q or 'نقديه النور' in norm_q or 'نقدية النور' in norm_q or 'نقدي النور' in norm_q or norm_q in ('النور', 'معلف النور'):
-                        continue
-                    if norm_q in ('عميل نقدي', 'عميل نقدى', 'نقدي', 'نقدى', 'كاش', 'مبيعات نقدية'):
-                        sheet_cash_amt += q_amt
-                        continue
-                    sheet_collections[norm_q] = sheet_collections.get(norm_q, 0.0) + q_amt
 
     # 2.5 Index Master_Data - The ONLY authoritative sheet
     master_dict = {}

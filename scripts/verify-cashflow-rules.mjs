@@ -145,8 +145,11 @@ if (checkName === "manual-rollover-only") {
   const tmpCheckFile = path.join(os.tmpdir(), `verify-rollover-${Date.now()}.ts`);
   const tsCheckCode = [
     'import assert from "assert";',
-    `import { formatCashFlowWeekLabel, getCurrentCashFlowWeekWindow, pruneExpiredNonPinnedOverrides } from ${JSON.stringify(path.resolve("src/lib/cashflow.functions.ts"))};`,
+    `import { formatCashFlowWeekLabel, getCurrentCashFlowWeekWindow, isRawDataMatchingCycle, pruneExpiredNonPinnedOverrides } from ${JSON.stringify(path.resolve("src/lib/cashflow.functions.ts"))};`,
     `import { normalizeArabicName } from ${JSON.stringify(path.resolve("src/lib/excel-parser.functions.ts"))};`,
+    'assert.strictEqual(isRawDataMatchingCycle({ weekStart: "2026-12-02", weekEnd: "2026-12-08" }, "2026-12-09", "2026-12-15"), false);',
+    'assert.strictEqual(isRawDataMatchingCycle({ weekStart: "2026-12-09", weekEnd: "2026-12-15" }, "2026-12-09", "2026-12-15"), true);',
+    'assert.strictEqual(isRawDataMatchingCycle(null, "2026-12-09", "2026-12-15"), true);',
     'const win = getCurrentCashFlowWeekWindow(new Date("2026-12-09T10:00:00"));',
     'assert.strictEqual(win.weekStart, "2026-12-09");',
     'assert.strictEqual(win.weekEnd, "2026-12-15");',

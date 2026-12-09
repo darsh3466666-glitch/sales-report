@@ -145,6 +145,19 @@ const ARABIC_MONTH_NAMES = [
 ];
 
 /**
+ * Returns true only when static rawData belongs to the active cycle window
+ * (prevents stale prior-week collectedFromSheet values from leaking after End Week).
+ */
+export function isRawDataMatchingCycle(
+  rawData: { weekStart?: string; weekEnd?: string } | null | undefined,
+  weekStart: string,
+  weekEnd: string
+): boolean {
+  if (!rawData?.weekStart || !rawData?.weekEnd) return true;
+  return rawData.weekStart === weekStart && rawData.weekEnd === weekEnd;
+}
+
+/**
  * Formats an Arabic Wednesday-to-Tuesday cycle label from Dates or YYYY-MM-DD strings.
  */
 export function formatCashFlowWeekLabel(
@@ -1985,6 +1998,11 @@ export async function getLiveCashFlowData(options?: {
         : requestedWeekInfo;
     const currentCycleId =
       openCycleForWindow?.cycleId || `week_${weekInfo.weekStart}_to_${weekInfo.weekEnd}`;
+    const rawMatchesActiveWeek = isRawDataMatchingCycle(
+      rawData,
+      weekInfo.weekStart,
+      weekInfo.weekEnd
+    );
 
     const rawOverrides = remoteOverrides
       ? syncRemoteOverridesToLocal(remoteOverrides, currentCycleId)
@@ -2077,10 +2095,12 @@ export async function getLiveCashFlowData(options?: {
           notes = "";
         }
 
-        const collectedFromSheet = Math.max(
-          Number(c.collectedFromSheet) || 0,
-          Number(masterCust?.collectedFromSheet) || 0
-        );
+        const collectedFromSheet = rawMatchesActiveWeek
+          ? Math.max(
+              Number(c.collectedFromSheet) || 0,
+              Number(masterCust?.collectedFromSheet) || 0
+            )
+          : Number(c.collectedFromSheet) || 0;
 
         return {
           ...c,
@@ -2131,7 +2151,8 @@ export async function getLiveCashFlowData(options?: {
       );
       for (const mc of rawData?.masterCustomers || []) {
         if (!mc.customerName) continue;
-        const hasPaidInSheet = (Number(mc.collectedFromSheet) || 0) > 0;
+        const mcSheet = rawMatchesActiveWeek ? (Number(mc.collectedFromSheet) || 0) : 0;
+        const hasPaidInSheet = mcSheet > 0;
         const isSettled = Boolean(mc.notes?.includes("عميل خالص") || mc.notes?.includes("تم التصفية") || mc.isKhalis);
         if (isSettled && !hasPaidInSheet) continue;
         if (mc.currentBalance < 5000 && !hasPaidInSheet) continue;
@@ -2164,9 +2185,9 @@ export async function getLiveCashFlowData(options?: {
             normalizedName: norm,
             currentBalance: mc.currentBalance,
             expectedAmount: Number(expAmt) || 0,
-            collectedFromSheet: Number(mc.collectedFromSheet) || 0,
+            collectedFromSheet: mcSheet,
             collectedFromTreasury: 0,
-            totalCollected: Number(mc.collectedFromSheet) || 0,
+            totalCollected: mcSheet,
             dueDate: mc.dueDate,
             rate: 0,
             status: "لم يسدد",
@@ -2215,9 +2236,9 @@ export async function getLiveCashFlowData(options?: {
           normalizedName: c.normalizedName || normalizeArabicName(name),
           currentBalance: liveBal,
           expectedAmount: Number(expectedAmount) || 0,
-          collectedFromSheet: Number(c.collectedFromSheet) || 0,
+          collectedFromSheet: rawMatchesActiveWeek ? (Number(c.collectedFromSheet) || 0) : 0,
           collectedFromTreasury: 0,
-          totalCollected: Number(c.collectedFromSheet) || 0,
+          totalCollected: rawMatchesActiveWeek ? (Number(c.collectedFromSheet) || 0) : 0,
           dueDate: masterCust?.dueDate !== undefined ? masterCust.dueDate : (c.dueDate || ""),
           rate: 0,
           status: "لم يسدد" as const,
@@ -2365,7 +2386,9 @@ export async function getLiveCashFlowData(options?: {
     const rawCashCust = (rawData?.customers || []).find(
       (c: any) => c.customerName === CASH_NAME || c.customerName.includes("نقدي")
     );
-    const rawCashSheet = Number(rawCashCust?.collectedFromSheet) || 0;
+    const rawCashSheet = rawMatchesActiveWeek
+      ? (Number(rawCashCust?.collectedFromSheet) || 0)
+      : 0;
 
     let cashCust = baseCustomers.find(
       (c) => c.customerName === CASH_NAME || c.customerName.includes("نقدي")
