@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-09",
-  "generatedAt": "2026-12-09T11:05:42.672147",
+  "generatedAt": "2026-12-09T12:47:48.579850",
   "weekStart": "2026-12-09",
   "weekEnd": "2026-12-15",
   "weeklyGoal": 4000000,
@@ -4947,7 +4947,7 @@
     {
       "customerName": "محمد مصطفى الجزار (حلوان)",
       "currentBalance": 0.0,
-      "dueDate": "",
+      "dueDate": "2026-12-09",
       "notes": "",
       "isActive2026": false,
       "isKhalis": true,
@@ -4956,7 +4956,7 @@
     {
       "customerName": "صدقي حسن (كوم ابو راضي)",
       "currentBalance": 37435.0,
-      "dueDate": "",
+      "dueDate": "2026-12-09",
       "notes": "",
       "isActive2026": false,
       "isKhalis": false,
@@ -4969,6 +4969,13 @@
       "amount": 15000.0,
       "description": "نقدي",
       "type": "الحاج منير",
+      "date": "2026-12-09"
+    },
+    {
+      "receipt": "live_2026-12-09_1",
+      "amount": 300000.0,
+      "description": "محمد يونس",
+      "type": "م علي منير",
       "date": "2026-12-09"
     }
   ],
