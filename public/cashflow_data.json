@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-09",
-  "generatedAt": "2026-12-09T12:52:10.535176",
+  "generatedAt": "2026-12-09T12:52:57.566810",
   "weekStart": "2026-12-09",
   "weekEnd": "2026-12-15",
   "weeklyGoal": 4000000,
@@ -1338,8 +1338,8 @@
     {
       "customerName": "احمد محمد مرداشي (وحيد كامل)",
       "currentBalance": 306624.5,
-      "dueDate": "2026-12-26",
-      "notes": "",
+      "dueDate": "2026-12-24",
+      "notes": "الفاتورة الجاية تحصيل",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -4957,7 +4957,7 @@
       "customerName": "صدقي حسن (كوم ابو راضي)",
       "currentBalance": 37435.0,
       "dueDate": "2027-01-08",
-      "notes": "",
+      "notes": "شهر بلاغ ا احمد",
       "isActive2026": false,
       "isKhalis": false,
       "collectedFromSheet": 0.0
