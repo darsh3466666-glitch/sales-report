@@ -60,12 +60,14 @@ import {
   buildVipTableSpec,
   dailySentKey,
   DAILY_TELEGRAM_HOUR,
+  DAILY_TELEGRAM_MINUTE,
   filterNewVipStopped,
   formatDueTodayTextBlock,
   formatLateTextBlock,
   formatVipTextBlock,
   isDailySendWindow,
   lateCustomerFromAnomaly,
+  minutesSinceDailyStart,
   MOBILE_SEND_DELAY_MINUTES,
   selectDueTodayCustomers,
   selectVipStoppedCustomers,
@@ -111,10 +113,8 @@ function localDateStr(d: Date): string {
 
 function isDesktopYieldingToWatcher(now: Date): boolean {
   if (!isDesktopDevice()) return false;
-  return (
-    now.getHours() === DAILY_TELEGRAM_HOUR &&
-    now.getMinutes() < DESKTOP_WATCHER_GRACE_MINUTES
-  );
+  const elapsed = minutesSinceDailyStart(now);
+  return elapsed >= 0 && elapsed < DESKTOP_WATCHER_GRACE_MINUTES;
 }
 
 /**
@@ -129,7 +129,8 @@ export function getNextDailySendDelayMs(now = new Date()): number | null {
   const target = new Date(now);
   target.setHours(
     DAILY_TELEGRAM_HOUR,
-    desktop ? DESKTOP_WATCHER_GRACE_MINUTES : MOBILE_SEND_DELAY_MINUTES,
+    DAILY_TELEGRAM_MINUTE +
+      (desktop ? DESKTOP_WATCHER_GRACE_MINUTES : MOBILE_SEND_DELAY_MINUTES),
     1,
     0,
   );
@@ -193,8 +194,8 @@ export async function maybeSendDailyTelegramMessages(
     return { checked: false, sent: [], skipped: "no-window" };
   }
   const todayStr = localDateStr(now);
-  if (now.getHours() < DAILY_TELEGRAM_HOUR) {
-    return { checked: false, sent: [], skipped: "before-10am" };
+  if (minutesSinceDailyStart(now) < 0) {
+    return { checked: false, sent: [], skipped: "before-10:45am" };
   }
   // Computer priority (user, 2026-12-04): a mobile opening before 10:15
   // does NOT send — it waits for the computer. After 10:15 the shared

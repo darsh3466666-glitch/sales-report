@@ -324,28 +324,32 @@ check(
 );
 /* ---- 1c. Computer-priority send window (pure gate) ---- */
 check(
-  "Send window: desktop 10:05 sends immediately",
-  isDailySendWindow(new Date(2026, 11, 4, 10, 5), true),
+  "Send window: desktop 10:50 sends immediately",
+  isDailySendWindow(new Date(2026, 11, 4, 10, 50), true),
 );
 check(
-  "Send window: desktop 10:00 sends immediately",
-  isDailySendWindow(new Date(2026, 11, 4, 10, 0), true),
+  "Send window: desktop 10:45 sends immediately",
+  isDailySendWindow(new Date(2026, 11, 4, 10, 45), true),
 );
 check(
-  "Send window: desktop 09:59 does NOT send (before 10)",
+  "Send window: desktop 10:44 does NOT send (before 10:45)",
+  !isDailySendWindow(new Date(2026, 11, 4, 10, 44), true),
+);
+check(
+  "Send window: desktop 09:59 does NOT send (before 10:45)",
   !isDailySendWindow(new Date(2026, 11, 4, 9, 59), true),
 );
 check(
-  "Send window: mobile 10:05 does NOT send (waits for computer)",
-  !isDailySendWindow(new Date(2026, 11, 4, 10, 5), false),
+  "Send window: mobile 10:50 does NOT send (waits for computer)",
+  !isDailySendWindow(new Date(2026, 11, 4, 10, 50), false),
 );
 check(
-  "Send window: mobile 10:14 does NOT send yet",
-  !isDailySendWindow(new Date(2026, 11, 4, 10, 14), false),
+  "Send window: mobile 10:59 does NOT send yet",
+  !isDailySendWindow(new Date(2026, 11, 4, 10, 59), false),
 );
 check(
-  "Send window: mobile 10:15 sends (computer had its chance)",
-  isDailySendWindow(new Date(2026, 11, 4, 10, 15), false),
+  "Send window: mobile 11:00 sends (computer had its chance)",
+  isDailySendWindow(new Date(2026, 11, 4, 11, 0), false),
 );
 const vipTable = buildVipTableSpec(vip, TODAY);
 check(

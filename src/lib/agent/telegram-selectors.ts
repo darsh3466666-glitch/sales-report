@@ -85,6 +85,7 @@ export const VIP_MIN_COLLECTION_RATIO = 0.8;
 export const VIP_MAX_COLLECTION_RATIO = 1.0;
 export const VIP_MIN_STOPPED_DAYS = 60;
 export const DAILY_TELEGRAM_HOUR = 10;
+export const DAILY_TELEGRAM_MINUTE = 45;
 export const ALERTS_SUMMARY_DETAIL_COUNT = 5;
 export const DUE_TODAY_DETAIL_CAP = 80;
 export const TELEGRAM_TEXT_LIMIT = 4000;
@@ -148,23 +149,30 @@ export interface VipSelectorInput {
 /* Computer-priority send window (browser messages)                    */
 /* ------------------------------------------------------------------ */
 
-/** Mobile openings wait this long after 10:00 so the computer sends first. */
+/** Mobile openings wait this long after 10:45 so the computer sends first. */
 export const MOBILE_SEND_DELAY_MINUTES = 15;
 
+/** Minutes elapsed since the daily 10:45 AM send window start (negative before 10:45). */
+export function minutesSinceDailyStart(now: Date): number {
+  return (
+    (now.getHours() - DAILY_TELEGRAM_HOUR) * 60 +
+    (now.getMinutes() - DAILY_TELEGRAM_MINUTE)
+  );
+}
+
 /**
- * Pure send-window gate for the browser messages (VIP + due-today).
- * Desktop (work PC) openings send immediately at/after 10:00.
- * Mobile openings wait until 10:15 — by then the shared sent-log
+ * Pure send-window gate for the browser messages (VIP + due-today + late).
+ * Desktop (work PC) openings send immediately at/after 10:45.
+ * Mobile openings wait until 11:00 — by then the shared sent-log
  * (Firestore ai_settings/telegram_sent) shows whether the computer
  * already sent; if it did, the phone never resends; if not, the first
- * phone opening at/after 10:15 sends. One message is sent once only.
+ * phone opening at/after 11:00 sends. One message is sent once only.
  */
 export function isDailySendWindow(now: Date, isDesktop: boolean): boolean {
-  if (now.getHours() < DAILY_TELEGRAM_HOUR) return false;
+  const elapsed = minutesSinceDailyStart(now);
+  if (elapsed < 0) return false;
   if (isDesktop) return true;
-  const minutesSince10 =
-    (now.getHours() - DAILY_TELEGRAM_HOUR) * 60 + now.getMinutes();
-  return minutesSince10 >= MOBILE_SEND_DELAY_MINUTES;
+  return elapsed >= MOBILE_SEND_DELAY_MINUTES;
 }
 
 /**

@@ -1033,12 +1033,13 @@ MORNING_DAILY_SCRIPT = os.path.join(
 
 
 def run_morning_daily_reports_step(dry_run=False):
-    """Run the 10:00 AM Node sender for Reports 1, 2, 3 (due, VIP, late).
+    """Run the 10:45 AM Node sender for Reports 1, 2, 3 (due, VIP, late).
 
-    Runs once per day at/after 10:00 AM on the work PC using watcher_telegram.json
-    and shared Firestore ai_settings/telegram_sent (browser 10:15+ stays fallback).
+    Runs once per day at/after 10:45 AM on the work PC using watcher_telegram.json
+    and shared Firestore ai_settings/telegram_sent (browser 11:00+ stays fallback).
     """
-    if not dry_run and datetime.now().hour < 10:
+    now = datetime.now()
+    if not dry_run and (now.hour, now.minute) < (10, 45):
         return True
     if not dry_run and load_watcher_telegram_config() is None:
         return True
