@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-10",
-  "generatedAt": "2026-12-10T15:28:43.751858",
+  "generatedAt": "2026-12-10T15:29:51.348946",
   "weekStart": "2026-12-09",
   "weekEnd": "2026-12-15",
   "weeklyGoal": 4000000,
@@ -3760,7 +3760,7 @@
     {
       "customerName": "مزرعة الصفا - كوم ابو راضي",
       "currentBalance": 18200.0,
-      "dueDate": "2026-06-25",
+      "dueDate": "2026-12-10",
       "notes": "وقبل العيد بأسبوع تصفية الحساب.",
       "isActive2026": true,
       "isKhalis": false,
@@ -5278,20 +5278,6 @@
       "index": 12
     },
     {
-      "customerName": "مزرعة الصفا - كوم ابو راضي",
-      "normalizedName": "مزرعه الصفا كوم ابو راضي",
-      "currentBalance": 18200.0,
-      "expectedAmount": 18200.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-06-25",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 18200.0,
-      "notes": "وقبل العيد بأسبوع تصفية الحساب.",
-      "isPinned": false,
-      "index": 13
-    },
-    {
       "customerName": "محمد رمضان (فانوس)",
       "normalizedName": "محمد رمضان فانوس",
       "currentBalance": 20800.0,
@@ -5303,7 +5289,7 @@
       "remaining": 20800.0,
       "notes": "السبت 24/10/2026",
       "isPinned": false,
-      "index": 14
+      "index": 13
     },
     {
       "customerName": "حمدي عبد الحميد(سيلا)",
@@ -5317,7 +5303,7 @@
       "remaining": 78510.0,
       "notes": "مطالبة ب استمرار",
       "isPinned": false,
-      "index": 15
+      "index": 14
     },
     {
       "customerName": "محمود عباس (القطوري)",
@@ -5331,7 +5317,7 @@
       "remaining": 7325.0,
       "notes": "المرة الجاية هصفي  مش هيبقي تاني",
       "isPinned": false,
-      "index": 16
+      "index": 15
     },
     {
       "customerName": "احمد فرحات عبد الحميد (منشأة دمو)",
@@ -5345,7 +5331,7 @@
       "remaining": 325000.0,
       "notes": "من الثلاثاء للخميس حسابه هيكون صفر",
       "isPinned": false,
-      "index": 17
+      "index": 16
     },
     {
       "customerName": "مجدي محمد عبد العال",
@@ -5359,7 +5345,7 @@
       "remaining": 1838045.0,
       "notes": "مجدي محمد عبدالعال يوم الخميس  3/12/2026",
       "isPinned": false,
-      "index": 18
+      "index": 17
     },
     {
       "customerName": "احمد عيد (مزرعة الدولية) كوم ابور راضي",
@@ -5373,7 +5359,7 @@
       "remaining": 8690.0,
       "notes": "",
       "isPinned": false,
-      "index": 19
+      "index": 18
     },
     {
       "customerName": "مفرح سيد فهيم",
@@ -5387,7 +5373,7 @@
       "remaining": 157770.0,
       "notes": "مفرح يوم الاثنين  10/11/2026",
       "isPinned": false,
-      "index": 20
+      "index": 19
     },
     {
       "customerName": "محمود صالح عبد العاطي",
@@ -5401,7 +5387,7 @@
       "remaining": 19000.0,
       "notes": "والفلوس هيجي يوم الأحد يسدد  6/12/2026",
       "isPinned": false,
-      "index": 21
+      "index": 20
     },
     {
       "customerName": "حسن محمد حسن(الحطي وحيد كامل)",
@@ -5415,7 +5401,7 @@
       "remaining": 30465.0,
       "notes": "",
       "isPinned": false,
-      "index": 22
+      "index": 21
     },
     {
       "customerName": "راضي عبدالفتاح (اللاطة)",
@@ -5429,7 +5415,7 @@
       "remaining": 711340.0,
       "notes": "الاربعاء 9/12/2026",
       "isPinned": false,
-      "index": 23
+      "index": 22
     },
     {
       "customerName": "عثمان ربيع _قيصر",
@@ -5443,7 +5429,7 @@
       "remaining": 266985.0,
       "notes": "عثمان ربيع هياخد اخر علفه ويبيع",
       "isPinned": false,
-      "index": 24
+      "index": 23
     },
     {
       "customerName": "محمود اسماعيل",
@@ -5457,7 +5443,7 @@
       "remaining": 60250.0,
       "notes": "باقي الفاتورة يوم الخميس 26/11/2026",
       "isPinned": false,
-      "index": 25
+      "index": 24
     },
     {
       "customerName": "مجدي سيد عدالرحمن - الهداهده",
@@ -5471,7 +5457,7 @@
       "remaining": 21525.0,
       "notes": "عيد الاضحى ودوفعات ان وجد",
       "isPinned": false,
-      "index": 26
+      "index": 25
     },
     {
       "customerName": "حماده ابو خضره سيلا",
@@ -5485,7 +5471,7 @@
       "remaining": 1350635.0,
       "notes": "بكرا 10/12/2026",
       "isPinned": false,
-      "index": 27
+      "index": 26
     },
     {
       "customerName": "نصر لملوم",
@@ -5498,6 +5484,20 @@
       "status": "لم يسدد",
       "remaining": 38620.0,
       "notes": "نصر لملوم لسه ما جهزش وهيكلم الحاج",
+      "isPinned": false,
+      "index": 27
+    },
+    {
+      "customerName": "مزرعة الصفا - كوم ابو راضي",
+      "normalizedName": "مزرعه الصفا كوم ابو راضي",
+      "currentBalance": 18200.0,
+      "expectedAmount": 18200.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-10",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 18200.0,
+      "notes": "وقبل العيد بأسبوع تصفية الحساب.",
       "isPinned": false,
       "index": 28
     },
