@@ -1,12 +1,12 @@
 {
   "reportDate": "2026-12-10",
-  "generatedAt": "2026-12-10T16:48:30.459454",
+  "generatedAt": "2026-12-10T16:51:14.610900",
   "weekStart": "2026-12-09",
   "weekEnd": "2026-12-15",
   "weeklyGoal": 4000000,
   "totalExpected": 9248735.65,
   "totalCollected": 0.0,
-  "customerCount": 58,
+  "customerCount": 59,
   "remainingToTarget": 4000000.0,
   "collectionRate": 0.0,
   "masterCustomerNames": [
@@ -5127,6 +5127,20 @@
       "description": "نقدي",
       "type": "كاش",
       "date": "2026-12-10"
+    },
+    {
+      "receipt": "live_2026-12-10_12",
+      "amount": 400000.0,
+      "description": "المزرعة",
+      "type": "ب مصر",
+      "date": "2026-12-10"
+    },
+    {
+      "receipt": "live_2026-12-10_13",
+      "amount": 900.0,
+      "description": "مزرعة طيبة",
+      "type": "زراعي",
+      "date": "2026-12-10"
     }
   ],
   "customers": [
@@ -5941,6 +5955,20 @@
       "notes": "عدلي عبد الهادي بكره  7/12/2026",
       "isPinned": false,
       "index": 58
+    },
+    {
+      "customerName": "المزرعه",
+      "normalizedName": "المزرعه",
+      "currentBalance": 3907532.499996001,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2027-02-16",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "خارج برنامج التحصيل (أ علي منير)",
+      "isPinned": false,
+      "index": 59
     }
   ]
 }
