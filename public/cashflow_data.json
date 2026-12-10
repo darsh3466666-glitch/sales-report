@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-10",
-  "generatedAt": "2026-12-10T17:06:14.360762",
+  "generatedAt": "2026-12-10T17:08:50.531763",
   "weekStart": "2026-12-09",
   "weekEnd": "2026-12-15",
   "weeklyGoal": 4000000,
@@ -5116,30 +5116,51 @@
     },
     {
       "receipt": "live_2026-12-10_10",
+      "amount": 10000.0,
+      "description": "عيد احمد عبد الفتاح(ابو السعود)",
+      "type": "اتصالات كاش",
+      "date": "2026-12-10"
+    },
+    {
+      "receipt": "live_2026-12-10_11",
       "amount": 870.0,
       "description": "نقدي",
       "type": "كاش",
       "date": "2026-12-10"
     },
     {
-      "receipt": "live_2026-12-10_11",
+      "receipt": "live_2026-12-10_12",
       "amount": 500.0,
       "description": "نقدي",
       "type": "كاش",
       "date": "2026-12-10"
     },
     {
-      "receipt": "live_2026-12-10_12",
+      "receipt": "live_2026-12-10_13",
       "amount": 400000.0,
       "description": "المزرعة",
       "type": "ب مصر",
       "date": "2026-12-10"
     },
     {
-      "receipt": "live_2026-12-10_13",
+      "receipt": "live_2026-12-10_14",
       "amount": 900.0,
       "description": "مزرعة طيبة",
       "type": "زراعي",
+      "date": "2026-12-10"
+    },
+    {
+      "receipt": "live_2026-12-10_15",
+      "amount": 20000.0,
+      "description": "عيد احمد عبد الفتاح(ابو السعود)",
+      "type": "فودا",
+      "date": "2026-12-10"
+    },
+    {
+      "receipt": "live_2026-12-10_16",
+      "amount": 18560.0,
+      "description": "عميل نقدى",
+      "type": "الحاج منير",
       "date": "2026-12-10"
     }
   ],
