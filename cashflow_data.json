@@ -1,12 +1,12 @@
 {
   "reportDate": "2026-12-10",
-  "generatedAt": "2026-12-10T12:35:56.815015",
+  "generatedAt": "2026-12-10T12:36:42.860273",
   "weekStart": "2026-12-09",
   "weekEnd": "2026-12-15",
   "weeklyGoal": 4000000,
-  "totalExpected": 9119835.65,
+  "totalExpected": 9248735.65,
   "totalCollected": 0.0,
-  "customerCount": 56,
+  "customerCount": 57,
   "remainingToTarget": 4000000.0,
   "collectionRate": 0.0,
   "masterCustomerNames": [
@@ -4660,8 +4660,8 @@
     {
       "customerName": "الحاج/ عمرو صلاح الكومي",
       "currentBalance": 128900.0,
-      "dueDate": "2026-12-26",
-      "notes": "لما يطلب تاني",
+      "dueDate": "2026-12-13",
+      "notes": "الاحد 13/12",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -5677,6 +5677,20 @@
       "index": 43
     },
     {
+      "customerName": "الحاج/ عمرو صلاح الكومي",
+      "normalizedName": "الحاج عمرو صلاح الكومي",
+      "currentBalance": 128900.0,
+      "expectedAmount": 128900.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-13",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 128900.0,
+      "notes": "الاحد 13/12",
+      "isPinned": false,
+      "index": 44
+    },
+    {
       "customerName": "طارق ايوب (باديه فارم)",
       "normalizedName": "طارق ايوب باديه فارم",
       "currentBalance": 29105.0,
@@ -5688,7 +5702,7 @@
       "remaining": 29105.0,
       "notes": "إن شاء الله يوم الاحد 13/12/2026",
       "isPinned": false,
-      "index": 44
+      "index": 45
     },
     {
       "customerName": "عبد الرحمن علي - مصطفى الصعيدي",
@@ -5702,7 +5716,7 @@
       "remaining": 80580.0,
       "notes": "اسبوع اجي اخد علف ويجيب فلوس 3 شهور قبل رمضان  تصفية الحساب",
       "isPinned": false,
-      "index": 45
+      "index": 46
     },
     {
       "customerName": "فارس ماهر",
@@ -5716,7 +5730,7 @@
       "remaining": 65785.0,
       "notes": "",
       "isPinned": false,
-      "index": 46
+      "index": 47
     },
     {
       "customerName": "سلطان غزال (الهداهدة)",
@@ -5730,7 +5744,7 @@
       "remaining": 8685.0,
       "notes": "",
       "isPinned": false,
-      "index": 47
+      "index": 48
     },
     {
       "customerName": "سيد محمد عبود - قيصر",
@@ -5744,7 +5758,7 @@
       "remaining": 620885.0,
       "notes": "",
       "isPinned": false,
-      "index": 48
+      "index": 49
     },
     {
       "customerName": "علاء عدلي عبدالمعبود قيصر",
@@ -5758,7 +5772,7 @@
       "remaining": 86440.0,
       "notes": "تحصيل 28 الف قديم قال شهر وهسدهم",
       "isPinned": false,
-      "index": 49
+      "index": 50
     },
     {
       "customerName": "عادل جمعه - البيضاء",
@@ -5772,7 +5786,7 @@
       "remaining": 44080.0,
       "notes": "لو مسحبش خلال شهر طالبه ودورته مش شغالة",
       "isPinned": false,
-      "index": 50
+      "index": 51
     },
     {
       "customerName": "محمود ابو زيد - الهداهده",
@@ -5786,7 +5800,7 @@
       "remaining": 27475.0,
       "notes": "شهر ويبيع وصل 16 الف",
       "isPinned": false,
-      "index": 51
+      "index": 52
     },
     {
       "customerName": "ايمن علي حسن",
@@ -5800,7 +5814,7 @@
       "remaining": 13500.0,
       "notes": "",
       "isPinned": false,
-      "index": 52
+      "index": 53
     },
     {
       "customerName": "جمعه محمد عبد الحميد (سرسنا)",
@@ -5814,7 +5828,7 @@
       "remaining": 6200.0,
       "notes": "جمعه محمد سرسنا يوم الثلاثاء   24/11/2026",
       "isPinned": false,
-      "index": 53
+      "index": 54
     },
     {
       "customerName": "الحاج /شريف الديب - البحيرة",
@@ -5828,7 +5842,7 @@
       "remaining": 0.0,
       "notes": "كل ١٥ يوم هيحول 50 الف من العلف اللي هياخده  اتصال من مصطفى",
       "isPinned": false,
-      "index": 54
+      "index": 55
     },
     {
       "customerName": "توفيق محمد (نجع العرب)",
@@ -5842,7 +5856,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 55
+      "index": 56
     },
     {
       "customerName": "عدلي عبدالهادي (ابو شويقي)",
@@ -5856,7 +5870,7 @@
       "remaining": 0.0,
       "notes": "عدلي عبد الهادي بكره  7/12/2026",
       "isPinned": false,
-      "index": 56
+      "index": 57
     }
   ]
 }
