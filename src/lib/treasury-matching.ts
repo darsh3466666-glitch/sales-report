@@ -562,13 +562,15 @@ function allTokensCovered(
 }
 
 /**
- * Resolve a sales-history customer name to their current Master_Data balance
- * (exact normalized match first, then alias resolution & coverage-guarded flexible match).
+ * Resolve a sales-history customer name to their current Master_Data record
+ * (exact normalized match first, then alias resolution, coverage-guarded
+ * flexible match, and finally unique base-name match when only the
+ * parenthetical/branch qualifier changed in Master_Data).
  */
-export function resolveMasterBalance(
+export function resolveMasterCustomerMatch(
   customerName: string,
   cashflow: unknown,
-): number | undefined {
+): { name: string; balance: number } | undefined {
   const canonical = resolveCustomerIdentity(customerName);
   const norm = normalizeArabicName(canonical);
   if (!norm) return undefined;
@@ -584,14 +586,14 @@ export function resolveMasterBalance(
     if (!name) continue;
     const mcNorm = normalizeArabicName(resolveCustomerIdentity(name));
     const bal = Number((mc as { currentBalance?: unknown })?.currentBalance) || 0;
-    if (mcNorm === norm) return bal;
+    if (mcNorm === norm) return { name, balance: bal };
     entries.push({ name, norm: mcNorm, balance: bal });
   }
 
   const salesTokens = coreNameTokens(canonical);
   if (salesTokens.length === 0) return undefined;
 
-  const cands: { balance: number; score: number; tokenCount: number }[] = [];
+  const cands: { name: string; balance: number; score: number; tokenCount: number }[] = [];
   for (const e of entries) {
     const score = Math.max(
       scoreTreasuryMatch(canonical, e.name),
@@ -601,16 +603,45 @@ export function resolveMasterBalance(
     const masterTokens = coreNameTokens(e.name);
     if (masterTokens.length === 0) continue;
     if (!allTokensCovered(masterTokens, salesTokens)) continue;
-    cands.push({ balance: e.balance, score, tokenCount: masterTokens.length });
+    cands.push({ name: e.name, balance: e.balance, score, tokenCount: masterTokens.length });
   }
-  if (cands.length === 0) return undefined;
-  cands.sort((a, b) => b.score - a.score || b.tokenCount - a.tokenCount);
-  const top = cands[0]!;
-  const tied = cands.filter(
-    (c) => c.score === top.score && c.tokenCount === top.tokenCount,
-  );
-  if (tied.length > 1 && new Set(tied.map((c) => c.balance)).size > 1) {
-    return undefined;
+  if (cands.length > 0) {
+    cands.sort((a, b) => b.score - a.score || b.tokenCount - a.tokenCount);
+    const top = cands[0]!;
+    const tied = cands.filter(
+      (c) => c.score === top.score && c.tokenCount === top.tokenCount,
+    );
+    if (tied.length > 1 && new Set(tied.map((c) => c.balance)).size > 1) {
+      return undefined;
+    }
+    return { name: top.name, balance: top.balance };
   }
-  return top.balance;
+
+  // Fallback: if only the parenthetical/dash qualifier changed in Master_Data
+  // (e.g. "محمد خالد قرني(صالح مسعود)" -> "محمد خالد قرني(خليفه يونس)"),
+  // match ONLY when Master_Data has a single unambiguous customer with that base name.
+  const baseNorm = normalizeArabicName(cleanCustomerMatchingName(canonical));
+  const baseTokens = baseNorm.split(" ").filter((w) => w.length >= 2);
+  if (baseTokens.length >= 2) {
+    const baseMatches = entries.filter(
+      (e) => normalizeArabicName(cleanCustomerMatchingName(e.name)) === baseNorm,
+    );
+    if (baseMatches.length === 1) {
+      const m = baseMatches[0]!;
+      return { name: m.name, balance: m.balance };
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * Resolve a sales-history customer name to their current Master_Data balance
+ * (exact normalized match first, then alias resolution & coverage-guarded flexible match).
+ */
+export function resolveMasterBalance(
+  customerName: string,
+  cashflow: unknown,
+): number | undefined {
+  return resolveMasterCustomerMatch(customerName, cashflow)?.balance;
 }

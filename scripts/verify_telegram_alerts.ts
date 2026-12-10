@@ -309,9 +309,20 @@ check(
   `got ${resolveMasterBalance("ايمن منصور البحيرة(ياسر عبدالصمد)", cashflow)}`,
 );
 check(
-  "resolveMasterBalance: محمد خالد قرني does NOT resolve to محمد خالد (الغمري) — wrong branch guard",
-  resolveMasterBalance("محمد خالد قرني(صالح مسعود)", cashflow) === undefined,
+  "resolveMasterBalance: محمد خالد قرني does NOT resolve to محمد خالد (الغمري) when absent — wrong branch guard",
+  resolveMasterBalance("محمد خالد قرني(صالح مسعود)", {
+    masterCustomers: [{ customerName: "محمد خالد (الغمري)", currentBalance: 5000 }],
+  }) === undefined,
+);
+check(
+  "resolveMasterBalance: unique base-name resolves محمد خالد قرني(صالح مسعود) → خليفه يونس (0)",
+  resolveMasterBalance("محمد خالد قرني(صالح مسعود)", cashflow) === 0,
   `got ${resolveMasterBalance("محمد خالد قرني(صالح مسعود)", cashflow)}`,
+);
+check(
+  "resolveMasterBalance: ambiguous multi-branch base-name (توفيق محمد) → undefined",
+  resolveMasterBalance("توفيق محمد (فرع غير موجود)", cashflow) === undefined,
+  `got ${resolveMasterBalance("توفيق محمد (فرع غير موجود)", cashflow)}`,
 );
 check(
   "resolveMasterBalance: محمد حماد قرني does NOT resolve to سامي قرني — wrong first-name guard",

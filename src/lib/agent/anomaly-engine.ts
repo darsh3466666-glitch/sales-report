@@ -13,6 +13,7 @@ import {
 import {
   resolveCustomerIdentity,
   resolveMasterBalance,
+  resolveMasterCustomerMatch,
 } from "../treasury-matching";
 
 export const LATE_MIN_HISTORICAL_SALES = 10_000;
@@ -1003,7 +1004,9 @@ export function scanSalesPricingAndCreditAnomalies(
       ) {
         continue;
       }
-      const custName = resolveCustomerIdentity(rawCustName);
+      const baseCustName = resolveCustomerIdentity(rawCustName);
+      const masterMatch = resolveMasterCustomerMatch(baseCustName, cashflowData);
+      const custName = masterMatch ? masterMatch.name : baseCustName;
       const norm = normalizeArabicName(custName);
       if (!norm) continue;
       const salesAmount = Number(c?.sales_amount) || 0;

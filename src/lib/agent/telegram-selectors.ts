@@ -72,6 +72,7 @@ import {
   isCashNorm,
   resolveCustomerIdentity,
   resolveMasterBalance,
+  resolveMasterCustomerMatch,
 } from "../treasury-matching";
 
 export { FLEXIBLE_MASTER_MIN_SCORE, resolveMasterBalance };
@@ -224,7 +225,9 @@ export function selectVipStoppedCustomers(
       ).trim();
       if (!rawName) continue;
       if (isExcludedCustomer(rawName)) continue;
-      const name = resolveCustomerIdentity(rawName);
+      const baseName = resolveCustomerIdentity(rawName);
+      const masterMatch = resolveMasterCustomerMatch(baseName, input.cashflow);
+      const name = masterMatch ? masterMatch.name : baseName;
       if (isCashNorm(normalizeArabicName(name))) continue;
       const norm = normalizeArabicName(name);
       if (!norm) continue;
