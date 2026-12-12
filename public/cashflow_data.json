@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-12",
-  "generatedAt": "2026-12-12T15:56:45.658107",
+  "generatedAt": "2026-12-12T18:17:53.888591",
   "weekStart": "2026-12-09",
   "weekEnd": "2026-12-15",
   "weeklyGoal": 4000000,
@@ -5279,6 +5279,27 @@
       "receipt": "live_2026-12-12_16",
       "amount": 9000.0,
       "description": "جمعه محمد عزوز(العياط)",
+      "type": "كاش",
+      "date": "2026-12-12"
+    },
+    {
+      "receipt": "live_2026-12-12_17",
+      "amount": 2550.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-12"
+    },
+    {
+      "receipt": "live_2026-12-12_18",
+      "amount": 2620.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-12"
+    },
+    {
+      "receipt": "live_2026-12-12_19",
+      "amount": 790.0,
+      "description": "نقدي",
       "type": "كاش",
       "date": "2026-12-12"
     }
