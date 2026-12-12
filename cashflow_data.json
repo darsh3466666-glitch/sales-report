@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-12",
-  "generatedAt": "2026-12-12T12:46:23.116576",
+  "generatedAt": "2026-12-12T12:48:20.737684",
   "weekStart": "2026-12-09",
   "weekEnd": "2026-12-15",
   "weeklyGoal": 4000000,
@@ -4966,7 +4966,7 @@
     {
       "customerName": "محمد سلومه عبد العزيز (مرعب)",
       "currentBalance": 2950.0,
-      "dueDate": "",
+      "dueDate": "2026-12-12",
       "notes": "",
       "isActive2026": false,
       "isKhalis": false,
