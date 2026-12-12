@@ -138,11 +138,14 @@ export function buildSalesDigest(
               Math.round((Number(c.outstanding_amount) || 0) * 100) / 100,
           }));
 
-  const priceAnomalies = scanSalesPricingAndCreditAnomalies(
-    reports,
-    context.datasets?.liveCashflow ?? context.datasets?.cashflow,
-    context.pricingConfig || DEFAULT_PRICE_RANGE_CONFIG,
-  ).filter(
+  const rawSalesAnomalies = Array.isArray(context.precomputedAnomalies)
+    ? context.precomputedAnomalies
+    : scanSalesPricingAndCreditAnomalies(
+        reports,
+        context.datasets?.liveCashflow ?? context.datasets?.cashflow,
+        context.pricingConfig || DEFAULT_PRICE_RANGE_CONFIG,
+      );
+  const priceAnomalies = rawSalesAnomalies.filter(
     (a) =>
       (a.category === "price_deviation" ||
         a.category === "unit_error" ||

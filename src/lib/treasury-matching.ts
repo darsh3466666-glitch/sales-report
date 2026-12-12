@@ -561,6 +561,72 @@ function allTokensCovered(
   );
 }
 
+interface MasterEntry {
+  name: string;
+  norm: string;
+  baseNorm: string;
+  balance: number;
+  tokens: string[];
+}
+
+interface MasterCustomersIndex {
+  length: number;
+  entries: MasterEntry[];
+  byNorm: Map<string, MasterEntry>;
+  byBaseNorm: Map<string, MasterEntry[]>;
+  queryCache: Map<string, { name: string; balance: number } | null>;
+}
+
+const masterIndexCache = new WeakMap<object, MasterCustomersIndex>();
+
+function getMasterCustomersIndex(list: unknown[]): MasterCustomersIndex {
+  const cached = masterIndexCache.get(list);
+  if (cached && cached.length === list.length) {
+    return cached;
+  }
+
+  const entries: MasterEntry[] = [];
+  const byNorm = new Map<string, MasterEntry>();
+  const byBaseNorm = new Map<string, MasterEntry[]>();
+
+  for (const mc of list) {
+    const name = String(
+      (mc as { customerName?: unknown })?.customerName || "",
+    ).trim();
+    if (!name) continue;
+    const canonicalName = resolveCustomerIdentity(name);
+    const mcNorm = normalizeArabicName(canonicalName);
+    const bal = Number((mc as { currentBalance?: unknown })?.currentBalance) || 0;
+    const baseNorm = normalizeArabicName(cleanCustomerMatchingName(canonicalName));
+    const entry: MasterEntry = {
+      name,
+      norm: mcNorm,
+      baseNorm,
+      balance: bal,
+      tokens: coreNameTokens(name),
+    };
+    entries.push(entry);
+    if (mcNorm && !byNorm.has(mcNorm)) {
+      byNorm.set(mcNorm, entry);
+    }
+    if (baseNorm) {
+      const arr = byBaseNorm.get(baseNorm);
+      if (arr) arr.push(entry);
+      else byBaseNorm.set(baseNorm, [entry]);
+    }
+  }
+
+  const index: MasterCustomersIndex = {
+    length: list.length,
+    entries,
+    byNorm,
+    byBaseNorm,
+    queryCache: new Map(),
+  };
+  masterIndexCache.set(list, index);
+  return index;
+}
+
 /**
  * Resolve a sales-history customer name to their current Master_Data record
  * (exact normalized match first, then alias resolution, coverage-guarded
@@ -578,32 +644,31 @@ export function resolveMasterCustomerMatch(
   const list = (cashflow as { masterCustomers?: unknown })?.masterCustomers;
   if (!Array.isArray(list) || list.length === 0) return undefined;
 
-  const entries: { name: string; norm: string; balance: number }[] = [];
-  for (const mc of list) {
-    const name = String(
-      (mc as { customerName?: unknown })?.customerName || "",
-    ).trim();
-    if (!name) continue;
-    const mcNorm = normalizeArabicName(resolveCustomerIdentity(name));
-    const bal = Number((mc as { currentBalance?: unknown })?.currentBalance) || 0;
-    if (mcNorm === norm) return { name, balance: bal };
-    entries.push({ name, norm: mcNorm, balance: bal });
+  const index = getMasterCustomersIndex(list);
+  const exact = index.byNorm.get(norm);
+  if (exact) return { name: exact.name, balance: exact.balance };
+
+  const cacheKey = `${norm}\0${canonical}`;
+  if (index.queryCache.has(cacheKey)) {
+    return index.queryCache.get(cacheKey) ?? undefined;
   }
 
   const salesTokens = coreNameTokens(canonical);
-  if (salesTokens.length === 0) return undefined;
+  if (salesTokens.length === 0) {
+    index.queryCache.set(cacheKey, null);
+    return undefined;
+  }
 
   const cands: { name: string; balance: number; score: number; tokenCount: number }[] = [];
-  for (const e of entries) {
+  for (const e of index.entries) {
     const score = Math.max(
       scoreTreasuryMatch(canonical, e.name),
       scoreTreasuryMatch(e.name, canonical),
     );
     if (score < FLEXIBLE_MASTER_MIN_SCORE) continue;
-    const masterTokens = coreNameTokens(e.name);
-    if (masterTokens.length === 0) continue;
-    if (!allTokensCovered(masterTokens, salesTokens)) continue;
-    cands.push({ name: e.name, balance: e.balance, score, tokenCount: masterTokens.length });
+    if (e.tokens.length === 0) continue;
+    if (!allTokensCovered(e.tokens, salesTokens)) continue;
+    cands.push({ name: e.name, balance: e.balance, score, tokenCount: e.tokens.length });
   }
   if (cands.length > 0) {
     cands.sort((a, b) => b.score - a.score || b.tokenCount - a.tokenCount);
@@ -612,9 +677,12 @@ export function resolveMasterCustomerMatch(
       (c) => c.score === top.score && c.tokenCount === top.tokenCount,
     );
     if (tied.length > 1 && new Set(tied.map((c) => c.balance)).size > 1) {
+      index.queryCache.set(cacheKey, null);
       return undefined;
     }
-    return { name: top.name, balance: top.balance };
+    const res = { name: top.name, balance: top.balance };
+    index.queryCache.set(cacheKey, res);
+    return res;
   }
 
   // Fallback: if only the parenthetical/dash qualifier changed in Master_Data
@@ -623,15 +691,16 @@ export function resolveMasterCustomerMatch(
   const baseNorm = normalizeArabicName(cleanCustomerMatchingName(canonical));
   const baseTokens = baseNorm.split(" ").filter((w) => w.length >= 2);
   if (baseTokens.length >= 2) {
-    const baseMatches = entries.filter(
-      (e) => normalizeArabicName(cleanCustomerMatchingName(e.name)) === baseNorm,
-    );
-    if (baseMatches.length === 1) {
+    const baseMatches = index.byBaseNorm.get(baseNorm);
+    if (baseMatches && baseMatches.length === 1) {
       const m = baseMatches[0]!;
-      return { name: m.name, balance: m.balance };
+      const res = { name: m.name, balance: m.balance };
+      index.queryCache.set(cacheKey, res);
+      return res;
     }
   }
 
+  index.queryCache.set(cacheKey, null);
   return undefined;
 }
 

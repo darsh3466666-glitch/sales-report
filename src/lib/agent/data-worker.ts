@@ -185,9 +185,14 @@ export function createAgentWorkerEngine(options?: {
     let cashflowDigest: CompactContextDigest["cashflow"] | undefined;
     let inventoryDigest: CompactContextDigest["inventory"] | undefined;
 
+    const digestCtx: AgentToolContext = {
+      ...ctx,
+      precomputedAnomalies: anomalies,
+    };
+
     for (const adapter of adapters) {
       try {
-        const d = adapter.buildDigest(ctx);
+        const d = adapter.buildDigest(digestCtx);
         if (!d) continue;
         if (adapter.id === "sales") {
           salesDigest = d as unknown as CompactContextDigest["sales"];
@@ -324,31 +329,53 @@ export function createAgentWorkerEngine(options?: {
   async function updateSettings(
     payload?: WorkerSettingsPayload,
   ): Promise<void> {
+    let needsRecompute = false;
     if (payload?.pricingConfig) {
       pricingConfig = payload.pricingConfig;
+      needsRecompute = true;
     }
     if (payload?.alertAcks) {
       alertAcks = payload.alertAcks;
+      needsRecompute = true;
     }
     if (payload?.cashflowGoalOverride !== undefined) {
       cashflowGoalOverride = payload.cashflowGoalOverride;
+      needsRecompute = true;
     }
     if (Array.isArray(payload?.longMemory)) {
       longMemory = payload.longMemory;
+      needsRecompute = true;
     }
     if (payload && "activeSection" in payload) {
       activeSection = payload.activeSection;
+      if (hasLoadedOnce) {
+        digest = {
+          ...digest,
+          ...(activeSection ? { activeSection } : { activeSection: undefined }),
+        };
+        if (!activeSection) delete digest.activeSection;
+      }
     }
     if (payload && "selectedReportDate" in payload) {
       selectedReportDate = payload.selectedReportDate;
+      if (hasLoadedOnce) {
+        digest = {
+          ...digest,
+          ...(selectedReportDate
+            ? { selectedReportDate }
+            : { selectedReportDate: undefined }),
+        };
+        if (!selectedReportDate) delete digest.selectedReportDate;
+      }
     }
     if (payload && "liveCashflow" in payload) {
       liveCashflowSummary = payload.liveCashflow;
       if (hasLoadedOnce) {
         datasets = { ...datasets, liveCashflow: payload.liveCashflow };
       }
+      needsRecompute = true;
     }
-    if (hasLoadedOnce) {
+    if (hasLoadedOnce && needsRecompute) {
       await recompute();
     }
   }

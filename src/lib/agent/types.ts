@@ -470,6 +470,11 @@ export interface AgentToolContext {
    * eval harness passes it directly. Absent = no facts known.
    */
   longMemory?: import("./long-memory").LongMemoryFact[];
+  /**
+   * Optional precomputed anomalies passed from the worker recompute loop
+   * so buildDigest avoids re-running expensive anomaly scans.
+   */
+  precomputedAnomalies?: AgentAnomaly[];
 }
 
 export interface AgentToolDefinition {
