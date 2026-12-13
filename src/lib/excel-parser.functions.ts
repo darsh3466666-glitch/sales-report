@@ -43,6 +43,7 @@ const InputSchema = z.object({
   haliB64: z.string().optional(),
   sabeqB64: z.string().optional(),
   existingReports: z.array(z.any()).optional(),
+  skipSave: z.boolean().optional(),
 });
 
 function num(v: unknown): number {
@@ -1502,7 +1503,9 @@ export async function parseAndImportReport(args: { data: any }) {
     }
   }
 
-  const reportId = await saveLocalReport(reportPayload);
+  const reportId = data.skipSave
+    ? reportPayload.report.id || reportDate
+    : await saveLocalReport(reportPayload);
 
   const updatedReports = [
     reportPayload,
