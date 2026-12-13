@@ -62,6 +62,8 @@ ALERTS_COMPUTE_SCRIPT = os.path.join(
 SALES_WATCHED_FILES = [
     r'D:\Mostafa Ibrahim\شيت تحصيل.xlsm',
     r'D:\Mostafa Ibrahim\بيان اسعار فواتير اليوم\فواتير اليوم.xlsx',
+    r'D:\Mostafa Ibrahim\التقارير اليومية\اجمالي عملاء حالي.xlsx',
+    r'D:\Mostafa Ibrahim\التقارير اليومية\اجمالي عملاء سابق.xlsx',
     r'D:\Mostafa Ibrahim\جرد يومي\تقارير  ارصدة المخازن.xlsx',
     r'D:\Mostafa Ibrahim\جرد يومي\تقرير حركة الاصناف تفصيلي .xlsx',
     r'D:\Mostafa Ibrahim\جرد يومي\تقرير حركة الاصناف تفصيلي.xlsx',

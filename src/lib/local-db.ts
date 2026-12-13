@@ -127,12 +127,14 @@ export async function getLocalReports() {
           const userVal = customBalances[date] ?? customBalances[id];
           if (userVal !== undefined) {
             item.report.opening_balance = userVal;
-            item.report.total_receivables =
-              userVal +
-              (item.report.total_sales || 0) -
-              (item.report.total_receipts_qabd ??
-                item.report.total_collected ??
-                0);
+            if (item.report.receivables_source !== "ezees_hali") {
+              item.report.total_receivables =
+                userVal +
+                (item.report.total_sales || 0) -
+                (item.report.total_receipts_qabd ??
+                  item.report.total_collected ??
+                  0);
+            }
           }
         } catch (e) {}
 

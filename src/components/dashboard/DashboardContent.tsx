@@ -46,6 +46,24 @@ export interface DashData {
     average_invoice: number;
     total_receivables: number;
     opening_balance: number;
+    receivables_source?: string;
+    receivables_unverified?: boolean;
+    receivables_status_reason?: string | null;
+    receivables_reconciliation?: {
+      expected_receivables: number;
+      actual_receivables: number;
+      diff: number;
+      discrepancies?: Array<{
+        code?: string;
+        customer_name: string;
+        prev_balance: number;
+        sales_amount: number;
+        qabd_amount: number;
+        expected_balance: number;
+        current_balance: number;
+        diff: number;
+      }>;
+    } | null;
     ai_summary: unknown;
   };
   customers: Array<{
@@ -247,6 +265,12 @@ export function DashboardContent({
 
   const getReportTotalDebt = (report: any) => {
     if (!report) return 0;
+    if (
+      typeof report.total_receivables === "number" &&
+      !Number.isNaN(report.total_receivables)
+    ) {
+      return report.total_receivables;
+    }
     return (
       (report.opening_balance || 0) +
       (report.total_sales || 0) -
@@ -539,6 +563,83 @@ export function DashboardContent({
         totalInvoicesCount={totalInvoicesCount}
         avgInvoiceValue={avgInvoiceValue}
       />
+
+      {r.receivables_unverified && (
+        <Card className="border border-border border-l-4 border-l-destructive bg-destructive/10 dark:bg-destructive/20 rounded-2xl overflow-hidden">
+          <CardContent className="p-4 flex items-start gap-3">
+            <AlertTriangle className="h-6 w-6 text-destructive shrink-0 mt-0.5" />
+            <div>
+              <h3 className="font-bold text-destructive">
+                تنبيه: المديونية النهائية غير مؤكدة
+              </h3>
+              <p className="text-sm text-foreground/90">
+                {r.receivables_status_reason ||
+                  "ملف «اجمالي عملاء حالي.xlsx» غير متوفر أو قديم — يرجى تحديث الملف وإعادة المزامنة."}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {r.receivables_reconciliation &&
+        Math.abs(r.receivables_reconciliation.diff || 0) > 0.01 && (
+          <Card className="border border-amber-500/40 border-l-4 border-l-amber-500 bg-amber-500/10 rounded-2xl overflow-hidden">
+            <CardContent className="p-4 flex items-start gap-3">
+              <AlertTriangle className="h-6 w-6 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div className="space-y-1 text-sm">
+                <h3 className="font-bold text-amber-700 dark:text-amber-300">
+                  تنبيه مراجعة المديونية (فرق معادلة اليوم:{" "}
+                  {Number(r.receivables_reconciliation.diff).toLocaleString(
+                    "en-US",
+                    { minimumFractionDigits: 2, maximumFractionDigits: 2 },
+                  )}{" "}
+                  ج.م)
+                </h3>
+                <p className="text-foreground/90">
+                  المديونية المعتمدة من «اجمالي عملاء حالي» (
+                  {Number(
+                    r.receivables_reconciliation.actual_receivables,
+                  ).toLocaleString("en-US", {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}{" "}
+                  ج.م) تختلف عن معادلة اليوم (
+                  {Number(
+                    r.receivables_reconciliation.expected_receivables,
+                  ).toLocaleString("en-US", {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}{" "}
+                  ج.م) بسبب حركات يوم إجازة أو إشعارات/تسويات خارج القبض.
+                </p>
+                {Array.isArray(r.receivables_reconciliation.discrepancies) &&
+                  r.receivables_reconciliation.discrepancies.length > 0 && (
+                    <ul className="list-disc list-inside text-xs text-foreground/80 pt-1 space-y-0.5">
+                      {r.receivables_reconciliation.discrepancies
+                        .slice(0, 8)
+                        .map((d: any, idx: number) => (
+                          <li key={idx}>
+                            <span className="font-semibold">
+                              {d.customer_name}
+                            </span>
+                            {d.code ? ` (${d.code})` : ""}: السابق{" "}
+                            {Number(d.prev_balance).toLocaleString("en-US")} ←
+                            الحالي{" "}
+                            {Number(d.current_balance).toLocaleString("en-US")}{" "}
+                            (فرق{" "}
+                            {Number(d.diff).toLocaleString("en-US", {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2,
+                            })}{" "}
+                            ج.م)
+                          </li>
+                        ))}
+                    </ul>
+                  )}
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
       <CustomerTable
         customers={data.customers}

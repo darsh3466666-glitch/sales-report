@@ -67,7 +67,9 @@ function resolveCustomerTone(
 export async function exportReportToExcel(data: ReportData): Promise<void> {
   const r = data.report;
   const totalDebt =
-    (r.opening_balance || 0) + (r.total_sales || 0) - (r.total_collected || 0);
+    typeof r.total_receivables === "number" && !Number.isNaN(r.total_receivables)
+      ? r.total_receivables
+      : (r.opening_balance || 0) + (r.total_sales || 0) - (r.total_collected || 0);
   const newCustomersCount = data.customers.filter((c) =>
     Boolean(c.is_new),
   ).length;

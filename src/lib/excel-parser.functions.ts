@@ -11,6 +11,8 @@ const InputSchema = z.object({
   isManual: z.boolean().optional(),
   inventoryB64: z.string().optional(),
   movementsB64: z.string().optional(),
+  haliB64: z.string().optional(),
+  sabeqB64: z.string().optional(),
   existingReports: z.array(z.any()).optional(),
 });
 
@@ -237,6 +239,141 @@ function findSheet(wb: XLSX.WorkBook, keywords: string[]): string | null {
   return null;
 }
 
+interface CustomerBalanceEntry {
+  code: string;
+  name: string;
+  normName: string;
+  balance: number;
+}
+
+interface ParsedCustomerBalanceWorkbook {
+  printDate: string | null;
+  totalBalance: number;
+  balancesByNorm: Map<string, number>;
+  entriesByNorm: Map<string, CustomerBalanceEntry>;
+  entries: CustomerBalanceEntry[];
+}
+
+function parseCustomerBalanceWorkbook(b64: string): ParsedCustomerBalanceWorkbook {
+  const wb = parseWorkbook(b64);
+  const sheetName =
+    findSheet(wb, ["تقرير حسابات العملاء", "العملاء"]) || wb.SheetNames[0];
+  const rows = sheetName ? sheetRows(wb, sheetName) : [];
+
+  let printDate: string | null = null;
+  for (let i = 0; i < Math.min(6, rows.length); i++) {
+    for (const cell of rows[i] || []) {
+      if (cell instanceof Date && !isNaN(cell.getTime())) {
+        printDate = cell.toISOString().slice(0, 10);
+        break;
+      }
+      const s = str(cell);
+      const m = s.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+      if (m) {
+        printDate = `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+        break;
+      }
+    }
+    if (printDate) break;
+  }
+
+  let headerRowIdx = 0;
+  for (let i = 0; i < Math.min(20, rows.length); i++) {
+    const row = rows[i] || [];
+    if (
+      row.some((cell) => {
+        const s = str(cell);
+        return (
+          s.includes("الاسم") ||
+          s.includes("اسم العميل") ||
+          s === "مدين" ||
+          s.includes("الرصيد")
+        );
+      })
+    ) {
+      headerRowIdx = i;
+      break;
+    }
+  }
+
+  const headers = rows[headerRowIdx] || [];
+  const codeCol = headers.findIndex((h) => str(h).includes("كود"));
+  let nameCol = headers.findIndex((h) => str(h).includes("اسم العميل"));
+  if (nameCol === -1) {
+    nameCol = headers.findIndex((h) => {
+      const s = str(h);
+      return (
+        (s.includes("الاسم") || s.includes("اسم") || s.includes("العميل")) &&
+        !s.includes("كود")
+      );
+    });
+  }
+  const debitCol = headers.findIndex((h) => str(h) === "مدين" || str(h).includes("مدين"));
+  const creditCol = headers.findIndex((h) => str(h) === "دائن" || str(h).includes("دائن"));
+  const balCol = headers.findIndex((h) => {
+    const s = str(h);
+    return s.includes("الرصيد") || s.includes("رصيد");
+  });
+
+  const balancesByNorm = new Map<string, number>();
+  const entriesByNorm = new Map<string, CustomerBalanceEntry>();
+  const entries: CustomerBalanceEntry[] = [];
+  let totalBalance = 0;
+
+  for (let i = headerRowIdx + 1; i < rows.length; i++) {
+    const row = rows[i];
+    if (!row || !Array.isArray(row)) continue;
+    const rawName = nameCol !== -1 ? str(row[nameCol]) : "";
+    if (
+      !rawName ||
+      rawName.length <= 1 ||
+      rawName.includes("إجمالي") ||
+      rawName.includes("اجمالي") ||
+      rawName.includes("المجموع")
+    ) {
+      continue;
+    }
+    const code = codeCol !== -1 ? str(row[codeCol]) : "";
+    const normName = normalizeArabicName(rawName);
+    if (!normName) continue;
+
+    let balance = 0;
+    if (debitCol !== -1 && creditCol !== -1) {
+      balance = num(row[debitCol]) - num(row[creditCol]);
+    } else if (balCol !== -1) {
+      balance = num(row[balCol]);
+    } else {
+      continue;
+    }
+
+    totalBalance += balance;
+    const prev = balancesByNorm.get(normName) ?? 0;
+    balancesByNorm.set(normName, prev + balance);
+
+    const existing = entriesByNorm.get(normName);
+    if (existing) {
+      existing.balance += balance;
+    } else {
+      const entry: CustomerBalanceEntry = {
+        code,
+        name: rawName,
+        normName,
+        balance,
+      };
+      entriesByNorm.set(normName, entry);
+      entries.push(entry);
+    }
+  }
+
+  return {
+    printDate,
+    totalBalance: Math.round(totalBalance * 100) / 100,
+    balancesByNorm,
+    entriesByNorm,
+    entries,
+  };
+}
+
 export async function parseAndImportReport(args: { data: any }) {
   const data = InputSchema.parse(args.data);
   const wb1 = parseWorkbook(data.collectionsB64);
@@ -316,7 +453,23 @@ export async function parseAndImportReport(args: { data: any }) {
 
   const masterNames = new Set<string>();
   const masterBalances = new Map<string, number>();
-  if (masterDataName) {
+  const haliResult = data.haliB64
+    ? parseCustomerBalanceWorkbook(data.haliB64)
+    : null;
+  const sabeqResult = data.sabeqB64
+    ? parseCustomerBalanceWorkbook(data.sabeqB64)
+    : null;
+
+  if (haliResult) {
+    for (const entry of haliResult.entries) {
+      registerCanonicalName(entry.name);
+      masterNames.add(entry.name);
+      for (const k of getCustomerLookupKeys(entry.name)) {
+        masterNames.add(k);
+      }
+      masterBalances.set(entry.normName, entry.balance);
+    }
+  } else if (masterDataName) {
     const masterRows = sheetRows(wb1, masterDataName);
 
     let nameIdx = 1;
@@ -388,7 +541,19 @@ export async function parseAndImportReport(args: { data: any }) {
   const sabeqBalances = new Map<string, number>();
   const sabeqNames = new Set<string>();
   let totalSabeqOpeningBalance = 0;
-  if (sabeqName) {
+  if (sabeqResult) {
+    totalSabeqOpeningBalance = sabeqResult.totalBalance;
+    for (const entry of sabeqResult.entries) {
+      registerCanonicalName(entry.name);
+      sabeqNames.add(entry.name);
+      masterNames.add(entry.name);
+      for (const k of getCustomerLookupKeys(entry.name)) {
+        sabeqNames.add(k);
+        masterNames.add(k);
+      }
+      sabeqBalances.set(entry.normName, entry.balance);
+    }
+  } else if (sabeqName) {
     const sabeqWb = wb1.SheetNames.includes(sabeqName)
       ? wb1
       : wb2.SheetNames.includes(sabeqName)
@@ -923,7 +1088,10 @@ export async function parseAndImportReport(args: { data: any }) {
     let outstanding = masterBalances.get(normName);
     if (
       outstanding === undefined ||
-      (outstanding === 0 && (sales > 0 || collected > 0) && prevBalance === 0)
+      (!haliResult &&
+        outstanding === 0 &&
+        (sales > 0 || collected > 0) &&
+        prevBalance === 0)
     ) {
       outstanding = prevBalance + sales - collected;
     }
@@ -1139,14 +1307,17 @@ export async function parseAndImportReport(args: { data: any }) {
 
   if (previousReport) {
     defaultOpeningBalance =
-      (previousReport.report.opening_balance || 0) +
-      (previousReport.report.total_sales || 0) -
-      (previousReport.report.total_receipts_qabd ??
-        previousReport.report.total_collected ??
-        0);
+      typeof previousReport.report.total_receivables === "number" &&
+      !Number.isNaN(previousReport.report.total_receivables)
+        ? previousReport.report.total_receivables
+        : (previousReport.report.opening_balance || 0) +
+          (previousReport.report.total_sales || 0) -
+          (previousReport.report.total_receipts_qabd ??
+            previousReport.report.total_collected ??
+            0);
   }
 
-  // Prioritize exact opening debt from sheet 'سابق' (or 'تحديث المديونية') so it always matches Excel
+  // Prioritize exact opening debt from 'اجمالي عملاء سابق.xlsx' (or sheet 'سابق')
   const finalOpeningBalance =
     totalSabeqOpeningBalance > 0
       ? totalSabeqOpeningBalance
@@ -1154,8 +1325,92 @@ export async function parseAndImportReport(args: { data: any }) {
         ? existingSameDate.report.opening_balance || 0
         : defaultOpeningBalance;
 
-  const calculatedTotalReceivables =
-    finalOpeningBalance + totalSales - totalReceiptsFromQabd;
+  const equationTotalReceivables =
+    Math.round(
+      (finalOpeningBalance + totalSales - totalReceiptsFromQabd) * 100,
+    ) / 100;
+
+  let finalTotalReceivables = equationTotalReceivables;
+  let receivablesSource: "ezees_hali" | "stale_hali" | "equation_fallback" =
+    "equation_fallback";
+  let receivablesUnverified = true;
+  let receivablesStatusReason: string | null =
+    "ملف «اجمالي عملاء حالي.xlsx» غير متوفر — المديونية تقديرية بالمعادلة وغير مؤكدة";
+
+  if (haliResult) {
+    finalTotalReceivables = haliResult.totalBalance;
+    if (haliResult.printDate && reportDate && haliResult.printDate < reportDate) {
+      receivablesSource = "stale_hali";
+      receivablesUnverified = true;
+      receivablesStatusReason = `ملف «اجمالي عملاء حالي.xlsx» قديم (تاريخه ${haliResult.printDate} أقدم من تاريخ التقرير ${reportDate}) — المديونية غير مؤكدة`;
+    } else {
+      receivablesSource = "ezees_hali";
+      receivablesUnverified = false;
+      receivablesStatusReason = null;
+    }
+  }
+
+  const reconciliationDiff =
+    Math.round((finalTotalReceivables - equationTotalReceivables) * 100) / 100;
+
+  const reconciliationDiscrepancies: Array<{
+    code: string;
+    customer_name: string;
+    prev_balance: number;
+    sales_amount: number;
+    qabd_amount: number;
+    expected_balance: number;
+    current_balance: number;
+    diff: number;
+  }> = [];
+
+  if (haliResult && Math.abs(reconciliationDiff) > 0.01) {
+    const allNormKeys = new Set<string>([
+      ...haliResult.balancesByNorm.keys(),
+      ...sabeqBalances.keys(),
+      ...customersByNormMap.keys(),
+    ]);
+    for (const norm of allNormKeys) {
+      const haliEntry = haliResult.entriesByNorm.get(norm);
+      const custEntry = customersByNormMap.get(norm);
+      const dispName = haliEntry?.name || custEntry?.customer_name || norm;
+      if (isExcludedCustomer(dispName)) continue;
+
+      const prevBal = sabeqBalances.get(norm) ?? 0;
+      const salesAmt = custEntry?.sales_amount ?? 0;
+      const qabdAmt = custEntry?.collected_amount ?? 0;
+      const expectedBal =
+        Math.round((prevBal + salesAmt - qabdAmt) * 100) / 100;
+      const actualBal =
+        Math.round((haliResult.balancesByNorm.get(norm) ?? 0) * 100) / 100;
+      const cDiff = Math.round((actualBal - expectedBal) * 100) / 100;
+
+      if (Math.abs(cDiff) > 0.01) {
+        reconciliationDiscrepancies.push({
+          code: haliEntry?.code || "",
+          customer_name: dispName,
+          prev_balance: prevBal,
+          sales_amount: salesAmt,
+          qabd_amount: qabdAmt,
+          expected_balance: expectedBal,
+          current_balance: actualBal,
+          diff: cDiff,
+        });
+      }
+    }
+    reconciliationDiscrepancies.sort(
+      (a, b) => Math.abs(b.diff) - Math.abs(a.diff),
+    );
+  }
+
+  const receivablesReconciliation = haliResult
+    ? {
+        expected_receivables: equationTotalReceivables,
+        actual_receivables: finalTotalReceivables,
+        diff: reconciliationDiff,
+        discrepancies: reconciliationDiscrepancies,
+      }
+    : null;
 
   const inventory: Array<{ item_name: string; balance: number; unit: string }> =
     [];
@@ -1219,8 +1474,12 @@ export async function parseAndImportReport(args: { data: any }) {
       customer_count: customerCount,
       invoice_count: invoiceCountTotal,
       average_invoice: averageInvoice,
-      total_receivables: calculatedTotalReceivables,
+      total_receivables: finalTotalReceivables,
       opening_balance: finalOpeningBalance,
+      receivables_source: receivablesSource,
+      receivables_unverified: receivablesUnverified,
+      receivables_status_reason: receivablesStatusReason,
+      receivables_reconciliation: receivablesReconciliation,
       is_manual: data.isManual || false,
       uploaded_by: null,
       ai_summary: existingSameDate?.report.ai_summary || null,

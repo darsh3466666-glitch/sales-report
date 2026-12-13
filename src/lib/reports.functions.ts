@@ -246,13 +246,18 @@ export async function listReports() {
     reportData.report.invoice_count = dynamicInvoiceCount;
     reportData.report.average_invoice = dynamicAvgInvoice;
 
-    // Always compute total_receivables dynamically to reflect Opening Balance + Sales - Collected
-    reportData.report.total_receivables =
-      (reportData.report.opening_balance || 0) +
-      (reportData.report.total_sales || 0) -
-      (reportData.report.total_receipts_qabd ??
-        reportData.report.total_collected ??
-        0);
+    // Preserve authoritative total_receivables from Ezees when present; only fall back to equation if missing
+    if (
+      typeof reportData.report.total_receivables !== "number" ||
+      Number.isNaN(reportData.report.total_receivables)
+    ) {
+      reportData.report.total_receivables =
+        (reportData.report.opening_balance || 0) +
+        (reportData.report.total_sales || 0) -
+        (reportData.report.total_receipts_qabd ??
+          reportData.report.total_collected ??
+          0);
+    }
   }
   return reports.map((r) => r.report);
 }
@@ -379,13 +384,18 @@ export async function getLatestReportFull(
     reportData.report.invoice_count = dynamicInvoiceCount;
     reportData.report.average_invoice = dynamicAvgInvoice;
 
-    // Always compute total_receivables dynamically for the main report
-    reportData.report.total_receivables =
-      (reportData.report.opening_balance || 0) +
-      (reportData.report.total_sales || 0) -
-      (reportData.report.total_receipts_qabd ??
-        reportData.report.total_collected ??
-        0);
+    // Preserve authoritative total_receivables from Ezees when present; only fall back to equation if missing
+    if (
+      typeof reportData.report.total_receivables !== "number" ||
+      Number.isNaN(reportData.report.total_receivables)
+    ) {
+      reportData.report.total_receivables =
+        (reportData.report.opening_balance || 0) +
+        (reportData.report.total_sales || 0) -
+        (reportData.report.total_receipts_qabd ??
+          reportData.report.total_collected ??
+          0);
+    }
   }
 
   // Remove duplicates by report_date
@@ -393,11 +403,16 @@ export async function getLatestReportFull(
   const uniqueFullReportsMap = new Map();
   for (const r of allReportsData) {
     if (!uniqueReportsMap.has(r.report.report_date)) {
-      // Ensure comparisons also use dynamic total_receivables
-      r.report.total_receivables =
-        (r.report.opening_balance || 0) +
-        (r.report.total_sales || 0) -
-        (r.report.total_receipts_qabd ?? r.report.total_collected ?? 0);
+      // Preserve authoritative total_receivables from Ezees when present; only fall back to equation if missing
+      if (
+        typeof r.report.total_receivables !== "number" ||
+        Number.isNaN(r.report.total_receivables)
+      ) {
+        r.report.total_receivables =
+          (r.report.opening_balance || 0) +
+          (r.report.total_sales || 0) -
+          (r.report.total_receipts_qabd ?? r.report.total_collected ?? 0);
+      }
       uniqueReportsMap.set(r.report.report_date, r.report);
       uniqueFullReportsMap.set(r.report.report_date, r);
     }
@@ -520,12 +535,14 @@ export async function updateOpeningBalance(args: {
   }
   if (reportData) {
     reportData.report.opening_balance = args.data.openingBalance;
-    reportData.report.total_receivables =
-      args.data.openingBalance +
-      (reportData.report.total_sales || 0) -
-      (reportData.report.total_receipts_qabd ??
-        reportData.report.total_collected ??
-        0);
+    if (reportData.report.receivables_source !== "ezees_hali") {
+      reportData.report.total_receivables =
+        args.data.openingBalance +
+        (reportData.report.total_sales || 0) -
+        (reportData.report.total_receipts_qabd ??
+          reportData.report.total_collected ??
+          0);
+    }
     if (reportData.report.report_date) {
       saveCustomOpeningBalance(reportData.report.report_date, args.data.openingBalance);
     }

@@ -1100,9 +1100,29 @@ export function scanSalesPricingAndCreditAnomalies(
   );
   anomalies.push(...lateAnomalies);
 
-  // Step (e3): Accounting Reconciliation (`danger`)
-  // 1) Report equation: opening_balance + total_sales - (total_receipts_qabd ?? total_collected) != total_receivables (±1)
+  // Step (e3): Accounting Reconciliation
   const rpt = todayReport.report || {};
+  if (rpt.receivables_unverified) {
+    anomalies.push({
+      id: `receivables_unverified_${latestDate}`,
+      section: "sales",
+      category: "reconciliation",
+      severity: "danger",
+      title: `مديونية التقرير غير مؤكدة (${latestDate})`,
+      message:
+        rpt.receivables_status_reason ||
+        "ملف «اجمالي عملاء حالي.xlsx» غير متوفر أو قديم — المديونية المعروضة غير مؤكدة.",
+      date: latestDate,
+      metricValue: Number(rpt.total_receivables) || 0,
+      unit: "ج.م",
+      route: "/dashboard",
+      meta: {
+        receivablesSource: rpt.receivables_source ?? "unknown",
+      },
+    });
+  }
+
+  // 1) Report equation vs Ezees 'حالي' reconciliation (±0.01)
   const openingBal = Number(rpt.opening_balance) || 0;
   const totalSales = Number(rpt.total_sales) || 0;
   const receipts =
@@ -1110,20 +1130,33 @@ export function scanSalesPricingAndCreditAnomalies(
       ? Number(rpt.total_receipts_qabd) || 0
       : Number(rpt.total_collected) || 0;
   const reportedReceivables = Number(rpt.total_receivables) || 0;
-  const expectedReceivables = openingBal + totalSales - receipts;
-  const reportDiff = round2(expectedReceivables - reportedReceivables);
+  const expectedReceivables = round2(openingBal + totalSales - receipts);
+  const reportDiff = round2(reportedReceivables - expectedReceivables);
+  const reconDiscrepancies: Array<any> =
+    rpt.receivables_reconciliation?.discrepancies || [];
 
-  if (Math.abs(reportDiff) > 1) {
+  if (Math.abs(reportDiff) > 0.01) {
+    const discSummary =
+      reconDiscrepancies.length > 0
+        ? " — العملاء غير المطابقين: " +
+          reconDiscrepancies
+            .slice(0, 5)
+            .map(
+              (d) =>
+                `${d.customer_name} (${Number(d.diff).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م)`,
+            )
+            .join("، ")
+        : "";
     anomalies.push({
       id: `recon_report_${latestDate}`,
       section: "sales",
       category: "reconciliation",
-      severity: "danger",
-      title: `عدم اتزان معادلة التقرير (${latestDate})`,
-      message: `الرصيد المحسوب (${Math.round(expectedReceivables).toLocaleString("en-US")} ج.م) يختلف عن ذمم التقرير (${Math.round(reportedReceivables).toLocaleString("en-US")} ج.م) بفارق ${reportDiff.toLocaleString("en-US")} ج.م.`,
+      severity: rpt.receivables_source === "ezees_hali" ? "warning" : "danger",
+      title: `فرق مراجعة المديونية مع المعادلة (${latestDate})`,
+      message: `المديونية الفعلية من حالي (${reportedReceivables.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م) تختلف عن المعادلة (${expectedReceivables.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م) بفارق ${reportDiff.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م${discSummary}.`,
       date: latestDate,
       metricValue: reportedReceivables,
-      baselineValue: round2(expectedReceivables),
+      baselineValue: expectedReceivables,
       unit: "ج.م",
       route: "/dashboard",
       meta: {
@@ -1131,8 +1164,9 @@ export function scanSalesPricingAndCreditAnomalies(
         totalSales,
         receipts,
         reportedReceivables,
-        expectedReceivables: round2(expectedReceivables),
+        expectedReceivables,
         diff: reportDiff,
+        discrepancies: reconDiscrepancies,
       },
     });
   }

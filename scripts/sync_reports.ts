@@ -13,6 +13,8 @@ const WATCHED_FILES = {
   collections: 'D:\\Mostafa Ibrahim\\شيت تحصيل.xlsm',
   invoices: 'D:\\Mostafa Ibrahim\\بيان اسعار فواتير اليوم\\فواتير اليوم.xlsx',
   inventory: 'D:\\Mostafa Ibrahim\\جرد يومي\\تقارير  ارصدة المخازن.xlsx',
+  hali: 'D:\\Mostafa Ibrahim\\التقارير اليومية\\اجمالي عملاء حالي.xlsx',
+  sabeq: 'D:\\Mostafa Ibrahim\\التقارير اليومية\\اجمالي عملاء سابق.xlsx',
 };
 
 const FILE_DEBOUNCE_MS = 2000;
@@ -90,6 +92,12 @@ async function main() {
     const inventoryB64 = fs.existsSync(WATCHED_FILES.inventory)
       ? readFileViaTempCopy(WATCHED_FILES.inventory).toString('base64')
       : undefined;
+    const haliB64 = fs.existsSync(WATCHED_FILES.hali)
+      ? readFileViaTempCopy(WATCHED_FILES.hali).toString('base64')
+      : undefined;
+    const sabeqB64 = fs.existsSync(WATCHED_FILES.sabeq)
+      ? readFileViaTempCopy(WATCHED_FILES.sabeq).toString('base64')
+      : undefined;
 
     const MOVEMENTS_PATHS = [
       'D:\\Mostafa Ibrahim\\جرد يومي\\تقرير حركة الاصناف تفصيلي .xlsx',
@@ -111,6 +119,8 @@ async function main() {
           invoicesB64,
           inventoryB64,
           movementsB64,
+          haliB64,
+          sabeqB64,
           isManual: true,
           existingReports: preloadedReports,
         },
@@ -128,6 +138,21 @@ async function main() {
       );
       if (res.allReports && res.allReports.length > 0) {
         const newReport = res.allReports[0];
+        const rpt = newReport.report;
+        if (rpt?.receivables_unverified) {
+          console.warn(`[sync_reports] WARNING: ${rpt.receivables_status_reason || 'Receivables unverified'}`);
+        }
+        if (rpt?.receivables_reconciliation && Math.abs(rpt.receivables_reconciliation.diff) > 0.01) {
+          const recon = rpt.receivables_reconciliation;
+          console.warn(
+            `[sync_reports] RECONCILIATION DIFF (${rpt.report_date}): actual=${recon.actual_receivables} vs equation=${recon.expected_receivables} (diff=${recon.diff})`,
+          );
+          for (const d of (recon.discrepancies || []).slice(0, 10)) {
+            console.warn(
+              `[sync_reports]   -> ${d.customer_name} (${d.code || '-'}): prev=${d.prev_balance}, sales=${d.sales_amount}, qabd=${d.qabd_amount}, expected=${d.expected_balance}, actual=${d.current_balance}, diff=${d.diff}`,
+            );
+          }
+        }
         const olderReports = preloadedReports.filter(
           (r) => r.report?.report_date !== newReport.report?.report_date
         );
