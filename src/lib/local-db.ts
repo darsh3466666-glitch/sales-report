@@ -66,6 +66,19 @@ export async function getLocalReports(options?: {
             await del(key);
             continue;
           }
+          // Self-heal: remove synthetic test reports from IndexedDB
+          if (
+            data.report.report_date === "2026-12-15" ||
+            (Array.isArray(data.customers) &&
+              data.customers.some(
+                (c: any) =>
+                  String(c?.customer_name || "").includes("عميل إجازة ومرتجع") ||
+                  c?.customer_name === "عميل أ",
+              ))
+          ) {
+            await del(key);
+            continue;
+          }
           // Discard corrupted or zero opening balances for 2026-11-05 so it restores clean
           if (
             data.report.report_date === "2026-11-05" &&
