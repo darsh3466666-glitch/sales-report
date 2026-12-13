@@ -199,7 +199,7 @@ export async function getLocalReports(options?: {
         // Pick whichever report is newer by updated_at (fallback to static server when neither has timestamps)
         const preferred = pickPreferredReport(existingLocal, item, true);
         reportsByDate.set(date, preferred);
-        if (preferred === item) {
+        if (preferred === item && typeof indexedDB !== "undefined") {
           set(DB_PREFIX + id, item).catch(() => {});
         }
       }
@@ -444,15 +444,22 @@ export async function saveLocalReport(reportData: any) {
     }
   }
 
-  // 2. Sync to cloud Firestore with 1.5s timeout so it never hangs
-  try {
-    const savePromise = setDoc(doc(db, FIRESTORE_COLLECTION, id), reportData);
-    await Promise.race([
-      savePromise,
-      new Promise((resolve) => setTimeout(resolve, 1500)),
-    ]);
-  } catch (err) {
-    console.warn("Firestore save warning:", err);
+  // 2. Sync to cloud Firestore with 1.5s timeout so it never hangs (skipped in test environments)
+  const isTestEnv =
+    typeof process !== "undefined" &&
+    (process.env?.DISABLE_FIRESTORE_WRITE === "1" ||
+      process.env?.NODE_ENV === "test" ||
+      Boolean(process.env?.VITEST));
+  if (!isTestEnv) {
+    try {
+      const savePromise = setDoc(doc(db, FIRESTORE_COLLECTION, id), reportData);
+      await Promise.race([
+        savePromise,
+        new Promise((resolve) => setTimeout(resolve, 1500)),
+      ]);
+    } catch (err) {
+      console.warn("Firestore save warning:", err);
+    }
   }
 
   return id;

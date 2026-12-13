@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev --port 3000 --host 0.0.0.0",
-    "build": "vite build --config vite.config.spa.ts && node scripts/post_build.js",
+    "build": "vite build --config vite.config.spa.ts && node scripts/post_build.js && npx tsx scripts/verify_receivables_integrity.ts",
+    "verify": "npx tsx scripts/verify_receivables_integrity.ts",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "start": "node -e \"const fs=require('fs'); const file=fs.existsSync('.output/server/index.mjs') ? '.output/server/index.mjs' : 'dist/server/index.mjs'; require('child_process').fork(file);\"",
