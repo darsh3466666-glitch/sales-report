@@ -335,6 +335,20 @@ def sync_inventory(force=False):
         return False
     if res.stdout and res.stdout.strip():
         log(res.stdout.strip())
+    split_script = os.path.join(REPO_DIR, 'scripts', 'generate_split_data.ts')
+    if os.path.exists(split_script):
+        try:
+            subprocess.run(
+                ['npx.cmd' if os.name == 'nt' else 'npx', 'tsx', split_script],
+                cwd=REPO_DIR,
+                capture_output=True,
+                text=True,
+                encoding='utf-8',
+                creationflags=CREATE_NO_WINDOW if os.name == 'nt' else 0,
+                timeout=60,
+            )
+        except Exception as se:
+            log(f"Split data warning after inventory extract: {se}")
     return True
 
 
@@ -350,6 +364,14 @@ def push_data_to_github():
             except Exception:
                 pass
 
+    p_data_dir = os.path.join(REPO_DIR, 'public', 'data')
+    d_data_dir = os.path.join(REPO_DIR, 'dist', 'data')
+    if os.path.exists(p_data_dir):
+        try:
+            shutil.copytree(p_data_dir, d_data_dir, dirs_exist_ok=True)
+        except Exception:
+            pass
+
     log("Syncing with GitHub repository...")
     stage_targets = []
     for json_name in json_files:
@@ -357,6 +379,9 @@ def push_data_to_github():
             rel_path = f"{folder}/{json_name}"
             if os.path.exists(os.path.join(REPO_DIR, rel_path)):
                 stage_targets.append(rel_path)
+    for folder in ('public', 'dist'):
+        if os.path.exists(os.path.join(REPO_DIR, folder, 'data')):
+            stage_targets.append(f"{folder}/data")
 
     if stage_targets:
         subprocess.run(

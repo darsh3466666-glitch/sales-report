@@ -1,6 +1,6 @@
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { CashFlowCustomer, CashFlowSummary, isBankPayment, isBankCustomer } from "@/lib/cashflow.functions";
-import { normalizeArabicName } from "@/lib/excel-parser.functions";
+import { normalizeArabicName } from "@/lib/report-helpers";
 import { fmtMoney, fmtPct } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import {
@@ -113,6 +113,11 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
   onCustomerAdd,
 }) => {
   const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedSearchTerm(searchTerm), 250);
+    return () => clearTimeout(id);
+  }, [searchTerm]);
   // Multi-select status / category filters (Excel style)
   const [selectedStatusFilters, setSelectedStatusFilters] = useState<Set<FilterStatus>>(new Set());
   // Specific due dates filter (Excel checklist)
@@ -411,14 +416,14 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
     selectedDueDates,
     selectedCustomerNames,
     collectionFilter,
-    searchTerm,
+    debouncedSearchTerm,
   ]);
 
   // Filtered and sorted customers
   const filteredCustomers = useMemo(() => {
     const list = summary.customers.filter((c) => {
-      if (searchTerm.trim()) {
-        const term = searchTerm.trim().toLowerCase();
+      if (debouncedSearchTerm.trim()) {
+        const term = debouncedSearchTerm.trim().toLowerCase();
         const matchesName =
           c.customerName.toLowerCase().includes(term) ||
           c.normalizedName.toLowerCase().includes(term);
@@ -544,7 +549,7 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
     return list;
   }, [
     summary.customers,
-    searchTerm,
+    debouncedSearchTerm,
     selectedStatusFilters,
     selectedDueDates,
     selectedCustomerNames,

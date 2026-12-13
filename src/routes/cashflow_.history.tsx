@@ -43,7 +43,6 @@ import {
   Zap,
 } from "lucide-react";
 import { AppHeader } from "@/components/layout/AppHeader";
-import * as XLSX from "xlsx";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/cashflow_/history")({
@@ -98,8 +97,9 @@ function CashFlowHistoryPage() {
   }, [archivedWeeks]);
 
   // Export week to Excel
-  const handleExportWeek = (week: ArchivedCashFlowWeek) => {
+  const handleExportWeek = async (week: ArchivedCashFlowWeek) => {
     try {
+      const XLSX = await import("xlsx");
       const rows = (week.customers || []).map((c, i) => ({
         "م": i + 1,
         "اسم العميل": c.customerName,

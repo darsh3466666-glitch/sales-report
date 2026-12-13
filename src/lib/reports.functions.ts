@@ -10,7 +10,7 @@ import {
   normalizeArabicName,
   getCustomerLookupKeys,
   applyManufacturingToReportProducts,
-} from "./excel-parser.functions";
+} from "./report-helpers";
 
 function deduplicateCustomersList(customers: any[]): any[] {
   const byNorm = new Map<string, any>();
@@ -139,13 +139,19 @@ function buildCustomerHistoryForDate(
 }
 
 export async function listReports() {
-  const reports = await getLocalReports();
+  const reports = await getLocalReports({ summariesOnly: true });
   for (const reportData of reports) {
     if (!reportData?.customers) continue;
 
     reportData.customers = deduplicateCustomersList(reportData.customers);
 
     const currentReportDate = reportData.report?.report_date || "";
+    const hasDetailedHistory = reports.some(
+      (r: any) =>
+        r?.report?.report_date < currentReportDate &&
+        Array.isArray(r?.customers) &&
+        r.customers.length > 0,
+    );
     const { sabeqRegistrySet, currentCustomerDbSet, hasEarlierReports } =
       buildCustomerHistoryForDate(
         reportData.report?.id,
@@ -200,7 +206,7 @@ export async function listReports() {
         inCurrentCustomerDb
       ) {
         c.is_new = false;
-      } else {
+      } else if (hasDetailedHistory) {
         c.is_new = hasEarlierReports || Boolean(c.is_new);
       }
     }
@@ -267,7 +273,7 @@ export async function getLatestReportFull(
 ) {
   const { data = {} } = args;
 
-  const allReportsData = await getLocalReports();
+  const allReportsData = await getLocalReports({ reportId: data.reportId });
 
   let reportData;
   if (data.reportId) {
@@ -283,6 +289,12 @@ export async function getLatestReportFull(
     reportData.customers = deduplicateCustomersList(reportData.customers);
 
     const currentReportDate = reportData.report.report_date;
+    const hasDetailedHistory = allReportsData.some(
+      (r: any) =>
+        r?.report?.report_date < currentReportDate &&
+        Array.isArray(r?.customers) &&
+        r.customers.length > 0,
+    );
     const { sabeqRegistrySet, currentCustomerDbSet, hasEarlierReports } =
       buildCustomerHistoryForDate(
         reportData.report.id,
@@ -338,7 +350,7 @@ export async function getLatestReportFull(
         inCurrentCustomerDb
       ) {
         c.is_new = false;
-      } else {
+      } else if (hasDetailedHistory) {
         c.is_new = hasEarlierReports || Boolean(c.is_new);
       }
     }

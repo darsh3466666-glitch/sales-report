@@ -17,6 +17,15 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     chunkSizeWarningLimit: 1200,
+    modulePreload: {
+      resolveDependencies: (_filename, deps) =>
+        deps.filter(
+          (d) =>
+            !d.includes("vendor-excel") &&
+            !d.includes("vendor-pdf") &&
+            !d.includes("vendor-charts"),
+        ),
+    },
     rollupOptions: {
       output: {
         manualChunks(id) {

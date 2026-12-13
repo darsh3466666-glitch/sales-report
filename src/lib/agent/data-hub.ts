@@ -117,31 +117,19 @@ function notifySubscribers(): void {
   }
 }
 
+import { fetchStaticJson } from "../static-json";
+
 async function nodeSafeFetchJson(
   filename: string,
   baseUrl: string,
 ): Promise<unknown> {
   if (typeof globalThis.fetch === "function" && /^https?:\/\//i.test(baseUrl)) {
-    const res = await globalThis.fetch(
-      `${baseUrl}${filename}?t=${Date.now()}`,
-      {
-        cache: "no-store",
-      },
-    );
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return res.json();
+    return fetchStaticJson(filename, { baseUrl });
   }
 
   // Try fetch first in case a test runner polyfilled/mocked relative fetch
   if (typeof globalThis.fetch === "function" && typeof window !== "undefined") {
-    const res = await globalThis.fetch(
-      `${baseUrl}${filename}?t=${Date.now()}`,
-      {
-        cache: "no-store",
-      },
-    );
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return res.json();
+    return fetchStaticJson(filename, { baseUrl });
   }
 
   // Node test fallback: read from public/ or dist/ when running without Worker/DOM
@@ -169,11 +157,7 @@ async function nodeSafeFetchJson(
     }
   }
 
-  const res = await globalThis.fetch(`${baseUrl}${filename}?t=${Date.now()}`, {
-    cache: "no-store",
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return fetchStaticJson(filename, { baseUrl });
 }
 
 function ensureInlineEngine() {

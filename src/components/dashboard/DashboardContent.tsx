@@ -1,18 +1,25 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { fmtNumber, fmtPct } from "@/lib/formatters";
 import { sortProducts } from "@/lib/product-sorting";
+import { fetchStaticJson } from "@/lib/static-json";
 import { CustomerTable } from "@/components/dashboard/CustomerTable";
 import { AiSummaryCard } from "@/components/dashboard/AiSummaryCard";
 import { DailyPricingReport } from "@/components/dashboard/DailyPricingReport";
 import { OpeningBalanceEditor } from "@/components/dashboard/OpeningBalanceEditor";
 import { KpiStripSection } from "@/components/dashboard/KpiStripSection";
-import { ReportChartsSection } from "@/components/dashboard/ReportChartsSection";
 import { TopProductsSection } from "@/components/dashboard/TopProductsSection";
 import { AlertsEngineSection, type AlertItem } from "@/components/dashboard/AlertsEngineSection";
 import { TemporalComparisonTable } from "@/components/dashboard/TemporalComparisonTable";
 import { AlertTriangle } from "lucide-react";
+
+const ReportChartsSection = lazy(() =>
+  import("@/components/dashboard/ReportChartsSection").then((m) => ({
+    default: m.ReportChartsSection,
+  })),
+);
 import { getAgentAnomalies, subscribeAgentHub } from "@/lib/agent/data-hub";
 import { scanSalesPricingAndCreditAnomalies } from "@/lib/agent/anomaly-engine";
 import {
@@ -236,11 +243,14 @@ export function DashboardContent({
       const basePath = window.location.pathname.startsWith("/sales-report")
         ? "/sales-report/"
         : "/";
-      const res = await fetch(`${basePath}inventory_data.json?t=${Date.now()}`, {
-        cache: "no-store",
-      });
-      if (!res.ok) return null;
-      const json = await res.json();
+      const json =
+        (await fetchStaticJson<any>("data/inventory-alerts.json", {
+          baseUrl: basePath,
+        }).catch(() => null)) ??
+        (await fetchStaticJson<any>("inventory_data.json", {
+          baseUrl: basePath,
+        }).catch(() => null));
+      if (!json) return null;
       return (json?.stock_evaluation ?? null) as {
         alerts?: Array<{
           code: string;
@@ -678,10 +688,19 @@ export function DashboardContent({
       />
 
       {/* Report Charts Section */}
-      <ReportChartsSection
-        categoryDistribution={categoryDistribution}
-        historyChart={historyChart}
-      />
+      <Suspense
+        fallback={
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Skeleton className="h-[340px] rounded-2xl" />
+            <Skeleton className="h-[340px] rounded-2xl" />
+          </div>
+        }
+      >
+        <ReportChartsSection
+          categoryDistribution={categoryDistribution}
+          historyChart={historyChart}
+        />
+      </Suspense>
 
       {/* Product Details Bars */}
       <TopProductsSection

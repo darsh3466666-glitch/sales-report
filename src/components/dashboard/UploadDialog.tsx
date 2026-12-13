@@ -3,7 +3,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { Upload, Loader2 } from "lucide-react";
-import { parseAndImportReport } from "@/lib/excel-parser.functions";
 
 interface Props {
   onUploaded: () => void;
@@ -55,6 +54,9 @@ export function UploadDialog({ onUploaded }: Props) {
         fileToB64(invoices),
         inventory ? fileToB64(inventory) : Promise.resolve(undefined),
       ]);
+      const { parseAndImportReport } = await import(
+        "@/lib/excel-parser.functions"
+      );
       const res = await parseAndImportReport({
         data: {
           collectionsB64: c,

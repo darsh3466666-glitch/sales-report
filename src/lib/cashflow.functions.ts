@@ -1,4 +1,4 @@
-import { normalizeArabicName } from "./excel-parser.functions";
+import { normalizeArabicName } from "./report-helpers";
 import {
   cleanCustomerMatchingName,
   isCashNorm,
@@ -7,6 +7,7 @@ import {
   treasuryEvidenceScore,
 } from "./treasury-matching";
 import { get, set, keys } from "idb-keyval";
+import { fetchStaticJson } from "./static-json";
 import { collection, doc, getDocs, setDoc, getDoc, getDocFromServer } from "firebase/firestore";
 import { db } from "./firebase";
 import {
@@ -1876,10 +1877,7 @@ export async function getLiveCashFlowData(options?: {
     // Parallelize all initial fetches concurrently (cashflow_data, config, live treasury, remote cycle/overrides)
     const fetchCashflowData = async () => {
       try {
-        const res = await fetch(`${basePath}cashflow_data.json?t=${Date.now()}`, {
-          cache: "no-store",
-        });
-        if (res.ok) return await res.json();
+        return await fetchStaticJson("cashflow_data.json", { baseUrl: basePath });
       } catch (e) {
         console.warn("Failed to fetch cashflow_data.json:", e);
       }
@@ -1888,10 +1886,7 @@ export async function getLiveCashFlowData(options?: {
 
     const fetchCashflowConfig = async () => {
       try {
-        const cfgRes = await fetch(`${basePath}cashflow_config.json?t=${Date.now()}`, {
-          cache: "no-store",
-        });
-        if (cfgRes.ok) return await cfgRes.json();
+        return await fetchStaticJson("cashflow_config.json", { baseUrl: basePath });
       } catch (e) {
         console.warn("Failed to fetch cashflow_config.json:", e);
       }
@@ -3425,15 +3420,12 @@ export async function getArchivedCashFlowWeeks(): Promise<ArchivedCashFlowWeek[]
       const basePath = window.location.pathname.includes("/sales-report")
         ? "/sales-report/"
         : "./";
-      const res = await fetch(`${basePath}cashflow_history.json?t=${Date.now()}`, {
-        cache: "no-store",
+      const list = await fetchStaticJson("cashflow_history.json", {
+        baseUrl: basePath,
       });
-      if (res.ok) {
-        const list = await res.json();
-        if (Array.isArray(list)) {
-          for (const item of list) {
-            if (item && item.id) archivesMap.set(item.id, item);
-          }
+      if (Array.isArray(list)) {
+        for (const item of list) {
+          if (item && item.id) archivesMap.set(item.id, item);
         }
       }
     } catch (e) {

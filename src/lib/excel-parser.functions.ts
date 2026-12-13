@@ -1,8 +1,37 @@
 import { z } from "zod";
-import * as XLSX from "xlsx";
+import type * as XLSXType from "xlsx";
 import { isExcludedCustomer, type ParsedReport } from "./excel-parser";
 import { saveLocalReport, getLocalReports } from "./local-db";
 import { resolveCustomerIdentity } from "./treasury-matching";
+import {
+  normalizeArabicName,
+  getCustomerLookupKeys,
+  extractCustomerNameTokens,
+  getInvoiceIndex,
+  countCustomerInvoices,
+  inferProductCategory,
+  computeManufacturingQuantities,
+  applyManufacturingToReportProducts,
+} from "./report-helpers";
+
+export {
+  normalizeArabicName,
+  getCustomerLookupKeys,
+  extractCustomerNameTokens,
+  getInvoiceIndex,
+  countCustomerInvoices,
+  inferProductCategory,
+  computeManufacturingQuantities,
+  applyManufacturingToReportProducts,
+};
+
+let _xlsxMod: typeof XLSXType | null = null;
+async function ensureXlsx(): Promise<typeof XLSXType> {
+  if (!_xlsxMod) {
+    _xlsxMod = await import("xlsx");
+  }
+  return _xlsxMod;
+}
 
 const InputSchema = z.object({
   collectionsB64: z.string().min(1),
@@ -38,153 +67,6 @@ function str(v: unknown): string {
   return String(v).trim();
 }
 
-export function normalizeArabicName(name: string): string {
-  if (!name) return "";
-  return (
-    String(name)
-      // eslint-disable-next-line no-misleading-character-class
-      .replace(/[\u00A0\u200B\u200C\u200D\uFEFF]/g, " ")
-      .replace(/ـ/g, "")
-      .replace(/[()\-–—_/,]+/g, " ")
-      .trim()
-      .replace(/\s+/g, " ")
-      .replace(/[أإآا]/g, "ا")
-      .replace(/ة/g, "ه")
-      .replace(/ى/g, "ي")
-      .replace(/عبد\s+/g, "عبد")
-  );
-}
-
-export function getCustomerLookupKeys(name: string): string[] {
-  if (!name) return [];
-  const norm = normalizeArabicName(name);
-  if (!norm) return [];
-  const keys = new Set<string>([norm]);
-  const noAl = norm.replace(/\bال/g, "").replace(/\s+/g, " ").trim();
-  if (noAl.length > 2) keys.add(noAl);
-  return Array.from(keys);
-}
-
-export function extractCustomerNameTokens(name: string): string[] {
-  if (!name) return [];
-  const raw = String(name).trim();
-  const tokens = new Set<string>([raw]);
-
-  // Inside parentheses
-  const parenMatch = raw.match(/\((.*?)\)/);
-  if (parenMatch && parenMatch[1].trim()) {
-    tokens.add(parenMatch[1].trim());
-  }
-
-  // Before parentheses
-  const beforeParen = raw.replace(/\(.*?\)/g, "").trim();
-  if (beforeParen.length >= 3) {
-    tokens.add(beforeParen);
-  }
-
-  // Before dash
-  if (raw.includes("-")) {
-    const beforeDash = raw.split("-")[0].trim();
-    if (beforeDash.length >= 3) {
-      tokens.add(beforeDash);
-    }
-  }
-
-  return Array.from(tokens);
-}
-
-interface InvoiceIndexCache {
-  exactMap: Map<string, number>;
-  normMap: Map<string, number>;
-  normalizedList: Array<{ norm: string; raw: string }>;
-}
-
-export function getInvoiceIndex(
-  invoices: Array<{ customer_name?: string | null }>,
-): InvoiceIndexCache {
-  const cached = (invoices as any)._indexCache as InvoiceIndexCache | undefined;
-  if (cached) return cached;
-
-  const exactMap = new Map<string, number>();
-  const normMap = new Map<string, number>();
-  const normalizedList: Array<{ norm: string; raw: string }> = [];
-
-  for (let i = 0; i < invoices.length; i++) {
-    const raw = invoices[i]?.customer_name;
-    if (!raw) continue;
-    const trimmed = raw.trim();
-    if (trimmed) {
-      exactMap.set(trimmed, (exactMap.get(trimmed) || 0) + 1);
-      const norm = normalizeArabicName(trimmed);
-      if (norm) {
-        normMap.set(norm, (normMap.get(norm) || 0) + 1);
-        normalizedList.push({ norm, raw: trimmed });
-      }
-    }
-  }
-
-  const index: InvoiceIndexCache = { exactMap, normMap, normalizedList };
-  try {
-    Object.defineProperty(invoices, "_indexCache", {
-      value: index,
-      writable: true,
-      configurable: true,
-      enumerable: false,
-    });
-  } catch {
-    (invoices as any)._indexCache = index;
-  }
-  return index;
-}
-
-export function countCustomerInvoices(
-  customerName: string,
-  salesAmount: number,
-  invoices: Array<{ customer_name?: string | null }>,
-  fallbackCount: number = 0,
-): number {
-  if (!salesAmount || salesAmount <= 0) return 0;
-  if (!customerName) return 1;
-
-  const trimmed = customerName.trim();
-  const index = getInvoiceIndex(invoices);
-
-  // 1. Direct exact match in O(1)
-  const exactMatches = index.exactMap.get(trimmed) || 0;
-  if (exactMatches > 0) return exactMatches;
-
-  // 2. Normalized match in O(1)
-  const targetNorm = normalizeArabicName(trimmed);
-  const normMatches = index.normMap.get(targetNorm) || 0;
-  if (normMatches > 0) return normMatches;
-
-  // 3. Substring / Token matching
-  const tokens =
-    extractCustomerNameTokens(trimmed).map(normalizeArabicName);
-  let tokenMatches = 0;
-  for (let i = 0; i < index.normalizedList.length; i++) {
-    const invNorm = index.normalizedList[i].norm;
-    if (
-      tokens.some(
-        (tok) =>
-          tok.length >= 3 &&
-          (invNorm === tok || invNorm.includes(tok) || tok.includes(invNorm)),
-      )
-    ) {
-      tokenMatches++;
-    }
-  }
-  if (tokenMatches > 0) return tokenMatches;
-
-  // 4. Fallback count from sales sheet if available
-  if (fallbackCount > 0) return fallbackCount;
-
-  // 5. Accounting rule: If a customer has sales amount > 0, they MUST have at least 1 invoice!
-  if (salesAmount > 0) return 1;
-
-  return 0;
-}
-
 function toISO(d: unknown): string | null {
   if (!d) return null;
   if (d instanceof Date) {
@@ -194,44 +76,34 @@ function toISO(d: unknown): string | null {
     return local.toISOString();
   }
   if (typeof d === "number") {
-    const parsed = XLSX.SSF.parse_date_code(d);
-    if (parsed) {
-      const dt = new Date(
-        Date.UTC(
-          parsed.y,
-          parsed.m - 1,
-          parsed.d,
-          parsed.H || 0,
-          parsed.M || 0,
-          Math.floor(parsed.S || 0),
-        ),
-      );
-      return dt.toISOString();
-    }
+    const dt = new Date(Date.UTC(1899, 11, 30) + Math.round(d * 86400000));
+    return isNaN(dt.getTime()) ? null : dt.toISOString();
   }
   const dt = new Date(String(d));
   return isNaN(dt.getTime()) ? null : dt.toISOString();
 }
 
-function parseWorkbook(b64: string): XLSX.WorkBook {
+function parseWorkbook(b64: string): XLSXType.WorkBook {
+  if (!_xlsxMod) throw new Error("XLSX module not initialized");
   const bytes =
     typeof Buffer !== "undefined"
       ? Buffer.from(b64, "base64")
       : Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-  return XLSX.read(bytes, { type: "array", cellDates: true });
+  return _xlsxMod.read(bytes, { type: "array", cellDates: true });
 }
 
-function sheetRows(wb: XLSX.WorkBook, name: string): unknown[][] {
+function sheetRows(wb: XLSXType.WorkBook, name: string): unknown[][] {
+  if (!_xlsxMod) throw new Error("XLSX module not initialized");
   const ws = wb.Sheets[name];
   if (!ws) return [];
-  return XLSX.utils.sheet_to_json<unknown[]>(ws, {
+  return _xlsxMod.utils.sheet_to_json<unknown[]>(ws, {
     header: 1,
     defval: null,
     raw: true,
   });
 }
 
-function findSheet(wb: XLSX.WorkBook, keywords: string[]): string | null {
+function findSheet(wb: XLSXType.WorkBook, keywords: string[]): string | null {
   for (const sn of wb.SheetNames) {
     const norm = sn.trim().toLowerCase();
     if (keywords.some((k) => norm.includes(k.toLowerCase()))) return sn;
@@ -375,6 +247,7 @@ function parseCustomerBalanceWorkbook(b64: string): ParsedCustomerBalanceWorkboo
 }
 
 export async function parseAndImportReport(args: { data: any }) {
+  await ensureXlsx();
   const data = InputSchema.parse(args.data);
   const wb1 = parseWorkbook(data.collectionsB64);
   const wb2 = parseWorkbook(data.invoicesB64);
@@ -1653,100 +1526,3 @@ export async function parseAndImportReport(args: { data: any }) {
   };
 }
 
-export function inferProductCategory(p: string): string {
-  if (/علف|تسمين|بادئ|نامي/.test(p)) {
-    return "علف";
-  } else if (/خام|ذرة|ذره|صويا|ردة|نخالة|نخاله|كسب|رجيع|دي دي/.test(p)) {
-    return "خامات";
-  } else if (
-    /فيتامين|املاح|بريمكس|اضافات|مضاد|خميره|حجر|ملح|بيكربونات|ماغنسيوم|رافع/.test(
-      p,
-    )
-  ) {
-    return "إضافات";
-  }
-  return "أخرى";
-}
-
-export function computeManufacturingQuantities(
-  _currReportData: any,
-  _prevReportData: any,
-): Map<string, number> {
-  // HEURISTIC_DISABLED:
-  // Rely strictly on genuine ERP movements. Fictional theoretical deduction and
-  // standard formulation guessing (e.g. 650kg corn, 200kg bran, etc.) have been disabled
-  // because ERP records actual manufacturing via "اذن وارد كارت تصنيع", and inventing theoretical
-  // movements contradicts the physical warehouse ledgers.
-  return new Map<string, number>();
-}
-
-export function applyManufacturingToReportProducts(
-  currReportData: any,
-  prevReportData: any,
-): void {
-  if (!currReportData) return;
-
-  const cpMap = new Map<string, { qty: number; amount: number }>();
-  const hasCustomerProducts =
-    Array.isArray(currReportData.customerProducts) &&
-    currReportData.customerProducts.length > 0;
-
-  if (hasCustomerProducts) {
-    for (const cp of currReportData.customerProducts) {
-      if (!cp?.product_name) continue;
-      const name = cp.product_name.trim();
-      const cur = cpMap.get(name) || { qty: 0, amount: 0 };
-      cur.qty = Number((cur.qty + (Number(cp.quantity) || 0)).toFixed(3));
-      cur.amount = Number(
-        (cur.amount + (Number(cp.total_amount) || 0)).toFixed(2),
-      );
-      cpMap.set(name, cur);
-    }
-  }
-
-  const mfgMap = computeManufacturingQuantities(currReportData, prevReportData);
-
-  const existingProductsMap = new Map<string, any>();
-  for (const p of currReportData.products || []) {
-    if (!p?.product_name) continue;
-    existingProductsMap.set(p.product_name.trim(), p);
-  }
-
-  const allProductNames = new Set<string>([
-    ...existingProductsMap.keys(),
-    ...cpMap.keys(),
-    ...mfgMap.keys(),
-  ]);
-
-  const updatedProducts: any[] = [];
-  for (const name of allProductNames) {
-    const existing = existingProductsMap.get(name);
-    const fromCp = cpMap.get(name);
-
-    const salesQty = hasCustomerProducts
-      ? (fromCp?.qty ?? 0)
-      : (existing?.sales_qty ?? existing?.total_qty ?? 0);
-    const salesAmount = hasCustomerProducts
-      ? (fromCp?.amount ?? 0)
-      : (existing?.total_amount ?? 0);
-    const mfgQty =
-      existing?.mfg_qty !== undefined && existing.mfg_qty > 0
-        ? existing.mfg_qty
-        : mfgMap.get(name) || 0;
-    const totalQty = Number((salesQty + mfgQty).toFixed(3));
-
-    if (totalQty <= 0 && salesAmount <= 0 && !existing) continue;
-
-    updatedProducts.push({
-      ...(existing || {}),
-      product_name: name,
-      sales_qty: salesQty,
-      mfg_qty: mfgQty,
-      total_qty: totalQty,
-      total_amount: salesAmount,
-      category: existing?.category || inferProductCategory(name),
-    });
-  }
-
-  currReportData.products = updatedProducts;
-}

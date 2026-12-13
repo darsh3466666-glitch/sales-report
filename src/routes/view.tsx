@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { getLatestReportFull } from "@/lib/reports.functions";
-import { normalizeArabicName } from "@/lib/excel-parser.functions";
+import { normalizeArabicName } from "@/lib/report-helpers";
 import { setActiveViewContext } from "@/lib/agent/data-hub";
 import { CustomerProductsDrawer } from "@/components/dashboard/CustomerProductsDrawer";
 import { PrintDialog } from "@/components/dashboard/PrintDialog";
@@ -21,6 +21,7 @@ import {
   DashboardContent,
   type DashData,
 } from "@/components/dashboard/DashboardContent";
+import { DashboardSkeleton } from "@/components/dashboard/DashboardSkeleton";
 
 interface ViewSearchParams {
   reportId?: string;
@@ -221,16 +222,7 @@ function ManagementView() {
 
       {/* Main Content Area */}
       <main className="container mx-auto px-3 sm:px-4 py-3 sm:py-5 space-y-4 print:space-y-4 print:p-0 print:m-0">
-        {isLoading && !data && (
-          <div className="py-24 text-center space-y-3" dir="rtl">
-            <div className="inline-flex p-3 rounded-full bg-primary/10 text-primary animate-pulse">
-              <RotateCw className="h-6 w-6 animate-spin" />
-            </div>
-            <p className="text-base font-bold text-foreground">
-              جاري تحميل تقرير الإدارة...
-            </p>
-          </div>
-        )}
+        {isLoading && !data && <DashboardSkeleton />}
 
         {!isLoading && !data && (
           <Card className="rounded-2xl border-dashed">

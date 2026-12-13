@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { parseAndImportReport } from '../src/lib/excel-parser.functions';
 import { getLocalReports } from '../src/lib/local-db';
+import { writeSplitDataFiles } from './lib/split-data';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -180,6 +181,9 @@ async function main() {
   if (fs.existsSync(path.join(rootDir, 'dist'))) {
     fs.writeFileSync(distPath, jsonStr, 'utf8');
   }
+
+  const manifest = writeSplitDataFiles(rootDir);
+  console.log(`[sync_reports] Split data manifest updated: latest=${manifest.latestDate}, months=${Object.keys(manifest.months).length}`);
 
   console.log('[sync_reports] Sync complete!');
   process.exit(0);

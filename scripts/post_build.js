@@ -54,6 +54,14 @@ if (fs.existsSync(distDir)) {
     }
   }
 
+  // 3b. Copy split data directory (public/data -> dist/data) if present
+  const publicDataDir = path.join(publicDir, 'data');
+  const distDataDir = path.join(distDir, 'data');
+  if (fs.existsSync(publicDataDir)) {
+    fs.cpSync(publicDataDir, distDataDir, { recursive: true });
+    console.log('✓ Copied data/ directory to dist');
+  }
+
   // 4. Write version.json containing the active built entry bundle hash for zero-delay client auto-updates
   const assetsDir = path.join(distDir, 'assets');
   let entryChunk = '';

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { getLatestReportFull } from "@/lib/reports.functions";
-import { normalizeArabicName } from "@/lib/excel-parser.functions";
+import { normalizeArabicName } from "@/lib/report-helpers";
 import { CustomerProductsDrawer } from "@/components/dashboard/CustomerProductsDrawer";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { setActiveViewContext } from "@/lib/agent/data-hub";
@@ -14,6 +14,7 @@ import {
   DashboardContent,
   type DashData,
 } from "@/components/dashboard/DashboardContent";
+import { DashboardSkeleton } from "@/components/dashboard/DashboardSkeleton";
 
 interface DashboardSearchParams {
   reportId?: string;
@@ -112,8 +113,11 @@ function Dashboard() {
 
   if (isLoading)
     return (
-      <div className="p-8 text-center" dir="rtl">
-        جاري التحميل...
+      <div className="min-h-screen bg-background" dir="rtl">
+        <AppHeader title="لوحة التحكم والتقارير" activeSection="sales" />
+        <main className="container mx-auto px-4 py-4">
+          <DashboardSkeleton />
+        </main>
       </div>
     );
 

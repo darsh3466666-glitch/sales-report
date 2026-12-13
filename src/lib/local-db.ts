@@ -1,4 +1,5 @@
 import { get, set, keys, del } from "idb-keyval";
+import { fetchStaticJson } from "./static-json";
 import {
   collection,
   doc,
@@ -34,7 +35,10 @@ function preserveAiSummary(targetReport: any, sourceReport: any) {
  * If reports exist in IndexedDB, they are returned immediately without network lag.
  * If IndexedDB is empty (e.g. brand new browser/device), it falls back to Firestore.
  */
-export async function getLocalReports() {
+export async function getLocalReports(options?: {
+  summariesOnly?: boolean;
+  reportId?: string;
+}) {
   const reportsByDate = new Map<string, any>();
 
   // 1 & 2: Concurrently read local IndexedDB and fetch authoritative server sales_data.json
@@ -83,16 +87,67 @@ export async function getLocalReports() {
 
   const fetchServerSalesData = async () => {
     if (typeof window === "undefined") return null;
+    const basePath = window.location.pathname.includes("/sales-report")
+      ? "/sales-report/"
+      : "./";
     try {
-      const basePath = window.location.pathname.includes("/sales-report")
-        ? "/sales-report/"
-        : "./";
-      const res = await fetch(`${basePath}sales_data.json?t=${Date.now()}`, {
-        cache: "no-store",
-      });
-      if (res.ok) {
-        return await res.json();
+      if (options?.summariesOnly) {
+        const summaries = await fetchStaticJson<any[]>(
+          "data/sales/summaries.json",
+          { baseUrl: basePath },
+        );
+        if (Array.isArray(summaries) && summaries.length > 0) {
+          return summaries.map((r) => ({ report: r }));
+        }
+      } else {
+        const [summaries, latest] = await Promise.all([
+          fetchStaticJson<any[]>("data/sales/summaries.json", {
+            baseUrl: basePath,
+          }),
+          fetchStaticJson<any>("data/sales/latest.json", {
+            baseUrl: basePath,
+          }),
+        ]);
+        if (Array.isArray(summaries) && summaries.length > 0 && latest?.report) {
+          const fullByDate = new Map<string, any>();
+          fullByDate.set(latest.report.report_date, latest);
+
+          if (
+            options?.reportId &&
+            latest.report.id !== options.reportId &&
+            latest.report.report_date !== options.reportId
+          ) {
+            const targetSummary = summaries.find(
+              (s) =>
+                s?.id === options.reportId ||
+                s?.report_date === options.reportId,
+            );
+            const ym = String(targetSummary?.report_date || "").slice(0, 7);
+            if (/^\d{4}-\d{2}$/.test(ym)) {
+              const monthReports = await fetchStaticJson<any[]>(
+                `data/sales/${ym}.json`,
+                { baseUrl: basePath },
+              ).catch(() => null);
+              if (Array.isArray(monthReports)) {
+                for (const mr of monthReports) {
+                  if (mr?.report?.report_date) {
+                    fullByDate.set(mr.report.report_date, mr);
+                  }
+                }
+              }
+            }
+          }
+
+          return summaries.map(
+            (s) => fullByDate.get(s.report_date) || { report: s },
+          );
+        }
       }
+    } catch (e) {
+      console.warn("Split sales data fetch failed, falling back to sales_data.json:", e);
+    }
+    try {
+      return await fetchStaticJson("sales_data.json", { baseUrl: basePath });
     } catch (e) {
       console.warn("Server sales_data.json fetch warning:", e);
     }
@@ -247,35 +302,80 @@ export async function getLocalReports() {
 }
 
 export async function getLocalReport(id: string) {
-  // 1. Check authoritative server sales_data.json first so stale IndexedDB never blocks updates
+  // 1. Check authoritative split data first, then full sales_data.json fallback
   if (typeof window !== "undefined") {
+    const basePath = window.location.pathname.includes("/sales-report")
+      ? "/sales-report/"
+      : "./";
     try {
-      const basePath = window.location.pathname.includes("/sales-report")
-        ? "/sales-report/"
-        : "./";
-      const res = await fetch(basePath + "sales_data.json?t=" + Date.now(), {
-        cache: "no-store",
-      });
-      if (res.ok) {
-        const staticData = await res.json();
-        if (Array.isArray(staticData)) {
-          const match = staticData.find(
-            (item) =>
-              item?.report?.id === id || item?.report?.report_date === id,
-          );
-          if (match) {
-            const matchId = match.report?.id || id;
-            const existingLocal = await get(DB_PREFIX + matchId).catch(() => null);
-            preserveAiSummary(match.report, existingLocal?.report);
-            set(DB_PREFIX + matchId, match).catch(() => {});
-            return match;
+      const latest = await fetchStaticJson<any>("data/sales/latest.json", {
+        baseUrl: basePath,
+      }).catch(() => null);
+      if (
+        latest?.report &&
+        (latest.report.id === id || latest.report.report_date === id)
+      ) {
+        const matchId = latest.report.id || id;
+        const existingLocal = await get(DB_PREFIX + matchId).catch(() => null);
+        preserveAiSummary(latest.report, existingLocal?.report);
+        set(DB_PREFIX + matchId, latest).catch(() => {});
+        return latest;
+      }
+
+      const summaries = await fetchStaticJson<any[]>(
+        "data/sales/summaries.json",
+        { baseUrl: basePath },
+      ).catch(() => null);
+      if (Array.isArray(summaries)) {
+        const target = summaries.find(
+          (s) => s?.id === id || s?.report_date === id,
+        );
+        const ym = String(target?.report_date || "").slice(0, 7);
+        if (/^\d{4}-\d{2}$/.test(ym)) {
+          const monthReports = await fetchStaticJson<any[]>(
+            `data/sales/${ym}.json`,
+            { baseUrl: basePath },
+          ).catch(() => null);
+          if (Array.isArray(monthReports)) {
+            const match = monthReports.find(
+              (item) =>
+                item?.report?.id === id || item?.report?.report_date === id,
+            );
+            if (match) {
+              const matchId = match.report?.id || id;
+              const existingLocal = await get(DB_PREFIX + matchId).catch(() => null);
+              preserveAiSummary(match.report, existingLocal?.report);
+              set(DB_PREFIX + matchId, match).catch(() => {});
+              return match;
+            }
           }
-        } else if (
-          staticData &&
-          (staticData.report?.id === id || staticData.report?.report_date === id)
-        ) {
-          return staticData;
         }
+      }
+    } catch (e) {
+      console.warn("Split getLocalReport fallback to sales_data.json:", e);
+    }
+
+    try {
+      const staticData = await fetchStaticJson<any>("sales_data.json", {
+        baseUrl: basePath,
+      });
+      if (Array.isArray(staticData)) {
+        const match = staticData.find(
+          (item) =>
+            item?.report?.id === id || item?.report?.report_date === id,
+        );
+        if (match) {
+          const matchId = match.report?.id || id;
+          const existingLocal = await get(DB_PREFIX + matchId).catch(() => null);
+          preserveAiSummary(match.report, existingLocal?.report);
+          set(DB_PREFIX + matchId, match).catch(() => {});
+          return match;
+        }
+      } else if (
+        staticData &&
+        (staticData.report?.id === id || staticData.report?.report_date === id)
+      ) {
+        return staticData;
       }
     } catch (e) {
       // ignore

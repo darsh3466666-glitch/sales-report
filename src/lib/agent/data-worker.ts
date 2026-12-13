@@ -65,16 +65,13 @@ function normalizeBaseUrl(raw?: string): string {
   return s.endsWith("/") ? s : `${s}/`;
 }
 
+import { fetchStaticJson } from "../static-json";
+
 async function defaultFetchJson(
   filename: string,
   baseUrl: string,
 ): Promise<unknown> {
-  const url = `${baseUrl}${filename}?t=${Date.now()}`;
-  const res = await fetch(url, { cache: "no-store" });
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status} loading ${filename}`);
-  }
-  return res.json();
+  return fetchStaticJson(filename, { baseUrl });
 }
 
 function isAlertActive(alertId: string, acks: AlertAcksMap): boolean {
@@ -114,6 +111,113 @@ export function createAgentWorkerEngine(options?: {
   let liveCashflowSummary: unknown = undefined;
   let activeSection: AgentSectionId | undefined;
   let selectedReportDate: string | undefined;
+  let splitManifest: any = null;
+  const loadedMonths = new Map<string, { hash: string; reports: any[] }>();
+  let allSplitMonthsLoaded = false;
+
+  function mergeMonthReportsIntoSales(existingSales: unknown, monthReports: any[]): any[] {
+    const base = Array.isArray(existingSales) ? existingSales : [];
+    const byDate = new Map<string, any>();
+    for (const r of base) {
+      const d = r?.report?.report_date;
+      if (d) byDate.set(String(d), r);
+    }
+    for (const r of monthReports) {
+      const d = r?.report?.report_date;
+      if (d) byDate.set(String(d), r);
+    }
+    return Array.from(byDate.values()).sort((a, b) =>
+      String(b?.report?.report_date || "").localeCompare(String(a?.report?.report_date || "")),
+    );
+  }
+
+  async function loadSplitMonths(monthKeys: string[]): Promise<boolean> {
+    if (!splitManifest?.months) return false;
+    const toFetch = monthKeys.filter((ym) => {
+      const meta = splitManifest.months[ym];
+      if (!meta) return false;
+      const cached = loadedMonths.get(ym);
+      return !cached || cached.hash !== meta.hash;
+    });
+    if (toFetch.length === 0) return false;
+
+    const results = await Promise.allSettled(
+      toFetch.map(async (ym) => {
+        const meta = splitManifest.months[ym];
+        const data = await fetchJson(meta.path, baseUrl);
+        return { ym, hash: meta.hash, data };
+      }),
+    );
+
+    let added = false;
+    const batch: any[] = [];
+    for (const res of results) {
+      if (res.status === "fulfilled" && Array.isArray(res.value.data)) {
+        loadedMonths.set(res.value.ym, {
+          hash: res.value.hash,
+          reports: res.value.data,
+        });
+        batch.push(...res.value.data);
+        added = true;
+      }
+    }
+    if (added) {
+      datasets = {
+        ...datasets,
+        sales: mergeMonthReportsIntoSales(datasets.sales, batch),
+      };
+      if (localSalesReports.length > 0) {
+        datasets.sales = mergeSalesReportsByDate(
+          datasets.sales,
+          localSalesReports,
+          false,
+        );
+      }
+    }
+    return added;
+  }
+
+  function resolveNeededMonthsForQuery(input: string): string[] {
+    if (!splitManifest?.months) return [];
+    const allKeys = Object.keys(splitManifest.months).sort((a, b) => b.localeCompare(a));
+    if (allSplitMonthsLoaded) return [];
+
+    const needed = new Set<string>();
+    const isoMatches = input.match(/\b(20\d{2})[-/](\d{1,2})(?:[-/](\d{1,2}))?\b/g) || [];
+    for (const m of isoMatches) {
+      const parts = m.split(/[-/]/);
+      const ym = `${parts[0]}-${parts[1].padStart(2, "0")}`;
+      if (splitManifest.months[ym]) needed.add(ym);
+    }
+
+    const dmyMatches = input.match(/\b(\d{1,2})[-/](\d{1,2})[-/](20\d{2})\b/g) || [];
+    for (const m of dmyMatches) {
+      const parts = m.split(/[-/]/);
+      const ym = `${parts[2]}-${parts[1].padStart(2, "0")}`;
+      if (splitManifest.months[ym]) needed.add(ym);
+    }
+
+    if (selectedReportDate) {
+      const selYm = selectedReportDate.slice(0, 7);
+      if (splitManifest.months[selYm]) needed.add(selYm);
+    }
+
+    // Broad historical / customer / multi-month queries load all months (cached once in Worker)
+    if (
+      /كشف|تاريخ|سنه|سنة|كل|اجمالي|إجمالي|من البدايه|من البداية|ارشيف|أرشيف|مقارن|compare|60|90|شهرين|شهور|عميل/i.test(
+        input,
+      )
+    ) {
+      for (const k of allKeys) needed.add(k);
+      allSplitMonthsLoaded = true;
+    } else if (/14|اسبوع|أسبوع|سعر|متوسط/i.test(input)) {
+      for (const k of allKeys.slice(0, 3)) needed.add(k);
+    } else if (needed.size === 0) {
+      for (const k of allKeys.slice(0, 2)) needed.add(k);
+    }
+
+    return Array.from(needed);
+  }
   let datasets: Record<string, unknown> = {};
   let anomalies: AgentAnomaly[] = [];
   let digest: CompactContextDigest = {
@@ -243,8 +347,31 @@ export function createAgentWorkerEngine(options?: {
     }
 
     const targets: Array<{ key: string; file: string }> = [];
+    let splitSalesLoaded = false;
     if (!section || section === "sales" || section === "pricing") {
-      targets.push({ key: "sales", file: "sales_data.json" });
+      try {
+        const [manifest, summaries, latest] = await Promise.all([
+          fetchJson("data/manifest.json", baseUrl) as Promise<any>,
+          fetchJson("data/sales/summaries.json", baseUrl) as Promise<any[]>,
+          fetchJson("data/sales/latest.json", baseUrl) as Promise<any>,
+        ]);
+        if (manifest?.months && Array.isArray(summaries) && latest?.report) {
+          splitManifest = manifest;
+          const summaryEntries = summaries.map((r) => ({ report: r }));
+          const merged = mergeMonthReportsIntoSales(summaryEntries, [latest]);
+          datasets = { ...datasets, sales: merged };
+          const monthKeys = Object.keys(manifest.months).sort((a, b) =>
+            b.localeCompare(a),
+          );
+          await loadSplitMonths(monthKeys.slice(0, 2));
+          splitSalesLoaded = true;
+        }
+      } catch {
+        splitSalesLoaded = false;
+      }
+      if (!splitSalesLoaded) {
+        targets.push({ key: "sales", file: "sales_data.json" });
+      }
     }
     if (
       !section ||
@@ -411,6 +538,15 @@ export function createAgentWorkerEngine(options?: {
       history?: AgentChatHistoryItem[],
     ): Promise<AgentQueryResult | null> {
       await ensureLoaded();
+      if (splitManifest?.months) {
+        const neededMonths = resolveNeededMonthsForQuery(input);
+        if (neededMonths.length > 0) {
+          const changed = await loadSplitMonths(neededMonths);
+          if (changed) {
+            await recompute();
+          }
+        }
+      }
       return executeDeterministicQuery(
         input,
         buildToolContext(readOnlyMode, history),

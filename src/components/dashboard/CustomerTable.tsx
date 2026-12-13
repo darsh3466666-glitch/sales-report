@@ -14,7 +14,7 @@ import { Search, ArrowUpDown, UserPlus } from "lucide-react";
 import { fmtMoney, fmtNumber, fmtPct } from "@/lib/formatters";
 import { Button } from "@/components/ui/button";
 import { ZoomableTableFrame } from "@/components/ui/zoomable-table-frame";
-import { normalizeArabicName } from "@/lib/excel-parser.functions";
+import { normalizeArabicName } from "@/lib/report-helpers";
 
 export interface CustomerRow {
   id: string;
