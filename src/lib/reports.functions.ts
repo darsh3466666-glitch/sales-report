@@ -230,7 +230,12 @@ export async function listReports() {
     if (!hasTotals) {
       reportData.report.total_sales = dynamicSales;
       reportData.report.total_collected = dynamicCollected;
-      reportData.report.total_receivables = dynamicReceivables;
+      if (
+        typeof reportData.report.total_receivables !== "number" ||
+        Number.isNaN(reportData.report.total_receivables)
+      ) {
+        reportData.report.total_receivables = dynamicReceivables;
+      }
       reportData.report.collection_rate = dynamicCollectionRate;
     }
 
@@ -374,7 +379,12 @@ export async function getLatestReportFull(
     if (!hasTotals) {
       reportData.report.total_sales = dynamicSales;
       reportData.report.total_collected = dynamicCollected;
-      reportData.report.total_receivables = dynamicReceivables;
+      if (
+        typeof reportData.report.total_receivables !== "number" ||
+        Number.isNaN(reportData.report.total_receivables)
+      ) {
+        reportData.report.total_receivables = dynamicReceivables;
+      }
       reportData.report.collection_rate = dynamicCollectionRate;
     }
 
