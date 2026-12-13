@@ -3,29 +3,27 @@
 """
 Shared weekly treasury snapshot fetcher and merger.
 
-A treasury day is republished many times (the treasurer's sheet renews
-during the day and a same-date snapshot can come back with DIFFERENT
-rows), so a day must never be replaced by its newest snapshot alone.
-This module therefore unions EVERY snapshot ever published for a date:
+A treasury day's snapshots are chronological versions of the treasurer's
+sheet (oldest first), NOT independent additive batches:
+- Consecutive versions where most rows survive (unchanged, amount-edited,
+  name/type-edited, or with minor deletions) represent evolutions of the
+  SAME batch — the newer version replaces the older one, so corrections
+  and deletions take effect and obsolete values never come back.
+- When the treasurer clears/renews the sheet mid-day and starts a fresh
+  batch (old rows disappear and unrelated rows replace them), the earlier
+  batch is archived intact and the new batch evolves independently.
 
-1. Using a shallow bare Git mirror via Git Smart HTTP (zero REST API rate limit, zero pagination caps).
-2. Falling back to authenticated, paginated GitHub REST API requests with retries.
-3. Merging all snapshots of a date (plus today's live feed, plus the
-   previous assembled cache) by (date, amount): for each amount the
-   multiplicity is the MAX seen in any single source, and the name comes
-   from the NEWEST source carrying that amount — so a corrected name
-   (same amount, new spelling, old spelling gone) counts once, while a
-   genuinely repeated payment of the same amount counts twice.
-   A re-published day can therefore never wipe earlier receipts, and a
-   name correction can never double-count them.
-4. Snapshots that mostly re-list earlier dates' receipts are filtered
-   before merging (_filter_carryover_snapshots): the treasurer's sheet
-   keeps the previous day's rows when re-published, so without this
-   the week would count them twice (observed 2026-12-05: 46 tx /
-   1,977,915 instead of the correct 38 / 1,573,805). A snapshot is
-   treated as a carry-over only when more than half its rows (at
-   least 2) already appeared on earlier dates — a fresh day whose
-   rows merely coincide with an earlier day stays untouched.
+Fetching & fallback rules:
+1. Shallow bare Git mirror via Git Smart HTTP (no REST rate limit or cap).
+2. Authenticated, paginated GitHub REST API fallback.
+3. Live feed is treated solely as the newest snapshot version when at
+   least as fresh as the latest history commit (never an extra union).
+4. Previous assembled cache (`cashflow_data.json`) is used ONLY as a
+   fallback for dates missing from fetched history (or to preserve an
+   offline prior batch when history fetch fails), never to resurrect
+   corrected or deleted rows for dates fetched from history.
+5. Carry-over rows copied from earlier dates are stripped per snapshot
+   before merging (`_filter_carryover_snapshots`).
 """
 
 from collections import Counter
@@ -35,6 +33,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 import time
@@ -245,12 +244,26 @@ def _parse_snapshot_transactions(snap_data, fallback_date, week_start, week_end,
     return results
 
 
+def _rmtree_force(path):
+    """Remove directory tree on Windows even when Git object files are read-only."""
+    def _on_err(func, p, _exc_info):
+        try:
+            os.chmod(p, stat.S_IWRITE)
+            func(p)
+        except Exception:
+            pass
+
+    if os.path.exists(path):
+        shutil.rmtree(path, onerror=_on_err)
+
+
 def _fetch_snapshots_via_git(week_start, week_end):
     """Fetch weekly commits & data.json via Git Smart HTTP (bypasses GitHub REST API rate limits)."""
     mirror_dir = os.path.join(tempfile.gettempdir(), "elnour_treasury_dashboard_cache.git")
     since_dt = (datetime.date.fromisoformat(week_start) - datetime.timedelta(days=2)).strftime("%Y-%m-%d")
     pad_start = (datetime.date.fromisoformat(week_start) - datetime.timedelta(days=1)).strftime("%Y-%m-%d")
     pad_end = (datetime.date.fromisoformat(week_end) + datetime.timedelta(days=1)).strftime("%Y-%m-%d")
+    temp_fallback_dir = None
 
     try:
         if os.path.exists(mirror_dir):
@@ -262,7 +275,12 @@ def _fetch_snapshots_via_git(week_start, week_end):
                 creationflags=CREATE_NO_WINDOW,
             )
             if fetch_res.returncode != 0:
-                shutil.rmtree(mirror_dir, ignore_errors=True)
+                _rmtree_force(mirror_dir)
+
+        if os.path.exists(mirror_dir) and not os.path.exists(os.path.join(mirror_dir, "HEAD")):
+            # Stale/locked partial dir could not be removed; use a clean isolated clone dir.
+            temp_fallback_dir = tempfile.mkdtemp(prefix="elnour_treasury_clone_")
+            mirror_dir = os.path.join(temp_fallback_dir, "mirror.git")
 
         if not os.path.exists(mirror_dir):
             clone_res = subprocess.run(
@@ -283,9 +301,9 @@ def _fetch_snapshots_via_git(week_start, week_end):
             creationflags=CREATE_NO_WINDOW,
         ).strip()
 
-        # Every commit in the window matters: a day is republished many
-        # times and each snapshot can carry rows the others lack, so keep
-        # ALL of them (oldest first) instead of only the latest per day.
+        # Every commit in the window matters: keep ALL snapshots per date
+        # (oldest first) so sequential batch evolutions and sheet renewals
+        # are reconstructed chronologically.
         commits_in_window = []
         for line in log_out.splitlines():
             if "|" not in line:
@@ -307,7 +325,8 @@ def _fetch_snapshots_via_git(week_start, week_end):
                     creationflags=CREATE_NO_WINDOW,
                 )
                 snap_data = json.loads(raw_json)
-                rep_date = str(snap_data.get("reportDate", "")).strip() or iso.split("T")[0]
+                raw_rep = str(snap_data.get("reportDate", "")).strip()
+                rep_date = raw_rep if _ISO_DATE_RE.match(raw_rep) else iso.split("T")[0]
                 if week_start <= rep_date <= week_end:
                     snapshots_by_date.setdefault(rep_date, []).append((iso, snap_data))
             except Exception as e_show:
@@ -317,6 +336,9 @@ def _fetch_snapshots_via_git(week_start, week_end):
     except Exception as e_git:
         print("Note: Git mirror treasury fetch failed, will try GitHub REST API fallback:", e_git)
         return {}, False
+    finally:
+        if temp_fallback_dir:
+            _rmtree_force(temp_fallback_dir)
 
 
 def _utc_iso_to_cairo_date(iso_str):
@@ -387,17 +409,26 @@ def _fetch_live_today_snapshot(week_start, week_end):
 
 
 def _load_cached_by_date(cache_paths, week_start, week_end):
-    """Load valid cached transactions from previous files.
+    """Load valid cached transactions from previous assembled files.
 
-    The cache is one more union source for every active-week date (it is
-    the only record of rows whose snapshots have already left the remote
-    history). It is merged by the same (date, amount) rule as the
-    snapshots — never skipped just because a date was freshly fetched.
+    Prefers the most recently modified cache file for each date (breaking ties by
+    `cache_paths` order) rather than picking whichever file happens to have more
+    rows, so a corrected/trimmed cache is never overridden by an older file.
+    Used only as fallback when snapshot history cannot be fetched for a date.
     """
-    best_by_date = {}
-    for c_path in cache_paths or []:
+    existing = []
+    for idx, c_path in enumerate(cache_paths or []):
         if not c_path or not os.path.exists(c_path):
             continue
+        try:
+            mtime = os.path.getmtime(c_path)
+        except OSError:
+            mtime = 0.0
+        existing.append((-mtime, idx, c_path))
+    existing.sort()
+
+    best_by_date = {}
+    for _neg_mtime, _idx, c_path in existing:
         try:
             with open(c_path, "r", encoding="utf-8") as f:
                 prev_d = json.load(f)
@@ -426,55 +457,215 @@ def _load_cached_by_date(cache_paths, week_start, week_end):
                     "date": t_date,
                 }))
             for dt, items in per_date.items():
-                if len(items) > len(best_by_date.get(dt, [])):
+                if dt not in best_by_date:
                     best_by_date[dt] = items
         except Exception as e_cached:
             print(f"Note: cached data read ({c_path}): {e_cached}")
     return best_by_date
 
 
-def _merge_tx_sources(sources):
-    """Union several tx lists for ONE date (oldest source first).
+def _canonical_tx_desc(desc):
+    """Canonical normalized customer name (collapsing aliases and generic cash)."""
+    nd = normalize_arabic(desc)
+    if nd in TREASURY_CUSTOMER_ALIASES:
+        nd = normalize_arabic(TREASURY_CUSTOMER_ALIASES[nd])
+    if nd in ("نقدي", "كاش", "عميل نقدي"):
+        return "نقدي"
+    return nd
 
-    Receipts carry no stable ids, so a payment is identified by
-    (date, amount):
-    - its multiplicity is the MAX count seen in any single source: a
-      genuinely repeated payment of the same amount survives, while a
-      one-off row republished ten times counts once;
-    - its description comes from the NEWEST source carrying that
-      multiplicity, so a corrected name wins over the old spelling.
-    This is what makes a re-published day additive instead of
-    destructive, without double-counting name corrections.
-    Known limit: an AMOUNT correction (same person, new amount, old
-    amount gone) would keep both amounts — unobserved so far; name
-    corrections (same amount, new spelling) are the observed case and
-    are handled.
+
+def _is_authentic_receipt(tx):
+    rcpt = str(tx.get("receipt", "") or "").strip()
+    return bool(rcpt and not rcpt.startswith("live_") and not rcpt.startswith("raw_"))
+
+
+def _desc_tokens(c_desc):
+    return {w for w in c_desc.split() if len(w) >= 2}
+
+
+def _is_same_batch_evolution(prev_txs, next_txs):
+    """Distinguish same-batch sheet evolution from a sheet renewal (new batch).
+
+    Compares consecutive non-empty snapshots `prev_txs` (len n_P) and `next_txs`
+    (len n_C) using 1-to-1 greedy row correspondence in 4 passes:
+      Pass 0: Same non-synthetic `receipt` ID (explicit stable identity).
+      Pass 1: Exact `(canonical_desc, amount)` match, preferring closest row index.
+      Pass 2: Amount edit on same non-cash customer — identical `canonical_desc`
+              (not `"نقدي"`) or >= 2 shared tokens of len >= 2, different amount.
+      Pass 3: Name/type edit on same `amount` — shared meaningful token (len >= 2),
+              or same row index `i == j` when Pass 0/1 already anchored >= 1 row.
+
+    Criterion (`matched` = total matched rows, `non_cash_matched` = matched rows
+    where at least one side is non-cash):
+      - If `n_C >= n_P` (sheet grew or stayed same size): same batch iff
+        `matched / n_P > 0.5` (more than half of the previous batch survived).
+      - If `n_C < n_P` (rows shrank): same batch (deletion) iff
+        `(matched / n_P > 0.5 and matched / n_C > 0.5)` OR
+        `(matched / n_C == 1.0 and matched / n_P >= 0.5 and non_cash_matched >= 1)`
+        (allows deleting 1 row from a 2-row named batch while rejecting 10->1 resets).
+      - Otherwise: `prev_txs` ended (sheet renewed) and `next_txs` starts a new batch.
     """
-    best = {}  # (date, amount) -> (count, [tx, ...])
-    for txs in sources:
-        per_amount = {}
-        for tx in txs:
-            key = (str(tx.get("date", "")).strip(), float(tx.get("amount", 0) or 0))
-            per_amount.setdefault(key, []).append(tx)
-        for key, items in per_amount.items():
-            prev = best.get(key)
-            # >= : on a tie the newer source wins (corrected name).
-            if prev is None or len(items) >= prev[0]:
-                best[key] = (len(items), list(items))
-    merged = []
-    for _key, (_count, items) in best.items():
-        merged.extend(items)
-    return merged
+    if not prev_txs or not next_txs:
+        return False
+
+    p_info = [
+        (_canonical_tx_desc(t.get("description", "")), round(float(t.get("amount", 0) or 0), 2))
+        for t in prev_txs
+    ]
+    c_info = [
+        (_canonical_tx_desc(t.get("description", "")), round(float(t.get("amount", 0) or 0), 2))
+        for t in next_txs
+    ]
+    p_toks = [_desc_tokens(d) for d, _ in p_info]
+    c_toks = [_desc_tokens(d) for d, _ in c_info]
+
+    used_p = set()
+    used_c = set()
+    anchor_matches = 0
+    non_cash_matched = 0
+
+    def _record_match(i, j, is_anchor=False):
+        nonlocal anchor_matches, non_cash_matched
+        used_p.add(i)
+        used_c.add(j)
+        if is_anchor:
+            anchor_matches += 1
+        if p_info[i][0] != "نقدي" or c_info[j][0] != "نقدي":
+            non_cash_matched += 1
+
+    # Pass 0: Authentic non-synthetic receipt IDs
+    c_by_rcpt = {}
+    for j, t in enumerate(next_txs):
+        if _is_authentic_receipt(t):
+            c_by_rcpt.setdefault(str(t["receipt"]).strip(), []).append(j)
+    for i, t in enumerate(prev_txs):
+        if not _is_authentic_receipt(t):
+            continue
+        rcpt = str(t["receipt"]).strip()
+        cands = [j for j in c_by_rcpt.get(rcpt, []) if j not in used_c]
+        if cands:
+            best_j = min(cands, key=lambda j: abs(j - i))
+            _record_match(i, best_j, is_anchor=True)
+
+    # Pass 1: Exact (canonical_desc, amount), preferring closest index
+    c_by_key = {}
+    for j, key in enumerate(c_info):
+        if j not in used_c:
+            c_by_key.setdefault(key, []).append(j)
+    for i, key in enumerate(p_info):
+        if i in used_p:
+            continue
+        cands = [j for j in c_by_key.get(key, []) if j not in used_c]
+        if cands:
+            best_j = min(cands, key=lambda j: abs(j - i))
+            _record_match(i, best_j, is_anchor=True)
+
+    # Pass 2: Same non-cash customer with edited amount
+    for i, (pd, _pa) in enumerate(p_info):
+        if i in used_p or pd == "نقدي":
+            continue
+        cands = []
+        for j, (cd, _ca) in enumerate(c_info):
+            if j in used_c or cd == "نقدي":
+                continue
+            if cd == pd or len(p_toks[i] & c_toks[j]) >= 2:
+                cands.append((0 if cd == pd else 1, abs(j - i), j))
+        if cands:
+            cands.sort()
+            _record_match(i, cands[0][2])
+
+    # Pass 3: Same amount with edited name (shared token or same index with anchor)
+    for i, (_pd, pa) in enumerate(p_info):
+        if i in used_p:
+            continue
+        cands = []
+        for j, (_cd, ca) in enumerate(c_info):
+            if j in used_c or ca != pa:
+                continue
+            shared_word = bool(p_toks[i] & c_toks[j])
+            same_pos_with_anchor = (i == j and anchor_matches >= 1)
+            if shared_word or same_pos_with_anchor:
+                cands.append((0 if shared_word else 1, abs(j - i), j))
+        if cands:
+            cands.sort()
+            _record_match(i, cands[0][2])
+
+    matched = len(used_p)
+    prev_ratio = matched / len(prev_txs)
+    curr_ratio = matched / len(next_txs)
+    if len(next_txs) >= len(prev_txs):
+        return prev_ratio > 0.5
+    return (prev_ratio > 0.5 and curr_ratio > 0.5) or (
+        curr_ratio == 1.0 and prev_ratio >= 0.5 and non_cash_matched >= 1
+    )
+
+
+def _merge_tx_sources(sources):
+    """Resolve chronological snapshot lists for ONE date (oldest first).
+
+    Snapshots of a date are sequential versions of the same sheet, not unionable
+    bags:
+    - Same-batch evolutions (updates, amount/name/type corrections, deletions)
+      replace the active batch with the newer version, so corrected or removed
+      rows never reappear.
+    - Sheet renewals (unrelated rows replacing the prior batch) archive the
+      completed earlier batch intact and start a new active batch.
+    Empty snapshots are skipped so transient clears or 100%-carried-over frames
+    do not split an ongoing batch.
+    """
+    non_empty = [[dict(tx) for tx in s] for s in sources if s]
+    if not non_empty:
+        return []
+    archived = []
+    current_batch = non_empty[0]
+    for nxt in non_empty[1:]:
+        if _is_same_batch_evolution(current_batch, nxt):
+            current_batch = nxt
+        else:
+            archived.extend(current_batch)
+            current_batch = nxt
+    return archived + current_batch
+
+
+def _merge_cache_with_live(cached_txs, live_txs):
+    """Reconcile cached day rows with `live_txs` ONLY when history fetch failed.
+
+    - If `live_txs` evolves the entire cache (single batch or polluted cache),
+      `live_txs` replaces it cleanly.
+    - If the cache already holds `[earlier_batch..., latest_batch]` and `live_txs`
+      evolves `latest_batch` (suffix of len >= 2), preserve `earlier_batch` and
+      replace `latest_batch` with `live_txs`.
+    - Otherwise treat `live_txs` as a new renewed batch after `cached_txs`.
+    Returns `(merged_txs, used_cache)`.
+    """
+    if not live_txs:
+        return [dict(tx) for tx in cached_txs], bool(cached_txs)
+    if not cached_txs:
+        return [dict(tx) for tx in live_txs], False
+    if _is_same_batch_evolution(cached_txs, live_txs):
+        return [dict(tx) for tx in live_txs], False
+    for split_idx in range(1, max(1, len(cached_txs) - 1)):
+        suffix = cached_txs[split_idx:]
+        if len(suffix) >= 2 and _is_same_batch_evolution(suffix, live_txs):
+            return [dict(tx) for tx in cached_txs[:split_idx]] + [dict(tx) for tx in live_txs], True
+    return [dict(tx) for tx in cached_txs] + [dict(tx) for tx in live_txs], True
+
+
+def _snapshot_updated_key(snap_data, fallback_iso=""):
+    """Extract comparable YYYY-MM-DDTHH:MM:SS timestamp from snapshot metadata."""
+    raw = str((snap_data or {}).get("lastUpdated", "") or "").strip()
+    m = re.match(r"^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})", raw)
+    if m:
+        return f"{m.group(1)}T{m.group(2)}"
+    m_fb = re.match(r"^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})", str(fallback_iso or "").strip())
+    return f"{m_fb.group(1)}T{m_fb.group(2)}" if m_fb else ""
 
 
 def _tx_carryover_key(tx):
-    """Identity of a receipt for carry-over detection: normalized
+    """Identity of a receipt for carry-over detection: canonical
     description + amount (date ignored). Generic cash rows all map to
     "نقدي", mirroring the report's own normalization."""
-    desc = normalize_arabic(tx.get("description", ""))
-    if desc in ("نقدي", "كاش", "عميل نقدي"):
-        desc = "نقدي"
-    return (desc, float(tx.get("amount", 0) or 0))
+    return (_canonical_tx_desc(tx.get("description", "")), float(tx.get("amount", 0) or 0))
 
 
 def _is_generic_cash_key(key):
@@ -626,13 +817,13 @@ def assemble_weekly_treasury_transactions(week_start, week_end, cache_paths=None
     """
     Assemble all weekly treasury transactions across [week_start, week_end].
 
-    Unions EVERY snapshot ever published for each date (git history, API
-    fallback, live feed) plus the previous assembled cache, so a
-    re-published day can never wipe earlier receipts and a corrected
-    name can never double-count a payment. See _merge_tx_sources.
-    Snapshots and cached days that mostly re-list earlier dates' receipts
-    are filtered first (_filter_carryover_snapshots), so a re-published
-    sheet or previously poisoned cache can never double-count them.
+    Processes each fetched date's snapshots in chronological order as sequential
+    versions of the sheet (not a blind union): corrections/deletions replace the
+    prior version of the same batch, while mid-day sheet renewals preserve the
+    earlier batch and start a fresh batch. Live feed is appended only when at
+    least as recent as the latest fetched history snapshot; previous assembled
+    cache is used strictly as a fallback for dates whose fetch failed.
+    Carry-over rows from earlier dates are stripped first (_filter_carryover_snapshots).
     """
     snapshots_by_date, git_ok = _fetch_snapshots_via_git(week_start, week_end)
     api_ok = False
@@ -643,6 +834,7 @@ def assemble_weekly_treasury_transactions(week_start, week_end, cache_paths=None
         for dt in snapshots_by_date:
             snapshots_by_date[dt].sort(key=lambda item: item[0])
 
+    history_ok = git_ok or api_ok
     live_date, live_data, live_ok = _fetch_live_today_snapshot(week_start, week_end)
 
     cached_by_date = _load_cached_by_date(cache_paths, week_start, week_end)
@@ -651,32 +843,70 @@ def assemble_weekly_treasury_transactions(week_start, week_end, cache_paths=None
         total_snaps = sum(len(v) for v in snapshots_by_date.values())
         print(f"Discovered {total_snaps} treasury snapshots in active week: {sorted(snapshots_by_date.keys())}")
 
-    # Parse every snapshot once, then drop carry-over rows from both snapshots
-    # and previous caches before merging.
+    # Parse every snapshot once; live feed is only appended when newer than (or
+    # missing from) snapshot history so stale CDN cache never reverts a commit.
     parsed_by_date = {}
+    history_dates = set(snapshots_by_date.keys())
     for dt in sorted(snapshots_by_date):
         parsed_by_date[dt] = [
             _parse_snapshot_transactions(snap, dt, week_start, week_end, default_type=default_type)
             for _iso, snap in snapshots_by_date[dt]
         ]
+
+    live_used = False
     if live_date is not None and live_data is not None:
-        parsed_by_date.setdefault(live_date, []).append(
-            _parse_snapshot_transactions(live_data, live_date, week_start, week_end, default_type=default_type)
-        )
+        if live_date in snapshots_by_date and snapshots_by_date[live_date]:
+            last_iso, last_snap = snapshots_by_date[live_date][-1]
+            live_upd = _snapshot_updated_key(live_data)
+            hist_upd = _snapshot_updated_key(last_snap, last_iso)
+            if not (live_upd and hist_upd and live_upd <= hist_upd):
+                parsed_by_date[live_date].append(
+                    _parse_snapshot_transactions(live_data, live_date, week_start, week_end, default_type=default_type)
+                )
+                live_used = True
+        else:
+            parsed_by_date[live_date] = [
+                _parse_snapshot_transactions(live_data, live_date, week_start, week_end, default_type=default_type)
+            ]
+            live_used = True
+
+    # Cache is NOT a source of truth for dates successfully fetched from history
+    # (prevents poisoned/pre-correction cache rows from returning). Keep cache only
+    # for dates absent from fetched history (or for offline live-only reconciliation).
+    eligible_cache = {}
+    for dt, items in cached_by_date.items():
+        if dt in history_dates:
+            continue
+        if dt == live_date and live_used and history_ok:
+            continue
+        eligible_cache[dt] = items
+
     filtered_by_date, filtered_cached_by_date = _filter_carryover_snapshots(
-        parsed_by_date, cached_by_date
+        parsed_by_date, eligible_cache
     )
 
     all_weekly_tx = []
     preserved_cache_dates = []
     for dt in sorted(set(filtered_by_date) | set(filtered_cached_by_date)):
-        sources = []
-        if dt in filtered_cached_by_date:
-            sources.append([tx for _sig, tx in filtered_cached_by_date[dt]])
+        if dt in history_dates:
+            merged_dt = _merge_tx_sources(
+                [[tx for _sig, tx in txs] for txs in filtered_by_date.get(dt, [])]
+            )
+        elif dt == live_date and live_used:
+            live_txs = [tx for _sig, tx in (filtered_by_date.get(dt) or [[]])[0]]
+            if not history_ok and dt in filtered_cached_by_date:
+                cached_txs = [tx for _sig, tx in filtered_cached_by_date[dt]]
+                merged_dt, used_cache = _merge_cache_with_live(cached_txs, live_txs)
+                if used_cache:
+                    preserved_cache_dates.append(dt)
+            else:
+                merged_dt = live_txs
+        elif dt in filtered_cached_by_date:
+            merged_dt = [dict(tx) for _sig, tx in filtered_cached_by_date[dt]]
             preserved_cache_dates.append(dt)
-        for txs in filtered_by_date.get(dt, []):
-            sources.append([tx for _sig, tx in txs])
-        merged_dt = _merge_tx_sources(sources)
+        else:
+            merged_dt = []
+
         # Ensure synthetic receipts never collide across multiple batches of the same day
         seen_real_rcpts = set()
         for seq_idx, tx in enumerate(merged_dt):
@@ -689,10 +919,10 @@ def assemble_weekly_treasury_transactions(week_start, week_end, cache_paths=None
         all_weekly_tx.extend(merged_dt)
 
     if preserved_cache_dates:
-        print(f"Merged cached treasury rows for: {sorted(preserved_cache_dates)}")
+        print(f"Used fallback cached treasury rows for: {sorted(preserved_cache_dates)}")
 
     meta = {
-        "historyOk": git_ok or api_ok,
+        "historyOk": history_ok,
         "gitOk": git_ok,
         "apiOk": api_ok,
         "liveOk": live_ok,
