@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-14",
-  "generatedAt": "2026-12-14T14:45:09.667126",
+  "generatedAt": "2026-12-14T14:51:21.143097",
   "weekStart": "2026-12-09",
   "weekEnd": "2026-12-15",
   "weeklyGoal": 4000000,
@@ -4939,8 +4939,8 @@
     {
       "customerName": "راضي عبدالفتاح (اللاطة)",
       "currentBalance": 611340.0,
-      "dueDate": "2026-12-14",
-      "notes": "الحاج راضي بكرة هيكون في تحصيل إن شاء الله",
+      "dueDate": "2026-12-15",
+      "notes": "يوم 15/12/2026",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -6020,20 +6020,6 @@
       "index": 38
     },
     {
-      "customerName": "راضي عبدالفتاح (اللاطة)",
-      "normalizedName": "راضي عبدالفتاح اللاطه",
-      "currentBalance": 611340.0,
-      "expectedAmount": 611340.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-14",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 611340.0,
-      "notes": "الحاج راضي بكرة هيكون في تحصيل إن شاء الله",
-      "isPinned": false,
-      "index": 39
-    },
-    {
       "customerName": "الحاج/ عمرو صلاح الكومي",
       "normalizedName": "الحاج عمرو صلاح الكومي",
       "currentBalance": 128900.0,
@@ -6045,7 +6031,7 @@
       "remaining": 128900.0,
       "notes": "الاثنين 14/12/2026",
       "isPinned": false,
-      "index": 40
+      "index": 39
     },
     {
       "customerName": "ناصر سيد جبالي (مهدي بيه)",
@@ -6059,7 +6045,7 @@
       "remaining": 103635.0,
       "notes": "وتصفية  رمضان  هيجيب 10 الاثتين 14/12/2026",
       "isPinned": false,
-      "index": 41
+      "index": 40
     },
     {
       "customerName": "هاني مبروك - قمن العروس",
@@ -6073,7 +6059,7 @@
       "remaining": 80464.0,
       "notes": "السبت او الاحد",
       "isPinned": false,
-      "index": 42
+      "index": 41
     },
     {
       "customerName": "مزرعه جلوبال",
@@ -6087,7 +6073,7 @@
       "remaining": 65450.0,
       "notes": "الاثنين 14/12/2026",
       "isPinned": false,
-      "index": 43
+      "index": 42
     },
     {
       "customerName": "سلطان غزال (الهداهدة)",
@@ -6101,7 +6087,7 @@
       "remaining": 8685.0,
       "notes": "",
       "isPinned": false,
-      "index": 44
+      "index": 43
     },
     {
       "customerName": "سيد محمد عبود - قيصر",
@@ -6114,6 +6100,20 @@
       "status": "لم يسدد",
       "remaining": 658410.0,
       "notes": "عدى 4 شهور على اخر سداد",
+      "isPinned": false,
+      "index": 44
+    },
+    {
+      "customerName": "راضي عبدالفتاح (اللاطة)",
+      "normalizedName": "راضي عبدالفتاح اللاطه",
+      "currentBalance": 611340.0,
+      "expectedAmount": 611340.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-15",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 611340.0,
+      "notes": "يوم 15/12/2026",
       "isPinned": false,
       "index": 45
     },
