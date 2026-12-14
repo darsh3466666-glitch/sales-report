@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-14",
-  "generatedAt": "2026-12-14T17:19:59.434020",
+  "generatedAt": "2026-12-14T17:35:39.100914",
   "weekStart": "2026-12-09",
   "weekEnd": "2026-12-15",
   "weeklyGoal": 4000000,
@@ -4913,7 +4913,7 @@
       "customerName": "ياسر عبد الصمد",
       "currentBalance": 46000.0,
       "dueDate": "2026-12-13",
-      "notes": "الاحد 13/12",
+      "notes": "الاربعاء الساعة 2 100 الف حازم و100 العسكري +46 ياسر",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -6043,7 +6043,7 @@
       "rate": 0.0,
       "status": "لم يسدد",
       "remaining": 46000.0,
-      "notes": "الاحد 13/12",
+      "notes": "الاربعاء الساعة 2 100 الف حازم و100 العسكري +46 ياسر",
       "isPinned": false,
       "index": 38
     },
