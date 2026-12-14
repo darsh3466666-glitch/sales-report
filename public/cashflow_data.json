@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-14",
-  "generatedAt": "2026-12-14T17:43:53.665095",
+  "generatedAt": "2026-12-14T17:46:02.007009",
   "weekStart": "2026-12-09",
   "weekEnd": "2026-12-15",
   "weeklyGoal": 4000000,
@@ -3751,8 +3751,8 @@
     {
       "customerName": "الحاج /ايمن منصور - البحيرة",
       "currentBalance": 155750.0,
-      "dueDate": "2026-12-13",
-      "notes": "الاحد 13/12/2026",
+      "dueDate": "2026-12-15",
+      "notes": "الثلاثاء 15/12/2026",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -5992,20 +5992,6 @@
       "index": 34
     },
     {
-      "customerName": "الحاج /ايمن منصور - البحيرة",
-      "normalizedName": "الحاج ايمن منصور البحيره",
-      "currentBalance": 155750.0,
-      "expectedAmount": 155750.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-13",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 155750.0,
-      "notes": "الاحد 13/12/2026",
-      "isPinned": false,
-      "index": 35
-    },
-    {
       "customerName": "بدوي حجازي البطل (الشوبك )",
       "normalizedName": "بدوي حجازي البطل الشوبك",
       "currentBalance": 117750.0,
@@ -6017,7 +6003,7 @@
       "remaining": 117750.0,
       "notes": "",
       "isPinned": false,
-      "index": 36
+      "index": 35
     },
     {
       "customerName": "د.محمد العسكري (اطفيح)",
@@ -6031,7 +6017,7 @@
       "remaining": 102036.65000000037,
       "notes": "الاحد 13/12",
       "isPinned": false,
-      "index": 37
+      "index": 36
     },
     {
       "customerName": "الحاج/ عمرو صلاح الكومي",
@@ -6045,7 +6031,7 @@
       "remaining": 128900.0,
       "notes": "الاثنين 14/12/2026",
       "isPinned": false,
-      "index": 38
+      "index": 37
     },
     {
       "customerName": "ناصر سيد جبالي (مهدي بيه)",
@@ -6059,7 +6045,7 @@
       "remaining": 103635.0,
       "notes": "وتصفية  رمضان  هيجيب 10 الاثتين 14/12/2026",
       "isPinned": false,
-      "index": 39
+      "index": 38
     },
     {
       "customerName": "هاني مبروك - قمن العروس",
@@ -6073,7 +6059,7 @@
       "remaining": 80464.0,
       "notes": "السبت او الاحد",
       "isPinned": false,
-      "index": 40
+      "index": 39
     },
     {
       "customerName": "مزرعه جلوبال",
@@ -6087,7 +6073,7 @@
       "remaining": 65450.0,
       "notes": "الاثنين 14/12/2026",
       "isPinned": false,
-      "index": 41
+      "index": 40
     },
     {
       "customerName": "سلطان غزال (الهداهدة)",
@@ -6101,7 +6087,7 @@
       "remaining": 8685.0,
       "notes": "",
       "isPinned": false,
-      "index": 42
+      "index": 41
     },
     {
       "customerName": "سيد محمد عبود - قيصر",
@@ -6115,7 +6101,7 @@
       "remaining": 658410.0,
       "notes": "عدى 4 شهور على اخر سداد",
       "isPinned": false,
-      "index": 43
+      "index": 42
     },
     {
       "customerName": "راضي عبدالفتاح (اللاطة)",
@@ -6128,6 +6114,20 @@
       "status": "لم يسدد",
       "remaining": 611340.0,
       "notes": "يوم 15/12/2026",
+      "isPinned": false,
+      "index": 43
+    },
+    {
+      "customerName": "الحاج /ايمن منصور - البحيرة",
+      "normalizedName": "الحاج ايمن منصور البحيره",
+      "currentBalance": 155750.0,
+      "expectedAmount": 155750.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-15",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 155750.0,
+      "notes": "الثلاثاء 15/12/2026",
       "isPinned": false,
       "index": 44
     },
