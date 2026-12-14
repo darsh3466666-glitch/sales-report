@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-14",
-  "generatedAt": "2026-12-14T11:54:39.501354",
+  "generatedAt": "2026-12-14T11:55:45.074948",
   "weekStart": "2026-12-09",
   "weekEnd": "2026-12-15",
   "weeklyGoal": 4000000,
@@ -727,7 +727,7 @@
     {
       "customerName": "محمد ابو خضره",
       "currentBalance": 1860.0,
-      "dueDate": "2026-12-07",
+      "dueDate": "2026-12-30",
       "notes": "اخر الشهر",
       "isActive2026": true,
       "isKhalis": false,
