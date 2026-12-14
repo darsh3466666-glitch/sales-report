@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-14",
-  "generatedAt": "2026-12-14T12:37:15.470398",
+  "generatedAt": "2026-12-14T12:42:19.968996",
   "weekStart": "2026-12-09",
   "weekEnd": "2026-12-15",
   "weeklyGoal": 4000000,
@@ -1906,8 +1906,8 @@
     {
       "customerName": "محمود شعبان فرج الله",
       "currentBalance": 38775.0,
-      "dueDate": "2026-12-20",
-      "notes": "بلاغ ا احمد",
+      "dueDate": "2027-05-13",
+      "notes": "دورة جديدة",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -3346,8 +3346,8 @@
     {
       "customerName": "عبد الله ضيف (الصفيح)",
       "currentBalance": 2830.0,
-      "dueDate": "2026-09-30",
-      "notes": "",
+      "dueDate": "2026-12-29",
+      "notes": "بلاغ ا احمد",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -4803,11 +4803,11 @@
     },
     {
       "customerName": "سيد صابر مسعود (الهداهدة)",
-      "currentBalance": 450.0,
+      "currentBalance": 0.0,
       "dueDate": "2026-10-25",
       "notes": "سيد صابر الهدهد جي المدشه",
       "isActive2026": true,
-      "isKhalis": false,
+      "isKhalis": true,
       "collectedFromSheet": 0.0
     },
     {
@@ -6097,20 +6097,6 @@
       "index": 49
     },
     {
-      "customerName": "محمود شعبان فرج الله",
-      "normalizedName": "محمود شعبان فرج الله",
-      "currentBalance": 38775.0,
-      "expectedAmount": 0.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-20",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 0.0,
-      "notes": "بلاغ ا احمد",
-      "isPinned": false,
-      "index": 50
-    },
-    {
       "customerName": "عدلي عبدالهادي (ابو شويقي)",
       "normalizedName": "عدلي عبدالهادي ابو شويقي",
       "currentBalance": 198200.0,
@@ -6122,7 +6108,7 @@
       "remaining": 0.0,
       "notes": "خلال اسبوع",
       "isPinned": false,
-      "index": 51
+      "index": 50
     },
     {
       "customerName": "ربيع جابر عبد الحميد",
@@ -6136,7 +6122,7 @@
       "remaining": 0.0,
       "notes": "لسة مبعش",
       "isPinned": false,
-      "index": 52
+      "index": 51
     },
     {
       "customerName": "جمعه محمد عزوز(العياط)",
@@ -6150,7 +6136,7 @@
       "remaining": 0.0,
       "notes": "دورة جديدة",
       "isPinned": false,
-      "index": 53
+      "index": 52
     },
     {
       "customerName": "جمعه محمد (مصطفى الصعيدي)",
@@ -6164,7 +6150,7 @@
       "remaining": 0.0,
       "notes": "15 يوم بلاغ ا احمد",
       "isPinned": false,
-      "index": 54
+      "index": 53
     },
     {
       "customerName": "الحاج /شريف الديب - البحيرة",
@@ -6178,7 +6164,7 @@
       "remaining": 0.0,
       "notes": "كل ١٥ يوم هيحول 50 الف من العلف اللي هياخده  اتصال من مصطفى",
       "isPinned": false,
-      "index": 55
+      "index": 54
     },
     {
       "customerName": "محمود دبور",
@@ -6192,7 +6178,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 56
+      "index": 55
     },
     {
       "customerName": "توفيق محمد (نجع العرب)",
@@ -6206,7 +6192,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 57
+      "index": 56
     },
     {
       "customerName": "محمد ابو بكر(قيصر)",
@@ -6220,7 +6206,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 58
+      "index": 57
     },
     {
       "customerName": "عبد الرحمن علي - مصطفى الصعيدي",
@@ -6234,7 +6220,7 @@
       "remaining": 0.0,
       "notes": "3 شهور قبل رمضان  تصفية الحساب",
       "isPinned": false,
-      "index": 59
+      "index": 58
     },
     {
       "customerName": "المزرعه",
@@ -6248,7 +6234,7 @@
       "remaining": 0.0,
       "notes": "خارج برنامج التحصيل (أ علي منير)",
       "isPinned": false,
-      "index": 60
+      "index": 59
     },
     {
       "customerName": "احمد عبد الله على العزازيه",
@@ -6262,7 +6248,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 61
+      "index": 60
     },
     {
       "customerName": "محمود عبد المنعم (اللاهون)",
@@ -6275,6 +6261,20 @@
       "status": "لم يسدد",
       "remaining": 0.0,
       "notes": "مع كل فاتورة دفعة  والتصفية آخر الدورة",
+      "isPinned": false,
+      "index": 61
+    },
+    {
+      "customerName": "محمود شعبان فرج الله",
+      "normalizedName": "محمود شعبان فرج الله",
+      "currentBalance": 38775.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2027-05-13",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "دورة جديدة",
       "isPinned": false,
       "index": 62
     }
