@@ -108,8 +108,15 @@ export function getLocalTelegramSent(): TelegramSentLog {
   }
 }
 
-/** Merged local + shared (Firestore) sent log. Server-first, never throws. */
-export async function fetchTelegramSent(): Promise<TelegramSentLog> {
+/**
+ * Merged local + shared (Firestore) sent log. Server-first.
+ * When `strict: true`, throws if Firestore cannot be reached from the server
+ * (prevents duplicate sends when offline/timed out).
+ */
+export async function fetchTelegramSent(opts?: {
+  strict?: boolean;
+}): Promise<TelegramSentLog> {
+  const strict = Boolean(opts?.strict);
   const local = getLocalTelegramSent();
   if (typeof window === "undefined") return local;
   try {
@@ -122,10 +129,14 @@ export async function fetchTelegramSent(): Promise<TelegramSentLog> {
         ),
       ]);
     let snap;
-    try {
+    if (strict) {
       snap = await withTimeout(getDocFromServer(ref));
-    } catch {
-      snap = await withTimeout(getDoc(ref));
+    } else {
+      try {
+        snap = await withTimeout(getDocFromServer(ref));
+      } catch {
+        snap = await withTimeout(getDoc(ref));
+      }
     }
     if (snap.exists()) {
       const data = snap.data() as { sent?: unknown };
@@ -134,6 +145,7 @@ export async function fetchTelegramSent(): Promise<TelegramSentLog> {
       return merged;
     }
   } catch (err) {
+    if (strict) throw err;
     console.warn("Could not fetch ai_settings/telegram_sent:", err);
   }
   return local;

@@ -249,14 +249,29 @@ export async function maybeSendDailyTelegramMessages(
       checkedKindsForDate.set(todayStr, done);
     }
 
-    const sentLog: TelegramSentLog = await fetchTelegramSent().catch(() => ({}));
+    let sentLog: TelegramSentLog;
+    try {
+      sentLog = await fetchTelegramSent({ strict: true });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(
+        "[telegram-daily] Aborting send: could not read Firestore telegram_sent:",
+        msg,
+      );
+      return {
+        checked: false,
+        sent: [],
+        skipped: "firestore-unavailable",
+        error: msg,
+      };
+    }
     const sent: string[] = [];
     const hasSales = Array.isArray(datasets.sales) && datasets.sales.length > 0;
+    const hasLiveCashflow =
+      datasets.liveCashflow !== null &&
+      datasets.liveCashflow !== undefined &&
+      typeof datasets.liveCashflow === "object";
     const effectiveCashflow = datasets.liveCashflow ?? datasets.cashflow;
-    const hasCashflow =
-      effectiveCashflow !== null &&
-      effectiveCashflow !== undefined &&
-      typeof effectiveCashflow === "object";
 
     // ---- (B) VIP / stopped customers -----------------------------------
     // Repeat policy (CONFIRMED by the user 2026-12-04): ONCE PER STOPPAGE,
@@ -274,7 +289,7 @@ export async function maybeSendDailyTelegramMessages(
         );
         // Re-fetch the SHARED log right before deciding — a computer send
         // that landed seconds ago must be seen, not the snapshot from above.
-        const freshLog = await fetchTelegramSent().catch(() => sentLog);
+        const freshLog = await fetchTelegramSent({ strict: true });
         const sentKeys = new Set(Object.keys(freshLog));
         const newVip = filterNewVipStopped(vip, sentKeys);
         if (newVip.length > 0) {
@@ -304,11 +319,13 @@ export async function maybeSendDailyTelegramMessages(
     }
 
     // ---- (C) Due-today collection --------------------------------------
-    if (!done.has("due") && hasCashflow) {
+    // Require liveCashflow from Firestore; never fall back to static
+    // cashflow_data.json which may hold stale weekly expectations.
+    if (!done.has("due") && hasLiveCashflow) {
       try {
         const dueKey = dailySentKey("due", todayStr);
         // Re-fetch the SHARED log right before deciding (same reason as VIP).
-        const freshLog = await fetchTelegramSent().catch(() => sentLog);
+        const freshLog = await fetchTelegramSent({ strict: true });
         if (freshLog[dueKey]) {
           done.add("due");
         } else {
@@ -351,7 +368,7 @@ export async function maybeSendDailyTelegramMessages(
       try {
         const lateKey = dailySentKey("late", todayStr);
         // Re-fetch the SHARED log right before deciding (same reason as VIP).
-        const freshLog = await fetchTelegramSent().catch(() => sentLog);
+        const freshLog = await fetchTelegramSent({ strict: true });
         if (freshLog[lateKey]) {
           done.add("late");
         } else {
