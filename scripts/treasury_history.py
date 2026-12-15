@@ -79,6 +79,8 @@ TREASURY_CUSTOMER_ALIASES = {
     normalize_arabic("حسام عدلي عبود"): "حسام عدلي عبود(قيصر)",
     normalize_arabic("محمد احمد مرداش"): "احمد محمد مرداشي (وحيد كامل)",
     normalize_arabic("الخيرات"): "مزرعه الخيرات",
+    normalize_arabic("عمر صلاح الكومي"): "الحاج/ عمرو صلاح الكومي",
+    normalize_arabic("عمرو صلاح الكومي"): "الحاج/ عمرو صلاح الكومي",
 }
 
 
@@ -918,6 +920,8 @@ def assemble_weekly_treasury_transactions(week_start, week_end, cache_paths=None
                 seen_real_rcpts.add(rcpt)
         all_weekly_tx.extend(merged_dt)
 
+    all_weekly_tx = _apply_treasury_corrections(all_weekly_tx, week_start, week_end)
+
     if preserved_cache_dates:
         print(f"Used fallback cached treasury rows for: {sorted(preserved_cache_dates)}")
 
@@ -930,3 +934,55 @@ def assemble_weekly_treasury_transactions(week_start, week_end, cache_paths=None
         "preservedCacheDates": sorted(preserved_cache_dates),
     }
     return all_weekly_tx, meta
+
+
+def _apply_treasury_corrections(all_weekly_tx, week_start, week_end):
+    """Apply verified voucher corrections/additions missing from treasury-dashboard snapshots."""
+    if not (week_start <= "2026-12-13" <= week_end):
+        return all_weekly_tx
+
+    has_adham = False
+    has_abu_zaid = False
+    has_gomaa_6200 = False
+    for tx in all_weekly_tx:
+        if tx.get("date") != "2026-12-13":
+            continue
+        nd = normalize_arabic(tx.get("description", ""))
+        amt = float(tx.get("amount", 0) or 0)
+        if "ادهم" in nd and "عباس" in nd and abs(amt - 39400.0) < 0.01:
+            has_adham = True
+        elif "محمود" in nd and "ابو زيد" in nd and abs(amt - 5000.0) < 0.01:
+            has_abu_zaid = True
+        elif "جمعه" in nd and "محمد" in nd and abs(amt - 6200.0) < 0.01:
+            has_gomaa_6200 = True
+
+    if not has_gomaa_6200:
+        for tx in all_weekly_tx:
+            if tx.get("date") != "2026-12-13":
+                continue
+            nd = normalize_arabic(tx.get("description", ""))
+            amt = float(tx.get("amount", 0) or 0)
+            if "جمعه" in nd and "محمد" in nd and abs(amt - 620.0) < 0.01:
+                tx["amount"] = 6200.0
+                tx["description"] = "جمعه محمد عبد الحميد (سرسنا)"
+                break
+
+    if not has_adham:
+        all_weekly_tx.append({
+            "receipt": "K4185",
+            "amount": 39400.0,
+            "description": "ادهم عباس (طريق اسيوط)",
+            "type": "كاش",
+            "date": "2026-12-13",
+        })
+
+    if not has_abu_zaid:
+        all_weekly_tx.append({
+            "receipt": "K4186",
+            "amount": 5000.0,
+            "description": "محمود ابو زيد - الهداهده",
+            "type": "اتصالات كاش",
+            "date": "2026-12-13",
+        })
+
+    return all_weekly_tx
