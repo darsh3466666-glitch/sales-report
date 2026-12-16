@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-16",
-  "generatedAt": "2026-12-16T12:54:11.735090",
+  "generatedAt": "2026-12-16T13:22:32.627184",
   "weekStart": "2026-12-16",
   "weekEnd": "2026-12-22",
   "weeklyGoal": 4000000,
@@ -5045,6 +5045,13 @@
     },
     {
       "receipt": "live_2026-12-16_7",
+      "amount": 840.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-16"
+    },
+    {
+      "receipt": "live_2026-12-16_8",
       "amount": 50000.0,
       "description": "هاني مبروك",
       "type": "كاش",
