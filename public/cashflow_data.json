@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-16",
-  "generatedAt": "2026-12-16T13:39:04.255906",
+  "generatedAt": "2026-12-16T16:02:20.755703",
   "weekStart": "2026-12-16",
   "weekEnd": "2026-12-22",
   "weeklyGoal": 4000000,
@@ -2781,7 +2781,7 @@
     {
       "customerName": "محمود عباس (القطوري)",
       "currentBalance": 3800.0,
-      "dueDate": "2026-12-20",
+      "dueDate": "2027-01-15",
       "notes": "بلاغ ا احمد",
       "isActive2026": true,
       "isKhalis": false,
@@ -5038,22 +5038,64 @@
     },
     {
       "receipt": "live_2026-12-16_6",
-      "amount": 800.0,
-      "description": "نقدي",
-      "type": "كاش",
-      "date": "2026-12-16"
-    },
-    {
-      "receipt": "live_2026-12-16_7",
       "amount": 840.0,
       "description": "نقدي",
       "type": "كاش",
       "date": "2026-12-16"
     },
     {
-      "receipt": "live_2026-12-16_8",
+      "receipt": "live_2026-12-16_7",
       "amount": 50000.0,
       "description": "هاني مبروك",
+      "type": "كاش",
+      "date": "2026-12-16"
+    },
+    {
+      "receipt": "live_2026-12-16_8",
+      "amount": 100000.0,
+      "description": "عيد احمد عبد الفتاح(ابو السعود)",
+      "type": "كاش",
+      "date": "2026-12-16"
+    },
+    {
+      "receipt": "live_2026-12-16_9",
+      "amount": 50000.0,
+      "description": "حماده ابو خضره",
+      "type": "كاش",
+      "date": "2026-12-16"
+    },
+    {
+      "receipt": "live_2026-12-16_10",
+      "amount": 13500.0,
+      "description": "اكرم ابو السعود",
+      "type": "كاش",
+      "date": "2026-12-16"
+    },
+    {
+      "receipt": "live_2026-12-16_11",
+      "amount": 900.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-16"
+    },
+    {
+      "receipt": "live_2026-12-16_12",
+      "amount": 100000.0,
+      "description": "ايه بي ديري",
+      "type": "تنمية",
+      "date": "2026-12-16"
+    },
+    {
+      "receipt": "live_2026-12-16_13",
+      "amount": 890.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-16"
+    },
+    {
+      "receipt": "live_2026-12-16_14",
+      "amount": 150.0,
+      "description": "نقدي",
       "type": "كاش",
       "date": "2026-12-16"
     }
