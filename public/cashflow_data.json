@@ -1,6 +1,6 @@
 {
-  "reportDate": "2026-12-15",
-  "generatedAt": "2026-12-15T17:13:21.281663",
+  "reportDate": "2026-12-16",
+  "generatedAt": "2026-12-16T10:01:43.833678",
   "weekStart": "2026-12-09",
   "weekEnd": "2026-12-15",
   "weeklyGoal": 4000000,
@@ -1071,8 +1071,8 @@
     {
       "customerName": "سامي قرني(اسعد نصيف)",
       "currentBalance": 6575.0,
-      "dueDate": "2026-12-24",
-      "notes": "اسبوع بلاغ محمد شعبان",
+      "dueDate": "2026-12-31",
+      "notes": "اخر الشهر بلاغ م علي",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -6418,20 +6418,6 @@
       "index": 54
     },
     {
-      "customerName": "سامي قرني(اسعد نصيف)",
-      "normalizedName": "سامي قرني اسعد نصيف",
-      "currentBalance": 6575.0,
-      "expectedAmount": 0.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-24",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 0.0,
-      "notes": "اسبوع بلاغ محمد شعبان",
-      "isPinned": false,
-      "index": 55
-    },
-    {
       "customerName": "الحاج /شريف الديب - البحيرة",
       "normalizedName": "الحاج شريف الديب البحيره",
       "currentBalance": 79600.0,
@@ -6443,7 +6429,7 @@
       "remaining": 0.0,
       "notes": "كل ١٥ يوم هيحول 50 الف من العلف اللي هياخده  اتصال من مصطفى",
       "isPinned": false,
-      "index": 56
+      "index": 55
     },
     {
       "customerName": "رمضان طه ابو شويقى",
@@ -6457,7 +6443,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 57
+      "index": 56
     },
     {
       "customerName": "محمود دبور",
@@ -6471,7 +6457,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 58
+      "index": 57
     },
     {
       "customerName": "توفيق محمد (نجع العرب)",
@@ -6484,6 +6470,20 @@
       "status": "لم يسدد",
       "remaining": 0.0,
       "notes": "",
+      "isPinned": false,
+      "index": 58
+    },
+    {
+      "customerName": "سامي قرني(اسعد نصيف)",
+      "normalizedName": "سامي قرني اسعد نصيف",
+      "currentBalance": 6575.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-31",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "اخر الشهر بلاغ م علي",
       "isPinned": false,
       "index": 59
     },
