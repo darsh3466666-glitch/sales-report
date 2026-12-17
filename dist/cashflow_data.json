@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-17",
-  "generatedAt": "2026-12-17T12:43:51.011588",
+  "generatedAt": "2026-12-17T12:45:05.904571",
   "weekStart": "2026-12-16",
   "weekEnd": "2026-12-22",
   "weeklyGoal": 4000000,
@@ -2125,7 +2125,7 @@
       "customerName": "ربيع جابر عبد الحميد",
       "currentBalance": 19845.0,
       "dueDate": "2026-12-17",
-      "notes": "لسة مبعش",
+      "notes": "مطالبة على القديم",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -2187,8 +2187,8 @@
     {
       "customerName": "اشرف عدلي مصطفي",
       "currentBalance": 1430.0,
-      "dueDate": "2026-11-26",
-      "notes": "خميس 26/11/2026",
+      "dueDate": "2027-01-16",
+      "notes": "",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -4653,7 +4653,7 @@
     {
       "customerName": "توفيق محمد - اللاطه",
       "currentBalance": 250.0,
-      "dueDate": "2026-08-09",
+      "dueDate": "2027-01-16",
       "notes": "",
       "isActive2026": true,
       "isKhalis": false,
@@ -5650,7 +5650,7 @@
       "rate": 0.0,
       "status": "لم يسدد",
       "remaining": 19845.0,
-      "notes": "لسة مبعش",
+      "notes": "مطالبة على القديم",
       "isPinned": false,
       "index": 36
     },
