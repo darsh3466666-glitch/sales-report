@@ -1,6 +1,6 @@
 {
-  "reportDate": "2026-12-16",
-  "generatedAt": "2026-12-16T18:42:43.782571",
+  "reportDate": "2026-12-17",
+  "generatedAt": "2026-12-17T10:18:23.163931",
   "weekStart": "2026-12-16",
   "weekEnd": "2026-12-22",
   "weeklyGoal": 4000000,
@@ -2367,7 +2367,7 @@
     {
       "customerName": "د.هاني محمود يوسف (طاميه)",
       "currentBalance": 1639386.0,
-      "dueDate": "2026-12-15",
+      "dueDate": "2026-12-17",
       "notes": "انهردة العصر",
       "isActive2026": true,
       "isKhalis": false,
@@ -5130,20 +5130,6 @@
       "index": 1
     },
     {
-      "customerName": "د.هاني محمود يوسف (طاميه)",
-      "normalizedName": "د هاني محمود يوسف طاميه",
-      "currentBalance": 1639386.0,
-      "expectedAmount": 200000.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-15",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 200000.0,
-      "notes": "انهردة العصر",
-      "isPinned": true,
-      "index": 2
-    },
-    {
       "customerName": "مزرعه الخيرات",
       "normalizedName": "مزرعه الخيرات",
       "currentBalance": 1474953.4700000007,
@@ -5155,7 +5141,7 @@
       "remaining": 0.0,
       "notes": "الثلاثاء 15/12/2026",
       "isPinned": true,
-      "index": 3
+      "index": 2
     },
     {
       "customerName": "ايمن محمود يوسف (طاميه)",
@@ -5169,7 +5155,7 @@
       "remaining": 200000.0,
       "notes": "وزود 123 الف عن بداية السنة",
       "isPinned": true,
-      "index": 4
+      "index": 3
     },
     {
       "customerName": "بادية فارم (كوم ابو راضي)",
@@ -5182,6 +5168,20 @@
       "status": "لم يسدد",
       "remaining": 282518.85713900067,
       "notes": "مستني تحويل",
+      "isPinned": true,
+      "index": 4
+    },
+    {
+      "customerName": "د.هاني محمود يوسف (طاميه)",
+      "normalizedName": "د هاني محمود يوسف طاميه",
+      "currentBalance": 1639386.0,
+      "expectedAmount": 200000.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-17",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 200000.0,
+      "notes": "انهردة العصر",
       "isPinned": true,
       "index": 5
     },
