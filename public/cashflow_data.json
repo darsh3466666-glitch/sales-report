@@ -5147,6 +5147,20 @@
       "description": "هاني محمود",
       "type": "ع موظف",
       "date": "2026-12-17"
+    },
+    {
+      "receipt": "live_2026-12-17_5",
+      "amount": 900.0,
+      "description": "احمد ثابت",
+      "type": "الحاج منير",
+      "date": "2026-12-17"
+    },
+    {
+      "receipt": "live_2026-12-17_6",
+      "amount": 49900.0,
+      "description": "راضي عبد الفتاح",
+      "type": "كاش",
+      "date": "2026-12-17"
     }
   ],
   "customers": [
