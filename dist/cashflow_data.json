@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-17",
-  "generatedAt": "2026-12-17T10:42:50.060894",
+  "generatedAt": "2026-12-17T10:43:54.414093",
   "weekStart": "2026-12-16",
   "weekEnd": "2026-12-22",
   "weeklyGoal": 4000000,
@@ -3249,8 +3249,8 @@
     {
       "customerName": "ايمن شحات (مصطفى الصعيدي)",
       "currentBalance": 24105.0,
-      "dueDate": "2026-12-17",
-      "notes": "",
+      "dueDate": "2026-12-19",
+      "notes": "السبت 19/12/2026",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -5620,20 +5620,6 @@
       "index": 35
     },
     {
-      "customerName": "ايمن شحات (مصطفى الصعيدي)",
-      "normalizedName": "ايمن شحات مصطفي الصعيدي",
-      "currentBalance": 24105.0,
-      "expectedAmount": 24105.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-17",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 24105.0,
-      "notes": "",
-      "isPinned": false,
-      "index": 36
-    },
-    {
       "customerName": "محمد رمضان (فانوس)",
       "normalizedName": "محمد رمضان فانوس",
       "currentBalance": 10800.0,
@@ -5645,7 +5631,7 @@
       "remaining": 10800.0,
       "notes": "محمد رمضان فانوس - الخميس القادم",
       "isPinned": false,
-      "index": 37
+      "index": 36
     },
     {
       "customerName": "جمعه قاياتي(الدالي)",
@@ -5659,7 +5645,7 @@
       "remaining": 6560.0,
       "notes": "الخميس 17/12/2026",
       "isPinned": false,
-      "index": 38
+      "index": 37
     },
     {
       "customerName": "مزرعه جلوبال",
@@ -5673,7 +5659,7 @@
       "remaining": 5450.0,
       "notes": "الاثنين 14/12/2026",
       "isPinned": false,
-      "index": 39
+      "index": 38
     },
     {
       "customerName": "مفرح سيد فهيم",
@@ -5686,6 +5672,20 @@
       "status": "لم يسدد",
       "remaining": 157770.0,
       "notes": "عشر ايام من تاريخ اخر فاتورة",
+      "isPinned": false,
+      "index": 39
+    },
+    {
+      "customerName": "ايمن شحات (مصطفى الصعيدي)",
+      "normalizedName": "ايمن شحات مصطفي الصعيدي",
+      "currentBalance": 24105.0,
+      "expectedAmount": 24105.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-19",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 24105.0,
+      "notes": "السبت 19/12/2026",
       "isPinned": false,
       "index": 40
     },
