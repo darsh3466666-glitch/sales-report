@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-19",
-  "generatedAt": "2026-12-19T12:53:12.751337",
+  "generatedAt": "2026-12-19T14:10:04.731635",
   "weekStart": "2026-12-16",
   "weekEnd": "2026-12-22",
   "weeklyGoal": 4000000,
@@ -1341,7 +1341,7 @@
     {
       "customerName": "احمد محمد مرداشي (وحيد كامل)",
       "currentBalance": 381454.5,
-      "dueDate": "2026-12-24",
+      "dueDate": "2027-01-18",
       "notes": "الفاتورة الجاية تحصيل",
       "isActive2026": true,
       "isKhalis": false,
@@ -5245,6 +5245,41 @@
       "description": "احمد محمد مرداش",
       "type": "كاش",
       "date": "2026-12-19"
+    },
+    {
+      "receipt": "live_2026-12-19_5",
+      "amount": 80.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-19"
+    },
+    {
+      "receipt": "live_2026-12-19_6",
+      "amount": 10000.0,
+      "description": "حسن محمد حسن",
+      "type": "كاش",
+      "date": "2026-12-19"
+    },
+    {
+      "receipt": "live_2026-12-19_7",
+      "amount": 6000.0,
+      "description": "جمعه محمد حسن",
+      "type": "كاش",
+      "date": "2026-12-19"
+    },
+    {
+      "receipt": "live_2026-12-19_8",
+      "amount": 2960.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-19"
+    },
+    {
+      "receipt": "live_2026-12-19_9",
+      "amount": 890.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-19"
     }
   ],
   "customers": [
@@ -6005,20 +6040,6 @@
       "index": 54
     },
     {
-      "customerName": "احمد محمد مرداشي (وحيد كامل)",
-      "normalizedName": "احمد محمد مرداشي وحيد كامل",
-      "currentBalance": 381454.5,
-      "expectedAmount": 0.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-24",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 0.0,
-      "notes": "الفاتورة الجاية تحصيل",
-      "isPinned": false,
-      "index": 55
-    },
-    {
       "customerName": "حسبو احمد حسين (قيصر)",
       "normalizedName": "حسبو احمد حسين قيصر",
       "currentBalance": 10020.0,
@@ -6030,7 +6051,7 @@
       "remaining": 0.0,
       "notes": "نهاية دورته لانه صفى القديم",
       "isPinned": false,
-      "index": 56
+      "index": 55
     },
     {
       "customerName": "ابراهيم عبدالمولى - الهداهدة",
@@ -6043,6 +6064,20 @@
       "status": "لم يسدد",
       "remaining": 0.0,
       "notes": "بلاغ ا احمد",
+      "isPinned": false,
+      "index": 56
+    },
+    {
+      "customerName": "احمد محمد مرداشي (وحيد كامل)",
+      "normalizedName": "احمد محمد مرداشي وحيد كامل",
+      "currentBalance": 381454.5,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2027-01-18",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "الفاتورة الجاية تحصيل",
       "isPinned": false,
       "index": 57
     },
