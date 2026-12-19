@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-19",
-  "generatedAt": "2026-12-19T17:04:08.482786",
+  "generatedAt": "2026-12-19T17:04:52.627663",
   "weekStart": "2026-12-16",
   "weekEnd": "2026-12-22",
   "weeklyGoal": 4000000,
@@ -5313,6 +5313,13 @@
       "receipt": "live_2026-12-19_14",
       "amount": 3500.0,
       "description": "محمد خالد",
+      "type": "كاش",
+      "date": "2026-12-19"
+    },
+    {
+      "receipt": "live_2026-12-19_15",
+      "amount": 900.0,
+      "description": "نقدي",
       "type": "كاش",
       "date": "2026-12-19"
     }
