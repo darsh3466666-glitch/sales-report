@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-19",
-  "generatedAt": "2026-12-19T10:58:46.776567",
+  "generatedAt": "2026-12-19T11:00:28.218780",
   "weekStart": "2026-12-16",
   "weekEnd": "2026-12-22",
   "weeklyGoal": 4000000,
@@ -4627,7 +4627,7 @@
       "customerName": "نزيه حسني (الخرابة)",
       "currentBalance": 147080.0,
       "dueDate": "2026-12-20",
-      "notes": "اسبوع ويطالب",
+      "notes": "لو مجاش عرف ا علي  لحد الاثنين",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -5860,7 +5860,7 @@
       "rate": 0.0,
       "status": "لم يسدد",
       "remaining": 147080.0,
-      "notes": "اسبوع ويطالب",
+      "notes": "لو مجاش عرف ا علي  لحد الاثنين",
       "isPinned": false,
       "index": 44
     },
