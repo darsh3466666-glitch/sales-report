@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-19",
-  "generatedAt": "2026-12-19T14:10:04.731635",
+  "generatedAt": "2026-12-19T14:11:01.536345",
   "weekStart": "2026-12-16",
   "weekEnd": "2026-12-22",
   "weeklyGoal": 4000000,
@@ -576,8 +576,8 @@
     {
       "customerName": "حلمي هليل عبد الحليم - الهداهده",
       "currentBalance": 52195.0,
-      "dueDate": "2026-12-24",
-      "notes": "شهرين وهيصفي بلاغ م علي",
+      "dueDate": "2027-01-03",
+      "notes": "اخر فاتورة وهيصفي",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -3781,7 +3781,7 @@
       "customerName": "طارق ايوب (باديه فارم)",
       "currentBalance": 32980.0,
       "dueDate": "2026-12-20",
-      "notes": "إن شاء الله يوم الاحد 13/12/2026",
+      "notes": "مطالبة ضروري",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -5895,7 +5895,7 @@
       "rate": 0.0,
       "status": "لم يسدد",
       "remaining": 32980.0,
-      "notes": "إن شاء الله يوم الاحد 13/12/2026",
+      "notes": "مطالبة ضروري",
       "isPinned": false,
       "index": 44
     },
