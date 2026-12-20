@@ -5353,6 +5353,34 @@
       "description": "مجدي سيد",
       "type": "كاش",
       "date": "2026-12-20"
+    },
+    {
+      "receipt": "live_2026-12-20_2",
+      "amount": 5000.0,
+      "description": "ناصر سيد الجبالي",
+      "type": "كاش",
+      "date": "2026-12-20"
+    },
+    {
+      "receipt": "live_2026-12-20_3",
+      "amount": 100000.0,
+      "description": "مزرعه الخيرات",
+      "type": "زراعي",
+      "date": "2026-12-20"
+    },
+    {
+      "receipt": "live_2026-12-20_4",
+      "amount": 12000.0,
+      "description": "محمد احمد",
+      "type": "كاش",
+      "date": "2026-12-20"
+    },
+    {
+      "receipt": "live_2026-12-20_5",
+      "amount": 4550.0,
+      "description": "جمعه محمد عزوز(العياط)",
+      "type": "كاش",
+      "date": "2026-12-20"
     }
   ],
   "customers": [
