@@ -1595,9 +1595,17 @@ export async function fetchTelegramChatId(botToken: string): Promise<{
 }
 
 /**
+ * Chat IDs that must NEVER receive Aseel reports (user decision
+ * 2026-12-20: «مش عايز تقارير اصيل تتبعت ل تلجرامي الشخصي» — his
+ * personal Telegram). Filtered from every recipient list, including
+ * explicit onlyChatId test sends, even if entered in settings/config.
+ */
+export const BLOCKED_TELEGRAM_CHAT_IDS = new Set(["932603210"]);
+
+/**
  * All Telegram recipients from the vault: the user's own Chat ID first,
- * then management's Chat ID (if entered). Deduped, in order.
- * Automatic messages go to BOTH (user decision 2026-12-04).
+ * then management's Chat ID (if entered). Deduped, in order, blocked
+ * IDs removed. Automatic messages go to BOTH (user decision 2026-12-04).
  */
 export function getTelegramChatIds(
   vault: LocalSecretsVault | null | undefined,
@@ -1608,9 +1616,20 @@ export function getTelegramChatIds(
     vault?.telegramManagementChatId,
   ]) {
     const id = String(raw || "").trim();
-    if (id && !ids.includes(id)) ids.push(id);
+    if (id && !BLOCKED_TELEGRAM_CHAT_IDS.has(id) && !ids.includes(id)) {
+      ids.push(id);
+    }
   }
   return ids;
+}
+
+function resolveTelegramChatIds(
+  vault: LocalSecretsVault,
+  onlyChatId?: string,
+): string[] {
+  if (!onlyChatId) return getTelegramChatIds(vault);
+  const id = String(onlyChatId).trim();
+  return id && !BLOCKED_TELEGRAM_CHAT_IDS.has(id) ? [id] : [];
 }
 
 export interface TelegramSendResult {
@@ -1711,9 +1730,7 @@ export async function sendTelegramAlert(
   options?: { onlyChatId?: string },
 ): Promise<TelegramSendResult> {
   const token = String(vault?.telegramBotToken || "").trim();
-  const chatIds = options?.onlyChatId
-    ? [String(options.onlyChatId).trim()].filter(Boolean)
-    : getTelegramChatIds(vault);
+  const chatIds = resolveTelegramChatIds(vault, options?.onlyChatId);
   if (!token || chatIds.length === 0) {
     return {
       ok: false,
@@ -1768,9 +1785,7 @@ export async function sendTelegramPhoto(
   options?: { onlyChatId?: string },
 ): Promise<TelegramSendResult> {
   const token = String(vault?.telegramBotToken || "").trim();
-  const chatIds = options?.onlyChatId
-    ? [String(options.onlyChatId).trim()].filter(Boolean)
-    : getTelegramChatIds(vault);
+  const chatIds = resolveTelegramChatIds(vault, options?.onlyChatId);
   if (!token || chatIds.length === 0) {
     return {
       ok: false,

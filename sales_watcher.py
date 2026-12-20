@@ -520,10 +520,14 @@ def load_watcher_telegram_config():
     token = str(cfg.get('telegram_bot_token') or '').strip()
     if not token or token.startswith('PASTE_'):
         return None
+    # Chat IDs that must NEVER receive Aseel reports (user decision
+    # 2026-12-20: his personal Telegram). Skipped even if configured.
+    blocked_chat_ids = {'932603210'}
     chat_ids = []
     for key in ('telegram_chat_id', 'telegram_management_chat_id'):
         cid = str(cfg.get(key) or '').strip()
-        if cid and not cid.startswith('PASTE_') and cid not in chat_ids:
+        if cid and not cid.startswith('PASTE_') \
+                and cid not in blocked_chat_ids and cid not in chat_ids:
             chat_ids.append(cid)
     if not token or not chat_ids:
         log("Watcher Telegram config incomplete: need telegram_bot_token and at least one chat id.")
