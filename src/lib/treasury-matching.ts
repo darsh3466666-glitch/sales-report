@@ -514,6 +514,29 @@ export function scoreTreasuryMatch(
     return 85;
   }
 
+  // 7e. Trailing 1-char truncation fallback (e.g. clerk typo "عبدالتواب احم" -> "عبد التواب احمد").
+  // Runs only when every stricter rule returned 0, all preceding tokens match strictly in order,
+  // and keeps score low (60 < 85) so Ambiguity Guard catches any multi-customer collision.
+  if (!hasDescParensOrDash && allDescWords.length >= 2) {
+    const primaryCustWords = extractAllWords(cleanParens(customerName), true);
+    if (primaryCustWords.length >= allDescWords.length) {
+      const lastIdx = allDescWords.length - 1;
+      const lastDesc = allDescWords[lastIdx];
+      const lastCust = primaryCustWords[lastIdx];
+      const prefixExact = allDescWords
+        .slice(0, lastIdx)
+        .every((dw, i) => wordsMatch(dw, primaryCustWords[i], false));
+      const isTrailingDrop =
+        lastDesc.length >= 3 &&
+        lastCust.length - lastDesc.length === 1 &&
+        lastCust.startsWith(lastDesc) &&
+        !(lastDesc === "عمر" && lastCust === "عمرو");
+      if (prefixExact && isTrailingDrop) {
+        return 60;
+      }
+    }
+  }
+
   return 0;
 }
 
