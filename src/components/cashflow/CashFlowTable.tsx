@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useCallback, useEffect } from "react";
+import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { CashFlowCustomer, CashFlowSummary, isBankPayment, isBankCustomer } from "@/lib/cashflow.functions";
 import { normalizeArabicName } from "@/lib/report-helpers";
 import { fmtMoney, fmtPct } from "@/lib/formatters";
@@ -85,6 +86,56 @@ type SortKey =
 
 type SortDirection = "asc" | "desc";
 
+type HeaderFilterKey = "customer" | "collected" | "due" | "status";
+
+const HEADER_FILTER_META: Record<HeaderFilterKey, { width: number; align: "right" | "center" }> = {
+  customer: { width: 288, align: "right" },
+  collected: { width: 256, align: "center" },
+  due: { width: 288, align: "center" },
+  status: { width: 288, align: "center" },
+};
+
+function computeHeaderFilterStyle(
+  filterType: HeaderFilterKey,
+  trigger: HTMLElement | null
+): React.CSSProperties | null {
+  if (!trigger || typeof window === "undefined") return null;
+  const rect = trigger.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return null;
+
+  const { width, align } = HEADER_FILTER_META[filterType];
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const margin = 12;
+  const gap = 6;
+
+  let left =
+    align === "center"
+      ? rect.left + rect.width / 2 - width / 2
+      : rect.right - width;
+  left = Math.max(margin, Math.min(left, vw - width - margin));
+
+  const spaceBelow = vh - rect.bottom - gap - margin;
+  const spaceAbove = rect.top - gap - margin;
+  const openDown = spaceBelow >= 280 || spaceBelow >= spaceAbove;
+
+  if (openDown) {
+    return {
+      position: "fixed",
+      top: rect.bottom + gap,
+      left,
+      maxHeight: Math.max(160, Math.min(440, spaceBelow)),
+    };
+  }
+
+  return {
+    position: "fixed",
+    bottom: vh - rect.top + gap,
+    left,
+    maxHeight: Math.max(160, Math.min(440, spaceAbove)),
+  };
+}
+
 /* ─── Unified readable typography tokens (UI/UX Pro Max) ─── */
 const FONT = {
   headerCell: "text-xs sm:text-sm font-extrabold text-foreground font-sans",
@@ -128,8 +179,53 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
   const [collectionFilter, setCollectionFilter] = useState<"all" | "has_collected" | "zero_collected" | "treasury_only" | "bank_only">("all");
   // Customer search inside the Excel filter popover
   const [custFilterSearch, setCustFilterSearch] = useState("");
-  // Active header filter dropdown (lightweight, zero freeze)
-  const [activeHeaderFilter, setActiveHeaderFilter] = useState<"customer" | "collected" | "due" | "status" | null>(null);
+  // Active header filter dropdown (lightweight, zero freeze; portaled to body on desktop)
+  const [activeHeaderFilter, setActiveHeaderFilter] = useState<HeaderFilterKey | null>(null);
+  const filterTriggerRefs = useRef<Partial<Record<HeaderFilterKey, HTMLButtonElement | null>>>({});
+  const filterPopoverRef = useRef<HTMLDivElement | null>(null);
+  const [filterPopoverStyle, setFilterPopoverStyle] = useState<React.CSSProperties | null>(null);
+
+  useEffect(() => {
+    if (!activeHeaderFilter) {
+      setFilterPopoverStyle(null);
+      return;
+    }
+
+    const updatePos = (event?: Event) => {
+      if (
+        event?.type === "scroll" &&
+        event.target instanceof Node &&
+        filterPopoverRef.current?.contains(event.target)
+      ) {
+        return;
+      }
+      if (window.innerWidth < 1280) {
+        setFilterPopoverStyle(null);
+        return;
+      }
+      const next = computeHeaderFilterStyle(
+        activeHeaderFilter,
+        filterTriggerRefs.current[activeHeaderFilter] ?? null
+      );
+      if (next) setFilterPopoverStyle(next);
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setActiveHeaderFilter(null);
+      }
+    };
+
+    updatePos();
+    window.addEventListener("scroll", updatePos, true);
+    window.addEventListener("resize", updatePos);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("scroll", updatePos, true);
+      window.removeEventListener("resize", updatePos);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [activeHeaderFilter]);
 
   const [sortKey, setSortKey] = useState<SortKey>("status");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
@@ -657,12 +753,12 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
   }, []);
 
   // Render lightweight, zero-freeze dropdown for Excel-style column filters
-  const renderFilterDropdown = (type: "customer" | "collected" | "due" | "status") => {
+  const renderFilterDropdown = (type: HeaderFilterKey) => {
     switch (type) {
       case "customer": {
         const isFiltered = selectedCustomerNames.size > 0;
         return (
-          <div className="w-72 p-3 bg-card text-card-foreground border-2 border-primary/20 shadow-2xl rounded-2xl space-y-2.5">
+          <div className="w-72 max-h-full min-h-0 flex flex-col overflow-hidden p-3 bg-card text-card-foreground border-2 border-primary/20 shadow-2xl rounded-2xl space-y-2.5">
             <div className="flex items-center justify-between border-b pb-2">
               <span className="text-xs font-black text-foreground flex items-center gap-1.5">
                 <Filter className="h-3.5 w-3.5 text-primary" />
@@ -730,7 +826,7 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
               </button>
             </div>
 
-            <div className="max-h-56 overflow-y-auto space-y-1 pr-0.5 pl-1 smooth-touch-scroll">
+            <div className="min-h-0 flex-1 max-h-56 overflow-y-auto space-y-1 pr-0.5 pl-1 smooth-touch-scroll">
               {filteredCustOptions.map((cust) => {
                 const checked = selectedCustomerNames.has(cust.name);
                 return (
@@ -773,7 +869,7 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
       case "collected": {
         const isFiltered = collectionFilter !== "all";
         return (
-          <div className="w-64 p-3 bg-card text-card-foreground border-2 border-primary/20 shadow-2xl rounded-2xl space-y-2">
+          <div className="w-64 max-h-full min-h-0 flex flex-col overflow-hidden p-3 bg-card text-card-foreground border-2 border-primary/20 shadow-2xl rounded-2xl space-y-2">
             <div className="flex items-center justify-between border-b pb-2">
               <span className="text-xs font-black text-foreground flex items-center gap-1.5">
                 <Filter className="h-3.5 w-3.5 text-primary" />
@@ -800,7 +896,7 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
               </div>
             </div>
 
-            <div className="space-y-1">
+            <div className="min-h-0 flex-1 overflow-y-auto space-y-1">
               {[
                 { id: "all", label: "الكل (جميع العملاء)" },
                 { id: "has_collected", label: "تم تحصيل مبالغ (> 0 ج.م)" },
@@ -834,7 +930,7 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
       case "due": {
         const isFiltered = selectedDueDates.size > 0;
         return (
-          <div className="w-72 p-3 bg-card text-card-foreground border-2 border-primary/20 shadow-2xl rounded-2xl space-y-2.5">
+          <div className="w-72 max-h-full min-h-0 flex flex-col overflow-hidden p-3 bg-card text-card-foreground border-2 border-primary/20 shadow-2xl rounded-2xl space-y-2.5">
             <div className="flex items-center justify-between border-b pb-2">
               <span className="text-xs font-black text-foreground flex items-center gap-1.5">
                 <Calendar className="h-3.5 w-3.5 text-primary" />
@@ -881,7 +977,7 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
               </button>
             </div>
 
-            <div className="max-h-56 overflow-y-auto space-y-1 pr-0.5 pl-1 smooth-touch-scroll">
+            <div className="min-h-0 flex-1 max-h-56 overflow-y-auto space-y-1 pr-0.5 pl-1 smooth-touch-scroll">
               {distinctDueDates.map((d) => {
                 const checked = selectedDueDates.has(d.date);
                 const isOverdue = d.date !== "none" && d.date < todayStr;
@@ -936,7 +1032,7 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
         ];
 
         return (
-          <div className="w-72 p-3 bg-card text-card-foreground border-2 border-primary/20 shadow-2xl rounded-2xl space-y-2.5">
+          <div className="w-72 max-h-full min-h-0 flex flex-col overflow-hidden p-3 bg-card text-card-foreground border-2 border-primary/20 shadow-2xl rounded-2xl space-y-2.5">
             <div className="flex items-center justify-between border-b pb-2">
               <span className="text-xs font-black text-foreground flex items-center gap-1.5">
                 <Filter className="h-3.5 w-3.5 text-primary" />
@@ -995,7 +1091,7 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
               </button>
             </div>
 
-            <div className="space-y-1">
+            <div className="min-h-0 flex-1 overflow-y-auto space-y-1">
               {statusOptions.map((opt) => {
                 const checked = selectedStatusFilters.has(opt.id);
                 return (
@@ -1033,7 +1129,7 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
     label: string,
     align: "right" | "center" = "center",
     extraClass: string = "",
-    filterType?: "customer" | "collected" | "due" | "status"
+    filterType?: HeaderFilterKey
   ) => {
     const isActive = sortKey === key;
     const isFiltered =
@@ -1088,10 +1184,23 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
           {/* Column Filter Icon Button */}
           {filterType && (
             <button
+              ref={(el) => {
+                filterTriggerRefs.current[filterType] = el;
+              }}
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                setActiveHeaderFilter((prev) => (prev === filterType ? null : filterType));
+                if (activeHeaderFilter === filterType) {
+                  setActiveHeaderFilter(null);
+                  setFilterPopoverStyle(null);
+                } else {
+                  setFilterPopoverStyle(
+                    window.innerWidth >= 1280
+                      ? computeHeaderFilterStyle(filterType, e.currentTarget)
+                      : null
+                  );
+                  setActiveHeaderFilter(filterType);
+                }
               }}
               className={cn(
                 "p-1 rounded-md transition-all cursor-pointer inline-flex items-center justify-center no-print print:hidden shrink-0",
@@ -1110,19 +1219,6 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
             </button>
           )}
         </div>
-
-        {/* Dropdown Menu Popup rendered directly on wide desktop when open */}
-        {isDropdownOpen && filterType && (
-          <div
-            className={cn(
-              "hidden xl:block absolute top-full mt-1.5 z-50 no-print text-right",
-              align === "center" ? "left-1/2 -translate-x-1/2" : "right-0"
-            )}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {renderFilterDropdown(filterType)}
-          </div>
-        )}
       </TableHead>
     );
   };
@@ -1540,13 +1636,28 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
       {/* 2. Cash Flow Main Data Table (Visible when viewMode === 'table', and always in print) */}
       <div className={viewMode === "table" ? "block" : "hidden print:block"}>
         <div className="bg-card rounded-2xl border-2 border-primary/20 shadow-md overflow-hidden cashflow-table-container">
-          {/* Desktop Click-away backdrop for header filter dropdowns */}
-          {activeHeaderFilter && (
-            <div
-              className="hidden xl:block fixed inset-0 z-40 bg-black/5 no-print"
-              onClick={() => setActiveHeaderFilter(null)}
-            />
-          )}
+          {/* Desktop Filter Backdrop & Portal Popover (escapes overflow-hidden/overflow-x-auto) */}
+          {activeHeaderFilter &&
+            typeof document !== "undefined" &&
+            createPortal(
+              <div className="hidden xl:block no-print" dir="rtl">
+                <div
+                  className="fixed inset-0 z-[60] bg-black/5"
+                  onClick={() => setActiveHeaderFilter(null)}
+                />
+                {filterPopoverStyle && (
+                  <div
+                    ref={filterPopoverRef}
+                    style={filterPopoverStyle}
+                    className="z-[70] flex flex-col text-right"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {renderFilterDropdown(activeHeaderFilter)}
+                  </div>
+                )}
+              </div>,
+              document.body
+            )}
           {/* Mobile / Tablet Full-Size Filter Overlay (keeps filter controls legible when scaled) */}
           {activeHeaderFilter && (
             <div
@@ -1554,7 +1665,7 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
               dir="rtl"
               onClick={() => setActiveHeaderFilter(null)}
             >
-              <div onClick={(e) => e.stopPropagation()}>
+              <div className="max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
                 {renderFilterDropdown(activeHeaderFilter)}
               </div>
             </div>
