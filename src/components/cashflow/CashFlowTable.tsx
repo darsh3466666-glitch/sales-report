@@ -95,17 +95,35 @@ const HEADER_FILTER_META: Record<HeaderFilterKey, { width: number; align: "right
   status: { width: 288, align: "center" },
 };
 
-function computeHeaderFilterStyle(
+interface HeaderFilterLayout {
+  key: HeaderFilterKey;
+  isDesktop: boolean;
+  top?: number;
+  bottom?: number;
+  left: number;
+  maxHeight: number;
+}
+
+function computeHeaderFilterLayout(
   filterType: HeaderFilterKey,
   trigger: HTMLElement | null
-): React.CSSProperties | null {
+): HeaderFilterLayout | null {
   if (!trigger || typeof window === "undefined") return null;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const isDesktop = vw >= 1280;
+  if (!isDesktop) {
+    return {
+      key: filterType,
+      isDesktop: false,
+      left: 0,
+      maxHeight: Math.max(240, Math.floor(vh * 0.85)),
+    };
+  }
   const rect = trigger.getBoundingClientRect();
   if (rect.width === 0 && rect.height === 0) return null;
 
   const { width, align } = HEADER_FILTER_META[filterType];
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
   const margin = 12;
   const gap = 6;
 
@@ -121,18 +139,20 @@ function computeHeaderFilterStyle(
 
   if (openDown) {
     return {
-      position: "fixed",
-      top: rect.bottom + gap,
-      left,
-      maxHeight: Math.max(160, Math.min(440, spaceBelow)),
+      key: filterType,
+      isDesktop: true,
+      top: Math.round(rect.bottom + gap),
+      left: Math.round(left),
+      maxHeight: Math.round(Math.max(160, Math.min(440, spaceBelow))),
     };
   }
 
   return {
-    position: "fixed",
-    bottom: vh - rect.top + gap,
-    left,
-    maxHeight: Math.max(160, Math.min(440, spaceAbove)),
+    key: filterType,
+    isDesktop: true,
+    bottom: Math.round(vh - rect.top + gap),
+    left: Math.round(left),
+    maxHeight: Math.round(Math.max(160, Math.min(440, spaceAbove))),
   };
 }
 
@@ -179,19 +199,44 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
   const [collectionFilter, setCollectionFilter] = useState<"all" | "has_collected" | "zero_collected" | "treasury_only" | "bank_only">("all");
   // Customer search inside the Excel filter popover
   const [custFilterSearch, setCustFilterSearch] = useState("");
-  // Active header filter dropdown (lightweight, zero freeze; portaled to body on desktop)
-  const [activeHeaderFilter, setActiveHeaderFilter] = useState<HeaderFilterKey | null>(null);
+  // Active header filter dropdown (lightweight, single-mount, zero setState on scroll)
+  const [openHeaderFilter, setOpenHeaderFilter] = useState<HeaderFilterLayout | null>(null);
+  const activeHeaderFilter = openHeaderFilter?.key ?? null;
+  const setActiveHeaderFilter = useCallback((key: HeaderFilterKey | null) => {
+    if (!key) setOpenHeaderFilter(null);
+  }, []);
   const filterTriggerRefs = useRef<Partial<Record<HeaderFilterKey, HTMLButtonElement | null>>>({});
   const filterPopoverRef = useRef<HTMLDivElement | null>(null);
-  const [filterPopoverStyle, setFilterPopoverStyle] = useState<React.CSSProperties | null>(null);
 
   useEffect(() => {
-    if (!activeHeaderFilter) {
-      setFilterPopoverStyle(null);
-      return;
-    }
+    if (!openHeaderFilter) return;
 
-    const updatePos = (event?: Event) => {
+    let rafId: number | null = null;
+    const applyDirectPosition = () => {
+      rafId = null;
+      const el = filterPopoverRef.current;
+      if (!el || !openHeaderFilter.isDesktop) return;
+      if (window.innerWidth < 1280) {
+        setOpenHeaderFilter(null);
+        return;
+      }
+      const next = computeHeaderFilterLayout(
+        openHeaderFilter.key,
+        filterTriggerRefs.current[openHeaderFilter.key] ?? null
+      );
+      if (!next || !next.isDesktop) return;
+      el.style.left = `${next.left}px`;
+      el.style.maxHeight = `${next.maxHeight}px`;
+      if (next.top !== undefined) {
+        el.style.top = `${next.top}px`;
+        el.style.bottom = "";
+      } else {
+        el.style.top = "";
+        el.style.bottom = `${next.bottom ?? 12}px`;
+      }
+    };
+
+    const schedulePosition = (event?: Event) => {
       if (
         event?.type === "scroll" &&
         event.target instanceof Node &&
@@ -199,33 +244,26 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
       ) {
         return;
       }
-      if (window.innerWidth < 1280) {
-        setFilterPopoverStyle(null);
-        return;
-      }
-      const next = computeHeaderFilterStyle(
-        activeHeaderFilter,
-        filterTriggerRefs.current[activeHeaderFilter] ?? null
-      );
-      if (next) setFilterPopoverStyle(next);
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(applyDirectPosition);
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setActiveHeaderFilter(null);
+        setOpenHeaderFilter(null);
       }
     };
 
-    updatePos();
-    window.addEventListener("scroll", updatePos, true);
-    window.addEventListener("resize", updatePos);
+    window.addEventListener("scroll", schedulePosition, { capture: true, passive: true });
+    window.addEventListener("resize", schedulePosition, { passive: true });
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      window.removeEventListener("scroll", updatePos, true);
-      window.removeEventListener("resize", updatePos);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", schedulePosition, true);
+      window.removeEventListener("resize", schedulePosition);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [activeHeaderFilter]);
+  }, [openHeaderFilter]);
 
   const [sortKey, setSortKey] = useState<SortKey>("status");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
@@ -753,12 +791,13 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
   }, []);
 
   // Render lightweight, zero-freeze dropdown for Excel-style column filters
-  const renderFilterDropdown = (type: HeaderFilterKey) => {
+  const renderFilterDropdown = (type: HeaderFilterKey, maxPopoverHeight = 440) => {
     switch (type) {
       case "customer": {
         const isFiltered = selectedCustomerNames.size > 0;
+        const listMaxH = Math.max(96, Math.min(224, maxPopoverHeight - 148));
         return (
-          <div className="w-72 max-h-full min-h-0 flex flex-col overflow-hidden p-3 bg-card text-card-foreground border-2 border-primary/20 shadow-2xl rounded-2xl space-y-2.5">
+          <div className="w-72 p-3 bg-card text-card-foreground border-2 border-primary/20 shadow-2xl rounded-2xl space-y-2.5">
             <div className="flex items-center justify-between border-b pb-2">
               <span className="text-xs font-black text-foreground flex items-center gap-1.5">
                 <Filter className="h-3.5 w-3.5 text-primary" />
@@ -826,7 +865,10 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
               </button>
             </div>
 
-            <div className="min-h-0 flex-1 max-h-56 overflow-y-auto space-y-1 pr-0.5 pl-1 smooth-touch-scroll">
+            <div
+              className="overflow-y-auto space-y-1 pr-0.5 pl-1 smooth-touch-scroll"
+              style={{ maxHeight: listMaxH }}
+            >
               {filteredCustOptions.map((cust) => {
                 const checked = selectedCustomerNames.has(cust.name);
                 return (
@@ -868,8 +910,9 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
 
       case "collected": {
         const isFiltered = collectionFilter !== "all";
+        const listMaxH = Math.max(96, maxPopoverHeight - 72);
         return (
-          <div className="w-64 max-h-full min-h-0 flex flex-col overflow-hidden p-3 bg-card text-card-foreground border-2 border-primary/20 shadow-2xl rounded-2xl space-y-2">
+          <div className="w-64 p-3 bg-card text-card-foreground border-2 border-primary/20 shadow-2xl rounded-2xl space-y-2">
             <div className="flex items-center justify-between border-b pb-2">
               <span className="text-xs font-black text-foreground flex items-center gap-1.5">
                 <Filter className="h-3.5 w-3.5 text-primary" />
@@ -896,7 +939,7 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
               </div>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto space-y-1">
+            <div className="overflow-y-auto space-y-1" style={{ maxHeight: listMaxH }}>
               {[
                 { id: "all", label: "الكل (جميع العملاء)" },
                 { id: "has_collected", label: "تم تحصيل مبالغ (> 0 ج.م)" },
@@ -929,8 +972,9 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
 
       case "due": {
         const isFiltered = selectedDueDates.size > 0;
+        const listMaxH = Math.max(96, Math.min(224, maxPopoverHeight - 108));
         return (
-          <div className="w-72 max-h-full min-h-0 flex flex-col overflow-hidden p-3 bg-card text-card-foreground border-2 border-primary/20 shadow-2xl rounded-2xl space-y-2.5">
+          <div className="w-72 p-3 bg-card text-card-foreground border-2 border-primary/20 shadow-2xl rounded-2xl space-y-2.5">
             <div className="flex items-center justify-between border-b pb-2">
               <span className="text-xs font-black text-foreground flex items-center gap-1.5">
                 <Calendar className="h-3.5 w-3.5 text-primary" />
@@ -977,7 +1021,10 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
               </button>
             </div>
 
-            <div className="min-h-0 flex-1 max-h-56 overflow-y-auto space-y-1 pr-0.5 pl-1 smooth-touch-scroll">
+            <div
+              className="overflow-y-auto space-y-1 pr-0.5 pl-1 smooth-touch-scroll"
+              style={{ maxHeight: listMaxH }}
+            >
               {distinctDueDates.map((d) => {
                 const checked = selectedDueDates.has(d.date);
                 const isOverdue = d.date !== "none" && d.date < todayStr;
@@ -1031,8 +1078,9 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
           { id: "has_treasury", label: "تحصيلات خزينة", count: counts.hasTreasury, colorClass: "text-teal-600 font-bold" },
         ];
 
+        const listMaxH = Math.max(96, maxPopoverHeight - 156);
         return (
-          <div className="w-72 max-h-full min-h-0 flex flex-col overflow-hidden p-3 bg-card text-card-foreground border-2 border-primary/20 shadow-2xl rounded-2xl space-y-2.5">
+          <div className="w-72 p-3 bg-card text-card-foreground border-2 border-primary/20 shadow-2xl rounded-2xl space-y-2.5">
             <div className="flex items-center justify-between border-b pb-2">
               <span className="text-xs font-black text-foreground flex items-center gap-1.5">
                 <Filter className="h-3.5 w-3.5 text-primary" />
@@ -1091,7 +1139,7 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
               </button>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto space-y-1">
+            <div className="overflow-y-auto space-y-1" style={{ maxHeight: listMaxH }}>
               {statusOptions.map((opt) => {
                 const checked = selectedStatusFilters.has(opt.id);
                 return (
@@ -1190,16 +1238,10 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                if (activeHeaderFilter === filterType) {
-                  setActiveHeaderFilter(null);
-                  setFilterPopoverStyle(null);
+                if (openHeaderFilter?.key === filterType) {
+                  setOpenHeaderFilter(null);
                 } else {
-                  setFilterPopoverStyle(
-                    window.innerWidth >= 1280
-                      ? computeHeaderFilterStyle(filterType, e.currentTarget)
-                      : null
-                  );
-                  setActiveHeaderFilter(filterType);
+                  setOpenHeaderFilter(computeHeaderFilterLayout(filterType, e.currentTarget));
                 }
               }}
               className={cn(
@@ -1636,37 +1678,42 @@ export const CashFlowTable: React.FC<CashFlowTableProps> = ({
       {/* 2. Cash Flow Main Data Table (Visible when viewMode === 'table', and always in print) */}
       <div className={viewMode === "table" ? "block" : "hidden print:block"}>
         <div className="bg-card rounded-2xl border-2 border-primary/20 shadow-md overflow-hidden cashflow-table-container">
-          {/* Desktop Filter Backdrop & Portal Popover (escapes overflow-hidden/overflow-x-auto) */}
-          {activeHeaderFilter &&
+          {/* Desktop Filter Backdrop & Portal Popover (single mount, escapes overflow-hidden/overflow-x-auto) */}
+          {openHeaderFilter &&
+            openHeaderFilter.isDesktop &&
             typeof document !== "undefined" &&
             createPortal(
-              <div className="hidden xl:block no-print" dir="rtl">
+              <div className="no-print" dir="rtl">
                 <div
                   className="fixed inset-0 z-[60] bg-black/5"
-                  onClick={() => setActiveHeaderFilter(null)}
+                  onClick={() => setOpenHeaderFilter(null)}
                 />
-                {filterPopoverStyle && (
-                  <div
-                    ref={filterPopoverRef}
-                    style={filterPopoverStyle}
-                    className="z-[70] flex flex-col text-right"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {renderFilterDropdown(activeHeaderFilter)}
-                  </div>
-                )}
+                <div
+                  ref={filterPopoverRef}
+                  style={{
+                    position: "fixed",
+                    top: openHeaderFilter.top,
+                    bottom: openHeaderFilter.bottom,
+                    left: openHeaderFilter.left,
+                    maxHeight: openHeaderFilter.maxHeight,
+                  }}
+                  className="z-[70] text-right"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {renderFilterDropdown(openHeaderFilter.key, openHeaderFilter.maxHeight)}
+                </div>
               </div>,
               document.body
             )}
-          {/* Mobile / Tablet Full-Size Filter Overlay (keeps filter controls legible when scaled) */}
-          {activeHeaderFilter && (
+          {/* Mobile / Tablet Full-Size Filter Overlay (single mount, keeps filter controls legible when scaled) */}
+          {openHeaderFilter && !openHeaderFilter.isDesktop && (
             <div
-              className="xl:hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs no-print"
+              className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs no-print"
               dir="rtl"
-              onClick={() => setActiveHeaderFilter(null)}
+              onClick={() => setOpenHeaderFilter(null)}
             >
-              <div className="max-h-[85vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
-                {renderFilterDropdown(activeHeaderFilter)}
+              <div onClick={(e) => e.stopPropagation()}>
+                {renderFilterDropdown(openHeaderFilter.key, openHeaderFilter.maxHeight)}
               </div>
             </div>
           )}
