@@ -5479,6 +5479,27 @@
       "description": "ياسر عبدالصمد",
       "type": "ب مصر",
       "date": "2026-12-21"
+    },
+    {
+      "receipt": "live_2026-12-21_8",
+      "amount": 900.0,
+      "description": "عميل نقدي",
+      "type": "كاش",
+      "date": "2026-12-21"
+    },
+    {
+      "receipt": "live_2026-12-21_9",
+      "amount": 1550.0,
+      "description": "عميل نقدي",
+      "type": "كاش",
+      "date": "2026-12-21"
+    },
+    {
+      "receipt": "live_2026-12-21_10",
+      "amount": 10.0,
+      "description": "عميل نقدي",
+      "type": "كاش",
+      "date": "2026-12-21"
     }
   ],
   "customers": [
