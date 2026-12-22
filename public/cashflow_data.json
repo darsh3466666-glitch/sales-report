@@ -5514,6 +5514,90 @@
       "description": "عمرو حسن عابد",
       "type": "فودا",
       "date": "2026-12-22"
+    },
+    {
+      "receipt": "live_2026-12-22_2",
+      "amount": 500.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-22"
+    },
+    {
+      "receipt": "live_2026-12-22_3",
+      "amount": 400.0,
+      "description": "نقدي",
+      "type": "أ احمد",
+      "date": "2026-12-22"
+    },
+    {
+      "receipt": "live_2026-12-22_4",
+      "amount": 50000.0,
+      "description": "عيد احمد عبد الفتاح(ابو السعود)",
+      "type": "كاش",
+      "date": "2026-12-22"
+    },
+    {
+      "receipt": "live_2026-12-22_5",
+      "amount": 50000.0,
+      "description": "مزرعه الخيرات",
+      "type": "كاش",
+      "date": "2026-12-22"
+    },
+    {
+      "receipt": "live_2026-12-22_6",
+      "amount": 17725.0,
+      "description": "احمد عيد الدوليه",
+      "type": "الاهلي",
+      "date": "2026-12-22"
+    },
+    {
+      "receipt": "live_2026-12-22_7",
+      "amount": 141325.0,
+      "description": "ابو حمزه",
+      "type": "كاش",
+      "date": "2026-12-22"
+    },
+    {
+      "receipt": "live_2026-12-22_8",
+      "amount": 39100.0,
+      "description": "حماصه",
+      "type": "كاش",
+      "date": "2026-12-22"
+    },
+    {
+      "receipt": "live_2026-12-22_9",
+      "amount": 37000.0,
+      "description": "ابو بكر كريم",
+      "type": "كاش",
+      "date": "2026-12-22"
+    },
+    {
+      "receipt": "live_2026-12-22_10",
+      "amount": 8880.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-22"
+    },
+    {
+      "receipt": "live_2026-12-22_11",
+      "amount": 177800.0,
+      "description": "جلوبال",
+      "type": "زراعي",
+      "date": "2026-12-22"
+    },
+    {
+      "receipt": "live_2026-12-22_12",
+      "amount": 2200.0,
+      "description": "توفيق محمد (نجع العرب)",
+      "type": "كاش",
+      "date": "2026-12-22"
+    },
+    {
+      "receipt": "live_2026-12-22_13",
+      "amount": 1700.0,
+      "description": "سيد خالد السواق-الحموي",
+      "type": "اتصالات كاش",
+      "date": "2026-12-22"
     }
   ],
   "customers": [
