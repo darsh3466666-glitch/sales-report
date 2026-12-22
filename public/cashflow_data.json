@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-22",
-  "generatedAt": "2026-12-22T10:24:07.940752",
+  "generatedAt": "2026-12-22T10:25:26.092245",
   "weekStart": "2026-12-16",
   "weekEnd": "2026-12-22",
   "weeklyGoal": 4000000,
@@ -532,7 +532,7 @@
     {
       "customerName": "محمد مصطفي محمد حسين قيصر",
       "currentBalance": 562346.5,
-      "dueDate": "2026-12-20",
+      "dueDate": "2026-12-22",
       "notes": "هيصفي 15/12/2026",
       "isActive2026": true,
       "isKhalis": false,
@@ -5966,20 +5966,6 @@
       "index": 33
     },
     {
-      "customerName": "محمد مصطفي محمد حسين قيصر",
-      "normalizedName": "محمد مصطفي محمد حسين قيصر",
-      "currentBalance": 562346.5,
-      "expectedAmount": 562346.5,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-20",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 562346.5,
-      "notes": "هيصفي 15/12/2026",
-      "isPinned": false,
-      "index": 34
-    },
-    {
       "customerName": "مفرح سيد فهيم",
       "normalizedName": "مفرح سيد فهيم",
       "currentBalance": 157770.0,
@@ -5991,7 +5977,7 @@
       "remaining": 157770.0,
       "notes": "يوم الاحد بلاغ محمد شعبان",
       "isPinned": false,
-      "index": 35
+      "index": 34
     },
     {
       "customerName": "نزيه حسني (الخرابة)",
@@ -6005,7 +5991,7 @@
       "remaining": 147080.0,
       "notes": "لو مجاش عرف ا علي  لحد الاثنين",
       "isPinned": false,
-      "index": 36
+      "index": 35
     },
     {
       "customerName": "كرم مسعود ابو بكر (الهداهده)",
@@ -6019,7 +6005,7 @@
       "remaining": 92740.0,
       "notes": "الخميس 17/12/2026 +دورة جديدة  ودفعة الفلوس الجاية ف او اسبوع رمضان",
       "isPinned": false,
-      "index": 37
+      "index": 36
     },
     {
       "customerName": "هاني مبروك - قمن العروس",
@@ -6033,7 +6019,7 @@
       "remaining": 86864.0,
       "notes": "اول الاسبوع الجي",
       "isPinned": false,
-      "index": 38
+      "index": 37
     },
     {
       "customerName": "طارق ايوب (باديه فارم)",
@@ -6047,7 +6033,7 @@
       "remaining": 32980.0,
       "notes": "مطالبة ضروري",
       "isPinned": false,
-      "index": 39
+      "index": 38
     },
     {
       "customerName": "مزرعه جلوبال",
@@ -6061,7 +6047,7 @@
       "remaining": 209800.0,
       "notes": "",
       "isPinned": false,
-      "index": 40
+      "index": 39
     },
     {
       "customerName": "مجدي ابو المجد (المريوطية)",
@@ -6074,6 +6060,20 @@
       "status": "لم يسدد",
       "remaining": 100.0,
       "notes": "",
+      "isPinned": false,
+      "index": 40
+    },
+    {
+      "customerName": "محمد مصطفي محمد حسين قيصر",
+      "normalizedName": "محمد مصطفي محمد حسين قيصر",
+      "currentBalance": 562346.5,
+      "expectedAmount": 562346.5,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-22",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 562346.5,
+      "notes": "هيصفي 15/12/2026",
       "isPinned": false,
       "index": 41
     },
