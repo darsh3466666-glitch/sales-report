@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-22T16:10:13.187747",
-  "print_date": "2026-12-22 16:09:34",
+  "generated_at": "2026-12-22T16:49:23.250754",
+  "print_date": "2026-12-22 16:48:24",
   "invoices_print_date": "",
   "store_name": "النور لتجارة الأعلاف",
   "inventory": [
@@ -19,16 +19,16 @@
       "lead_days": null,
       "critical_days": null,
       "target_days": null,
-      "daily_rate": 497.233,
-      "wh_out_30d": 14917.0,
-      "sales_wh_30d": 14917.0,
+      "daily_rate": 542.233,
+      "wh_out_30d": 16267.0,
+      "sales_wh_30d": 16267.0,
       "mfg_30d": 0.0,
       "tractors_30d": 0.0,
       "tractors_all": 0.0,
-      "active_days_30d": 19,
+      "active_days_30d": 20,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 3.0,
+      "coverage_days": 2.7,
       "stock_status": "excluded_feed",
       "stock_status_label": "تصنيع يومي",
       "deficit_for_lead": 0.0,
@@ -49,16 +49,16 @@
       "lead_days": null,
       "critical_days": null,
       "target_days": null,
-      "daily_rate": 2996.583,
-      "wh_out_30d": 89897.5,
-      "sales_wh_30d": 89897.5,
+      "daily_rate": 3123.25,
+      "wh_out_30d": 93697.5,
+      "sales_wh_30d": 93697.5,
       "mfg_30d": 0.0,
       "tractors_30d": 0.0,
       "tractors_all": 0.0,
       "active_days_30d": 24,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 0.9,
+      "coverage_days": 0.8,
       "stock_status": "excluded_feed",
       "stock_status_label": "تصنيع يومي",
       "deficit_for_lead": 0.0,
@@ -79,16 +79,16 @@
       "lead_days": 7,
       "critical_days": 2,
       "target_days": 14,
-      "daily_rate": 36.248,
-      "wh_out_30d": 1087.43,
-      "sales_wh_30d": 1087.43,
+      "daily_rate": 35.948,
+      "wh_out_30d": 1078.43,
+      "sales_wh_30d": 1078.43,
       "mfg_30d": 0.0,
       "tractors_30d": 0.0,
       "tractors_all": 0.0,
       "active_days_30d": 25,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 39.4,
+      "coverage_days": 39.7,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -139,16 +139,16 @@
       "lead_days": 7,
       "critical_days": 2,
       "target_days": 14,
-      "daily_rate": 54.755,
-      "wh_out_30d": 1642.65,
-      "sales_wh_30d": 1375.65,
-      "mfg_30d": 267.0,
+      "daily_rate": 54.105,
+      "wh_out_30d": 1623.15,
+      "sales_wh_30d": 1341.15,
+      "mfg_30d": 282.0,
       "tractors_30d": 0.0,
       "tractors_all": 0.0,
       "active_days_30d": 26,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 25.5,
+      "coverage_days": 25.8,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -169,20 +169,20 @@
       "lead_days": 7,
       "critical_days": 2,
       "target_days": 14,
-      "daily_rate": 142.763,
-      "wh_out_30d": 4282.9,
-      "sales_wh_30d": 4282.9,
+      "daily_rate": 131.163,
+      "wh_out_30d": 3934.9,
+      "sales_wh_30d": 3934.9,
       "mfg_30d": 0.0,
       "tractors_30d": 0.0,
       "tractors_all": 0.0,
-      "active_days_30d": 25,
+      "active_days_30d": 24,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 8.8,
+      "coverage_days": 9.6,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
-      "recommended_refill_qty": 735.98
+      "recommended_refill_qty": 573.58
     },
     {
       "store": "النور لتجارة الأعلاف",
@@ -229,16 +229,16 @@
       "lead_days": 7,
       "critical_days": 2,
       "target_days": 14,
-      "daily_rate": 217.034,
-      "wh_out_30d": 6511.03,
-      "sales_wh_30d": 5303.03,
-      "mfg_30d": 1208.0,
+      "daily_rate": 219.784,
+      "wh_out_30d": 6593.53,
+      "sales_wh_30d": 5305.53,
+      "mfg_30d": 1288.0,
       "tractors_30d": 0.0,
       "tractors_all": 0.0,
       "active_days_30d": 26,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 66.5,
+      "coverage_days": 65.6,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -409,16 +409,16 @@
       "lead_days": 7,
       "critical_days": 2,
       "target_days": 14,
-      "daily_rate": 21.432,
-      "wh_out_30d": 642.95,
-      "sales_wh_30d": 553.95,
-      "mfg_30d": 89.0,
+      "daily_rate": 20.715,
+      "wh_out_30d": 621.45,
+      "sales_wh_30d": 527.45,
+      "mfg_30d": 94.0,
       "tractors_30d": 0.0,
       "tractors_all": 0.0,
       "active_days_30d": 26,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 53.2,
+      "coverage_days": 55.1,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -469,16 +469,16 @@
       "lead_days": 7,
       "critical_days": 2,
       "target_days": 14,
-      "daily_rate": 177.91,
-      "wh_out_30d": 5337.3,
-      "sales_wh_30d": 4396.3,
-      "mfg_30d": 941.0,
+      "daily_rate": 177.227,
+      "wh_out_30d": 5316.8,
+      "sales_wh_30d": 4310.8,
+      "mfg_30d": 1006.0,
       "tractors_30d": 0.0,
       "tractors_all": 0.0,
       "active_days_30d": 26,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 50.9,
+      "coverage_days": 51.1,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -529,16 +529,16 @@
       "lead_days": 7,
       "critical_days": 2,
       "target_days": 14,
-      "daily_rate": 2.0,
-      "wh_out_30d": 60.0,
-      "sales_wh_30d": 60.0,
+      "daily_rate": 3.433,
+      "wh_out_30d": 103.0,
+      "sales_wh_30d": 103.0,
       "mfg_30d": 0.0,
       "tractors_30d": 0.0,
       "tractors_all": 0.0,
-      "active_days_30d": 2,
+      "active_days_30d": 3,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 549.0,
+      "coverage_days": 319.8,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -559,20 +559,20 @@
       "lead_days": 3,
       "critical_days": 1,
       "target_days": 7,
-      "daily_rate": 169.1,
-      "wh_out_30d": 5073.0,
-      "sales_wh_30d": 5073.0,
+      "daily_rate": 162.433,
+      "wh_out_30d": 4873.0,
+      "sales_wh_30d": 4873.0,
       "mfg_30d": 0.0,
       "tractors_30d": 0.0,
       "tractors_all": 0.0,
-      "active_days_30d": 8,
+      "active_days_30d": 7,
       "is_idle": false,
       "is_active_depleted": false,
       "coverage_days": 0.0,
       "stock_status": "critical",
       "stock_status_label": "حرج جداً",
-      "deficit_for_lead": 505.8,
-      "recommended_refill_qty": 1182.2
+      "deficit_for_lead": 485.8,
+      "recommended_refill_qty": 1135.53
     },
     {
       "store": "النور لتجارة الأعلاف",
@@ -649,16 +649,16 @@
       "lead_days": 3,
       "critical_days": 1,
       "target_days": 7,
-      "daily_rate": 537.45,
-      "wh_out_30d": 16123.5,
-      "sales_wh_30d": 11673.5,
-      "mfg_30d": 4450.0,
+      "daily_rate": 542.783,
+      "wh_out_30d": 16283.5,
+      "sales_wh_30d": 11583.5,
+      "mfg_30d": 4700.0,
       "tractors_30d": 0.0,
       "tractors_all": 0.0,
       "active_days_30d": 25,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 44.3,
+      "coverage_days": 43.9,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -679,10 +679,10 @@
       "lead_days": 3,
       "critical_days": 1,
       "target_days": 7,
-      "daily_rate": 15950.975,
-      "wh_out_30d": 478529.25,
-      "sales_wh_30d": 412279.25,
-      "mfg_30d": 66250.0,
+      "daily_rate": 16035.175,
+      "wh_out_30d": 481055.25,
+      "sales_wh_30d": 410355.25,
+      "mfg_30d": 70700.0,
       "tractors_30d": 68900.0,
       "tractors_all": 1489410.0,
       "active_days_30d": 26,
@@ -691,8 +691,8 @@
       "coverage_days": 2.2,
       "stock_status": "low",
       "stock_status_label": "منخفض",
-      "deficit_for_lead": 12756.18,
-      "recommended_refill_qty": 76560.07
+      "deficit_for_lead": 13008.77,
+      "recommended_refill_qty": 77149.47
     },
     {
       "store": "النور لتجارة الأعلاف",
@@ -709,16 +709,16 @@
       "lead_days": 3,
       "critical_days": 1,
       "target_days": 7,
-      "daily_rate": 661.55,
-      "wh_out_30d": 19846.5,
-      "sales_wh_30d": 19846.5,
+      "daily_rate": 618.217,
+      "wh_out_30d": 18546.5,
+      "sales_wh_30d": 18546.5,
       "mfg_30d": 0.0,
       "tractors_30d": 0.0,
       "tractors_all": 0.0,
-      "active_days_30d": 24,
+      "active_days_30d": 23,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 9.6,
+      "coverage_days": 10.3,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -739,16 +739,16 @@
       "lead_days": 3,
       "critical_days": 1,
       "target_days": 7,
-      "daily_rate": 155.367,
-      "wh_out_30d": 4661.0,
-      "sales_wh_30d": 4661.0,
+      "daily_rate": 134.3,
+      "wh_out_30d": 4029.0,
+      "sales_wh_30d": 4029.0,
       "mfg_30d": 0.0,
       "tractors_30d": 0.0,
       "tractors_all": 0.0,
-      "active_days_30d": 10,
+      "active_days_30d": 9,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 14.7,
+      "coverage_days": 17.0,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -799,20 +799,20 @@
       "lead_days": 3,
       "critical_days": 1,
       "target_days": 7,
-      "daily_rate": 4152.57,
-      "wh_out_30d": 124577.1,
-      "sales_wh_30d": 124577.1,
+      "daily_rate": 4021.603,
+      "wh_out_30d": 120648.1,
+      "sales_wh_30d": 120648.1,
       "mfg_30d": 0.0,
       "tractors_30d": 30310.0,
       "tractors_all": 47260.0,
       "active_days_30d": 25,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 6.3,
+      "coverage_days": 6.5,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
-      "recommended_refill_qty": 2838.84
+      "recommended_refill_qty": 1922.07
     },
     {
       "store": "النور لتجارة الأعلاف",
@@ -889,16 +889,16 @@
       "lead_days": 3,
       "critical_days": 1,
       "target_days": 7,
-      "daily_rate": 1245.95,
-      "wh_out_30d": 37378.5,
-      "sales_wh_30d": 29303.5,
-      "mfg_30d": 8075.0,
+      "daily_rate": 1260.783,
+      "wh_out_30d": 37823.5,
+      "sales_wh_30d": 29173.5,
+      "mfg_30d": 8650.0,
       "tractors_30d": 0.0,
       "tractors_all": 0.0,
       "active_days_30d": 26,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 8.5,
+      "coverage_days": 8.4,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -919,20 +919,20 @@
       "lead_days": 3,
       "critical_days": 1,
       "target_days": 7,
-      "daily_rate": 57.667,
-      "wh_out_30d": 1730.0,
-      "sales_wh_30d": 1730.0,
+      "daily_rate": 61.0,
+      "wh_out_30d": 1830.0,
+      "sales_wh_30d": 1830.0,
       "mfg_30d": 0.0,
       "tractors_30d": 0.0,
       "tractors_all": 0.0,
-      "active_days_30d": 9,
+      "active_days_30d": 10,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 2.5,
+      "coverage_days": 2.4,
       "stock_status": "low",
       "stock_status_label": "منخفض",
-      "deficit_for_lead": 28.0,
-      "recommended_refill_qty": 258.67
+      "deficit_for_lead": 38.0,
+      "recommended_refill_qty": 282.0
     },
     {
       "store": "النور لتجارة الأعلاف",
@@ -949,20 +949,20 @@
       "lead_days": 3,
       "critical_days": 1,
       "target_days": 7,
-      "daily_rate": 4600.8,
-      "wh_out_30d": 138024.0,
-      "sales_wh_30d": 116284.0,
-      "mfg_30d": 21740.0,
+      "daily_rate": 4530.8,
+      "wh_out_30d": 135924.0,
+      "sales_wh_30d": 112624.0,
+      "mfg_30d": 23300.0,
       "tractors_30d": 0.0,
       "tractors_all": 40000.0,
       "active_days_30d": 26,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 5.1,
+      "coverage_days": 5.2,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
-      "recommended_refill_qty": 8579.46
+      "recommended_refill_qty": 8089.46
     },
     {
       "store": "النور لتجارة الأعلاف",
@@ -1009,16 +1009,16 @@
       "lead_days": 7,
       "critical_days": 2,
       "target_days": 14,
-      "daily_rate": 9.333,
-      "wh_out_30d": 280.0,
+      "daily_rate": 10.667,
+      "wh_out_30d": 320.0,
       "sales_wh_30d": 0.0,
-      "mfg_30d": 280.0,
+      "mfg_30d": 320.0,
       "tractors_30d": 0.0,
       "tractors_all": 0.0,
       "active_days_30d": 10,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 244.3,
+      "coverage_days": 213.7,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -1069,16 +1069,16 @@
       "lead_days": 7,
       "critical_days": 2,
       "target_days": 14,
-      "daily_rate": 59.333,
-      "wh_out_30d": 1780.0,
+      "daily_rate": 62.667,
+      "wh_out_30d": 1880.0,
       "sales_wh_30d": 0.0,
-      "mfg_30d": 1780.0,
+      "mfg_30d": 1880.0,
       "tractors_30d": 0.0,
       "tractors_all": 0.0,
       "active_days_30d": 20,
       "is_idle": false,
       "is_active_depleted": false,
-      "coverage_days": 53.3,
+      "coverage_days": 50.4,
       "stock_status": "ok",
       "stock_status_label": "متوفر",
       "deficit_for_lead": 0.0,
@@ -1091,12 +1091,12 @@
         "code": "50005",
         "name": "ذره صفراء",
         "unit": "كيلو",
-        "total_out": 5619563.25,
+        "total_out": 5626769.25,
         "total_in": 0.0,
-        "total_revenue": 85190215.05,
-        "invoice_count": 3346,
-        "avg_price": 15.491,
-        "latest_price": 16.25,
+        "total_revenue": 85310675.05,
+        "invoice_count": 3352,
+        "avg_price": 15.493,
+        "latest_price": 15.7,
         "top_customers": [
           {
             "name": "د.محمد العسكري (اطفيح)",
@@ -1417,7 +1417,8 @@
           "2026-12-17": 17760.0,
           "2026-12-19": 9791.0,
           "2026-12-20": 33977.0,
-          "2026-12-21": 12034.0
+          "2026-12-21": 14330.0,
+          "2026-12-22": 4910.0
         },
         "daily_customers": {
           "2026-01-01": {
@@ -4737,10 +4738,16 @@
             "ايمن محمود يوسف (طاميه)": 5662.0
           },
           "2026-12-21": {
-            "المزرعه": 1772.0,
+            "المزرعه": 4068.0,
             "المعلم/ عبد الفتاح ربيع": 5102.0,
             "احمد سلطان (دوار)": 160.0,
             "مزرعه جلوبال": 5000.0
+          },
+          "2026-12-22": {
+            "عيد احمد عبد الفتاح(ابو السعود)": 1860.0,
+            "سيد محمد عبود - قيصر": 1250.0,
+            "خليفه عامر الشيخ على": 1300.0,
+            "الحمد للاعلاف": 500.0
           }
         }
       },
@@ -4748,12 +4755,12 @@
         "code": "50016",
         "name": "فول صويا46%",
         "unit": "كيلو",
-        "total_out": 1505077.125,
+        "total_out": 1506987.125,
         "total_in": 0.0,
-        "total_revenue": 39984076.2,
-        "invoice_count": 2962,
-        "avg_price": 27.568,
-        "latest_price": 31.0,
+        "total_revenue": 40041001.2,
+        "invoice_count": 2967,
+        "avg_price": 27.572,
+        "latest_price": 31.5,
         "top_customers": [
           {
             "name": "محمد يونس عبد اللطيف(قلمشاه)",
@@ -4773,7 +4780,7 @@
           },
           {
             "name": "المزرعه",
-            "qty": 76851.0
+            "qty": 77411.0
           }
         ],
         "daily_out": {
@@ -5074,7 +5081,8 @@
           "2026-12-17": 4738.0,
           "2026-12-19": 3914.5,
           "2026-12-20": 3611.0,
-          "2026-12-21": 7593.0
+          "2026-12-21": 8153.0,
+          "2026-12-22": 1350.0
         },
         "daily_customers": {
           "2026-01-01": {
@@ -8143,12 +8151,17 @@
             "ايمن محمود يوسف (طاميه)": 964.0
           },
           "2026-12-21": {
-            "المزرعه": 444.0,
+            "المزرعه": 1004.0,
             "المعلم/ عبد الفتاح ربيع": 2104.0,
             "احمد سلطان (دوار)": 35.0,
             "مزرعه جلوبال": 3000.0,
             "مزرعه الخيرات": 2000.0,
             "عميل نقدى": 10.0
+          },
+          "2026-12-22": {
+            "عيد احمد عبد الفتاح(ابو السعود)": 1000.0,
+            "سيد محمد عبود - قيصر": 200.0,
+            "خليفه عامر الشيخ على": 150.0
           }
         }
       },
@@ -8156,12 +8169,12 @@
         "code": "50008",
         "name": "نخاله",
         "unit": "كيلو",
-        "total_out": 1374313.1,
+        "total_out": 1374353.1,
         "total_in": 0.0,
-        "total_revenue": 20560365.0,
-        "invoice_count": 3300,
-        "avg_price": 15.052,
-        "latest_price": 15.5,
+        "total_revenue": 20561265.0,
+        "invoice_count": 3304,
+        "avg_price": 15.053,
+        "latest_price": 15.0,
         "top_customers": [
           {
             "name": "مزرعه الخيرات",
@@ -8482,7 +8495,8 @@
           "2026-12-17": 5556.0,
           "2026-12-19": 5032.0,
           "2026-12-20": 3008.0,
-          "2026-12-21": 3944.0
+          "2026-12-21": 2144.0,
+          "2026-12-22": 1840.0
         },
         "daily_customers": {
           "2026-01-01": {
@@ -11746,11 +11760,15 @@
             "ايمن محمود يوسف (طاميه)": 2310.0
           },
           "2026-12-21": {
-            "المزرعه": 704.0,
+            "المزرعه": 904.0,
             "المعلم/ عبد الفتاح ربيع": 1000.0,
             "احمد سلطان (دوار)": 80.0,
-            "مزرعه جلوبال": 2000.0,
             "عميل نقدى": 160.0
+          },
+          "2026-12-22": {
+            "عيد احمد عبد الفتاح(ابو السعود)": 1000.0,
+            "سيد محمد عبود - قيصر": 400.0,
+            "خليفه عامر الشيخ على": 440.0
           }
         }
       },
@@ -11758,16 +11776,16 @@
         "code": "50010",
         "name": "علف تسمين النور",
         "unit": "كيلو",
-        "total_out": 1038040.5,
+        "total_out": 1043940.5,
         "total_in": 0.0,
-        "total_revenue": 17523310.0,
+        "total_revenue": 17628810.0,
         "invoice_count": 1005,
-        "avg_price": 17.03,
-        "latest_price": 18.0,
+        "avg_price": 17.029,
+        "latest_price": 17.9,
         "top_customers": [
           {
             "name": "ابو حمزة للأعلاف",
-            "qty": 677000.0
+            "qty": 683000.0
           },
           {
             "name": "بدوي حجازي البطل (الشوبك )",
@@ -12059,8 +12077,9 @@
           "2026-12-16": 8105.5,
           "2026-12-17": 2050.0,
           "2026-12-19": 650.0,
-          "2026-12-20": 200.0,
-          "2026-12-21": 100.0
+          "2026-12-20": 100.0,
+          "2026-12-21": 100.0,
+          "2026-12-22": 6000.0
         },
         "daily_customers": {
           "2026-01-01": {
@@ -13400,11 +13419,13 @@
             "محمد احمد (الوسطى)": 500.0
           },
           "2026-12-20": {
-            "مجدي ابو المجد (المريوطية)": 100.0,
             "عميل نقدى": 100.0
           },
           "2026-12-21": {
             "عميل نقدى": 100.0
+          },
+          "2026-12-22": {
+            "ابو حمزة للأعلاف": 6000.0
           }
         }
       },
@@ -13412,16 +13433,16 @@
         "code": "6950740",
         "name": "كسب النور",
         "unit": "كيلو",
-        "total_out": 268387.75,
+        "total_out": 268827.75,
         "total_in": 0.0,
-        "total_revenue": 5783577.0,
-        "invoice_count": 1822,
-        "avg_price": 21.931,
-        "latest_price": 23.0,
+        "total_revenue": 5794017.0,
+        "invoice_count": 1825,
+        "avg_price": 21.934,
+        "latest_price": 24.0,
         "top_customers": [
           {
             "name": "المزرعه",
-            "qty": 31255.0
+            "qty": 31495.0
           },
           {
             "name": "حماده ابو خضره سيلا",
@@ -13733,7 +13754,8 @@
           "2026-12-17": 725.0,
           "2026-12-19": 732.5,
           "2026-12-20": 1263.0,
-          "2026-12-21": 295.0
+          "2026-12-21": 535.0,
+          "2026-12-22": 200.0
         },
         "daily_customers": {
           "2026-01-01": {
@@ -15976,8 +15998,12 @@
             "الحمد للاعلاف": 1000.0
           },
           "2026-12-21": {
-            "المزرعه": 260.0,
+            "المزرعه": 500.0,
             "احمد سلطان (دوار)": 35.0
+          },
+          "2026-12-22": {
+            "سيد محمد عبود - قيصر": 50.0,
+            "خليفه عامر الشيخ على": 150.0
           }
         }
       },
@@ -15985,11 +16011,11 @@
         "code": "50011",
         "name": "رجيعه (رجيع كون)",
         "unit": "كيلو",
-        "total_out": 249625.5,
+        "total_out": 249825.5,
         "total_in": 0.0,
-        "total_revenue": 4155320.0,
-        "invoice_count": 702,
-        "avg_price": 16.481,
+        "total_revenue": 4158720.0,
+        "invoice_count": 703,
+        "avg_price": 16.482,
         "latest_price": 17.0,
         "top_customers": [
           {
@@ -16006,7 +16032,7 @@
           },
           {
             "name": "المزرعه",
-            "qty": 7712.0
+            "qty": 7912.0
           },
           {
             "name": "محمد ابو فهد-المنيب",
@@ -16280,7 +16306,7 @@
           "2026-12-17": 608.0,
           "2026-12-19": 1100.0,
           "2026-12-20": 1200.0,
-          "2026-12-21": 400.0
+          "2026-12-21": 600.0
         },
         "daily_customers": {
           "2026-01-01": {
@@ -17436,7 +17462,7 @@
             "مجدي ابو المجد (المريوطية)": 200.0
           },
           "2026-12-21": {
-            "المزرعه": 400.0
+            "المزرعه": 600.0
           }
         }
       },
@@ -17444,16 +17470,16 @@
         "code": "50020",
         "name": "دي دي جي",
         "unit": "كيلو",
-        "total_out": 174406.0,
+        "total_out": 174766.0,
         "total_in": 0.0,
-        "total_revenue": 4277625.0,
-        "invoice_count": 848,
-        "avg_price": 25.13,
+        "total_revenue": 4286985.0,
+        "invoice_count": 849,
+        "avg_price": 25.131,
         "latest_price": 26.0,
         "top_customers": [
           {
             "name": "المزرعه",
-            "qty": 45390.0
+            "qty": 45750.0
           },
           {
             "name": "احمد فرحات عبد الحميد (منشأة دمو)",
@@ -17749,7 +17775,7 @@
           "2026-12-17": 300.0,
           "2026-12-19": 658.5,
           "2026-12-20": 100.0,
-          "2026-12-21": 260.0
+          "2026-12-21": 620.0
         },
         "daily_customers": {
           "2026-01-01": {
@@ -19026,7 +19052,7 @@
             "مجدي ابو المجد (المريوطية)": 100.0
           },
           "2026-12-21": {
-            "المزرعه": 260.0
+            "المزرعه": 620.0
           }
         }
       },
@@ -19034,16 +19060,16 @@
         "code": "50046",
         "name": "علف النور حلاب",
         "unit": "كيلو",
-        "total_out": 126285.0,
+        "total_out": 128385.0,
         "total_in": 0.0,
-        "total_revenue": 2123885.0,
-        "invoice_count": 381,
-        "avg_price": 16.6,
-        "latest_price": 18.051,
+        "total_revenue": 2161585.0,
+        "invoice_count": 383,
+        "avg_price": 16.61,
+        "latest_price": 17.9,
         "top_customers": [
           {
             "name": "ابو حمزة للأعلاف",
-            "qty": 59000.0
+            "qty": 61000.0
           },
           {
             "name": "بدوي حجازي البطل (الشوبك )",
@@ -19283,7 +19309,9 @@
           "2026-12-15": 250.0,
           "2026-12-16": 150.0,
           "2026-12-17": 750.0,
-          "2026-12-19": 277.0
+          "2026-12-19": 277.0,
+          "2026-12-20": 100.0,
+          "2026-12-22": 2000.0
         },
         "daily_customers": {
           "2026-01-01": {
@@ -20073,6 +20101,12 @@
           },
           "2026-12-19": {
             "عميل نقدى": 277.0
+          },
+          "2026-12-20": {
+            "مجدي ابو المجد (المريوطية)": 100.0
+          },
+          "2026-12-22": {
+            "ابو حمزة للأعلاف": 2000.0
           }
         }
       },
@@ -20080,16 +20114,16 @@
         "code": "50002",
         "name": "حجر جيرى",
         "unit": "كيلو",
-        "total_out": 62207.33,
+        "total_out": 62309.33,
         "total_in": 0.0,
-        "total_revenue": 196205.5,
-        "invoice_count": 2514,
+        "total_revenue": 196525.5,
+        "invoice_count": 2517,
         "avg_price": 3.279,
-        "latest_price": 3.333,
+        "latest_price": 3.0,
         "top_customers": [
           {
             "name": "المزرعه",
-            "qty": 7421.3
+            "qty": 7483.3
           },
           {
             "name": "احمد فرحات عبد الحميد (منشأة دمو)",
@@ -20406,7 +20440,8 @@
           "2026-12-17": 436.0,
           "2026-12-19": 224.429999,
           "2026-12-20": 142.0,
-          "2026-12-21": 102.75
+          "2026-12-21": 164.75,
+          "2026-12-22": 40.0
         },
         "daily_customers": {
           "2026-01-01": {
@@ -23111,9 +23146,13 @@
             "ايمن محمود يوسف (طاميه)": 93.0
           },
           "2026-12-21": {
-            "المزرعه": 60.0,
+            "المزرعه": 122.0,
             "المعلم/ عبد الفتاح ربيع": 39.75,
             "احمد سلطان (دوار)": 3.0
+          },
+          "2026-12-22": {
+            "سيد محمد عبود - قيصر": 20.0,
+            "خليفه عامر الشيخ على": 20.0
           }
         }
       },
@@ -23121,12 +23160,12 @@
         "code": "50001",
         "name": "ملح طعام",
         "unit": "كيلو",
-        "total_out": 49892.125,
+        "total_out": 49976.125,
         "total_in": 0.0,
-        "total_revenue": 171345.0,
-        "invoice_count": 2765,
-        "avg_price": 3.62,
-        "latest_price": 4.0,
+        "total_revenue": 171695.0,
+        "invoice_count": 2770,
+        "avg_price": 3.621,
+        "latest_price": 3.889,
         "top_customers": [
           {
             "name": "احمد فرحات عبد الحميد (منشأة دمو)",
@@ -23134,7 +23173,7 @@
           },
           {
             "name": "المزرعه",
-            "qty": 3670.0
+            "qty": 3696.0
           },
           {
             "name": "ايه بي ديري /هشام فؤادطارق حسن وشركاه",
@@ -23146,7 +23185,7 @@
           },
           {
             "name": "عيد احمد عبد الفتاح(ابو السعود)",
-            "qty": 2185.0
+            "qty": 2209.0
           }
         ],
         "daily_out": {
@@ -23447,7 +23486,8 @@
           "2026-12-17": 202.5,
           "2026-12-19": 136.75,
           "2026-12-20": 168.0,
-          "2026-12-21": 90.5
+          "2026-12-21": 116.5,
+          "2026-12-22": 58.0
         },
         "daily_customers": {
           "2026-01-01": {
@@ -26364,9 +26404,14 @@
             "ايمن محمود يوسف (طاميه)": 60.5
           },
           "2026-12-21": {
-            "المزرعه": 26.0,
+            "المزرعه": 52.0,
             "المعلم/ عبد الفتاح ربيع": 62.0,
             "احمد سلطان (دوار)": 2.5
+          },
+          "2026-12-22": {
+            "عيد احمد عبد الفتاح(ابو السعود)": 24.0,
+            "سيد محمد عبود - قيصر": 16.0,
+            "خليفه عامر الشيخ على": 18.0
           }
         }
       },
@@ -26374,11 +26419,11 @@
         "code": "50038",
         "name": "بيكربونات صوديوم",
         "unit": "كيلو",
-        "total_out": 40826.575,
+        "total_out": 40843.575,
         "total_in": 0.0,
-        "total_revenue": 1483764.0,
-        "invoice_count": 2045,
-        "avg_price": 39.331,
+        "total_revenue": 1484359.0,
+        "invoice_count": 2046,
+        "avg_price": 39.329,
         "latest_price": 40.0,
         "top_customers": [
           {
@@ -26700,7 +26745,7 @@
           "2026-12-17": 200.5,
           "2026-12-19": 107.5,
           "2026-12-20": 202.5,
-          "2026-12-21": 207.5
+          "2026-12-21": 224.5
         },
         "daily_customers": {
           "2026-01-01": {
@@ -29119,7 +29164,7 @@
             "ايمن محمود يوسف (طاميه)": 77.5
           },
           "2026-12-21": {
-            "المزرعه": 36.0,
+            "المزرعه": 53.0,
             "المعلم/ عبد الفتاح ربيع": 170.0,
             "احمد سلطان (دوار)": 1.5
           }
@@ -29673,11 +29718,11 @@
         "code": "7362843",
         "name": "كسب مصنع",
         "unit": "كيلو",
-        "total_out": 17155.0,
+        "total_out": 17255.0,
         "total_in": 0.0,
-        "total_revenue": 315441.0,
-        "invoice_count": 82,
-        "avg_price": 18.546,
+        "total_revenue": 317391.0,
+        "invoice_count": 83,
+        "avg_price": 18.557,
         "latest_price": 19.5,
         "top_customers": [
           {
@@ -29685,12 +29730,12 @@
             "qty": 14750.0
           },
           {
-            "name": "عبود عدلي عبود قيصر",
-            "qty": 600.0
+            "name": "سيد محمد عبود - قيصر",
+            "qty": 650.0
           },
           {
-            "name": "سيد محمد عبود - قيصر",
-            "qty": 550.0
+            "name": "عبود عدلي عبود قيصر",
+            "qty": 600.0
           },
           {
             "name": "مجدي محمد عبد العال",
@@ -29760,7 +29805,8 @@
           "2026-12-09": 50.0,
           "2026-12-10": 500.0,
           "2026-12-13": 100.0,
-          "2026-12-19": 160.0
+          "2026-12-19": 160.0,
+          "2026-12-22": 100.0
         },
         "daily_customers": {
           "2026-01-01": {
@@ -29947,6 +29993,9 @@
             "فارس ماهر": 50.0,
             "عميل نقدى": 10.0,
             "حسني صلاح عبدالمعبود - قيصر": 100.0
+          },
+          "2026-12-22": {
+            "سيد محمد عبود - قيصر": 100.0
           }
         }
       },
@@ -29954,16 +30003,16 @@
         "code": "50039",
         "name": "بريمكس تسمين",
         "unit": "كيلو",
-        "total_out": 16936.275,
+        "total_out": 16955.275,
         "total_in": 0.0,
-        "total_revenue": 1350662.86,
-        "invoice_count": 2263,
-        "avg_price": 82.389,
-        "latest_price": 100.0,
+        "total_revenue": 1352137.86,
+        "invoice_count": 2265,
+        "avg_price": 82.386,
+        "latest_price": 83.333,
         "top_customers": [
           {
             "name": "المزرعه",
-            "qty": 2063.9
+            "qty": 2076.9
           },
           {
             "name": "احمد فرحات عبد الحميد (منشأة دمو)",
@@ -29975,7 +30024,7 @@
           },
           {
             "name": "عيد احمد عبد الفتاح(ابو السعود)",
-            "qty": 784.0
+            "qty": 790.0
           },
           {
             "name": "بادية فارم (كوم ابو راضي)",
@@ -30279,7 +30328,8 @@
           "2026-12-17": 57.5,
           "2026-12-19": 49.65,
           "2026-12-20": 45.25,
-          "2026-12-21": 56.25
+          "2026-12-21": 69.25,
+          "2026-12-22": 6.0
         },
         "daily_customers": {
           "2026-01-01": {
@@ -32827,9 +32877,12 @@
             "ايمن محمود يوسف (طاميه)": 33.0
           },
           "2026-12-21": {
-            "المزرعه": 15.0,
+            "المزرعه": 28.0,
             "المعلم/ عبد الفتاح ربيع": 41.0,
             "احمد سلطان (دوار)": 0.25
+          },
+          "2026-12-22": {
+            "عيد احمد عبد الفتاح(ابو السعود)": 6.0
           }
         }
       },
@@ -32837,16 +32890,16 @@
         "code": "50033",
         "name": "اكسيد ماغنسيوم",
         "unit": "كيلو",
-        "total_out": 16411.855,
+        "total_out": 16436.855,
         "total_in": 0.0,
-        "total_revenue": 500309.0,
-        "invoice_count": 1135,
-        "avg_price": 35.29,
-        "latest_price": 31.667,
+        "total_revenue": 500939.0,
+        "invoice_count": 1138,
+        "avg_price": 35.276,
+        "latest_price": 35.0,
         "top_customers": [
           {
             "name": "المزرعه",
-            "qty": 2385.5
+            "qty": 2402.5
           },
           {
             "name": "احمد فرحات عبد الحميد (منشأة دمو)",
@@ -33154,7 +33207,8 @@
           "2026-12-17": 15.0,
           "2026-12-19": 48.38,
           "2026-12-20": 69.0,
-          "2026-12-21": 52.0
+          "2026-12-21": 69.0,
+          "2026-12-22": 8.0
         },
         "daily_customers": {
           "2026-01-01": {
@@ -34679,8 +34733,11 @@
             "ايمن محمود يوسف (طاميه)": 37.0
           },
           "2026-12-21": {
-            "المزرعه": 18.0,
+            "المزرعه": 35.0,
             "المعلم/ عبد الفتاح ربيع": 34.0
+          },
+          "2026-12-22": {
+            "عيد احمد عبد الفتاح(ابو السعود)": 8.0
           }
         }
       },
@@ -34713,11 +34770,11 @@
         "code": "50025",
         "name": "مضاد سموم  كيميائي",
         "unit": "كيلو",
-        "total_out": 6108.75,
+        "total_out": 6114.75,
         "total_in": 0.0,
-        "total_revenue": 656087.0,
-        "invoice_count": 2030,
-        "avg_price": 117.947,
+        "total_revenue": 656687.0,
+        "invoice_count": 2032,
+        "avg_price": 117.929,
         "latest_price": 100.0,
         "top_customers": [
           {
@@ -34726,7 +34783,7 @@
           },
           {
             "name": "المزرعه",
-            "qty": 586.8
+            "qty": 590.8
           },
           {
             "name": "عبد التواب احمد( ميدوم )",
@@ -35037,7 +35094,8 @@
           "2026-12-17": 27.5,
           "2026-12-19": 16.049999,
           "2026-12-20": 15.5,
-          "2026-12-21": 30.75
+          "2026-12-21": 34.75,
+          "2026-12-22": 2.0
         },
         "daily_customers": {
           "2026-01-01": {
@@ -37330,8 +37388,11 @@
             "ايمن محمود يوسف (طاميه)": 11.5
           },
           "2026-12-21": {
-            "المزرعه": 5.0,
+            "المزرعه": 9.0,
             "المعلم/ عبد الفتاح ربيع": 25.75
+          },
+          "2026-12-22": {
+            "عيد احمد عبد الفتاح(ابو السعود)": 2.0
           }
         }
       },
@@ -37376,11 +37437,11 @@
         "code": "50024",
         "name": "خميره",
         "unit": "كيلو",
-        "total_out": 2074.0,
+        "total_out": 2076.0,
         "total_in": 0.0,
-        "total_revenue": 358595.0,
-        "invoice_count": 1165,
-        "avg_price": 172.829,
+        "total_revenue": 358995.0,
+        "invoice_count": 1166,
+        "avg_price": 172.853,
         "latest_price": 200.0,
         "top_customers": [
           {
@@ -37389,7 +37450,7 @@
           },
           {
             "name": "عيد احمد عبد الفتاح(ابو السعود)",
-            "qty": 204.0
+            "qty": 206.0
           },
           {
             "name": "عبد التواب احمد( ميدوم )",
@@ -37694,7 +37755,8 @@
           "2026-12-17": 5.0,
           "2026-12-19": 2.75,
           "2026-12-20": 4.5,
-          "2026-12-21": 0.25
+          "2026-12-21": 0.25,
+          "2026-12-22": 2.0
         },
         "daily_customers": {
           "2026-01-01": {
@@ -39395,6 +39457,9 @@
           },
           "2026-12-21": {
             "احمد سلطان (دوار)": 0.25
+          },
+          "2026-12-22": {
+            "عيد احمد عبد الفتاح(ابو السعود)": 2.0
           }
         }
       },
@@ -39435,16 +39500,16 @@
         "code": "50029",
         "name": "رافع مناعة",
         "unit": "كيلو",
-        "total_out": 305.75,
+        "total_out": 307.5,
         "total_in": 0.0,
-        "total_revenue": 160525.0,
-        "invoice_count": 100,
-        "avg_price": 545.5,
+        "total_revenue": 161525.0,
+        "invoice_count": 101,
+        "avg_price": 545.757,
         "latest_price": 500.0,
         "top_customers": [
           {
             "name": "المزرعه",
-            "qty": 212.0
+            "qty": 213.75
           },
           {
             "name": "عبد التواب احمد( ميدوم )",
@@ -39537,7 +39602,7 @@
           "2026-12-14": 2.0,
           "2026-12-15": 10.5,
           "2026-12-16": 7.0,
-          "2026-12-21": 2.0
+          "2026-12-21": 3.75
         },
         "daily_customers": {
           "2026-01-01": {
@@ -39770,7 +39835,7 @@
             "احمد فرحات عبد الحميد (منشأة دمو)": 6.0
           },
           "2026-12-21": {
-            "المزرعه": 2.0
+            "المزرعه": 3.75
           }
         }
       },
@@ -39977,6 +40042,52 @@
         }
       },
       {
+        "code": "50041",
+        "name": "منظم حموضه - بفر",
+        "unit": "كيلو",
+        "total_out": 103.0,
+        "total_in": 0.0,
+        "total_revenue": 7960.0,
+        "invoice_count": 5,
+        "avg_price": 79.297,
+        "latest_price": 48.485,
+        "top_customers": [
+          {
+            "name": "علي العمده - كورنيش المعادي",
+            "qty": 40.0
+          },
+          {
+            "name": "المعلم/ عبد الفتاح ربيع",
+            "qty": 33.0
+          },
+          {
+            "name": "المزرعه",
+            "qty": 20.0
+          },
+          {
+            "name": "عيد احمد عبد الفتاح(ابو السعود)",
+            "qty": 10.0
+          }
+        ],
+        "daily_out": {
+          "2026-12-06": 40.0,
+          "2026-12-15": 20.0,
+          "2026-12-22": 43.0
+        },
+        "daily_customers": {
+          "2026-12-06": {
+            "علي العمده - كورنيش المعادي": 40.0
+          },
+          "2026-12-15": {
+            "المزرعه": 20.0
+          },
+          "2026-12-22": {
+            "عيد احمد عبد الفتاح(ابو السعود)": 10.0,
+            "المعلم/ عبد الفتاح ربيع": 33.0
+          }
+        }
+      },
+      {
         "code": "50034",
         "name": "احادي فوسفات الكالسيوم",
         "unit": "كيلو",
@@ -40119,39 +40230,6 @@
           },
           "2026-06-17": {
             "عبد التواب احمد( ميدوم )": 5.0
-          }
-        }
-      },
-      {
-        "code": "50041",
-        "name": "منظم حموضه - بفر",
-        "unit": "كيلو",
-        "total_out": 60.0,
-        "total_in": 0.0,
-        "total_revenue": 5760.0,
-        "invoice_count": 3,
-        "avg_price": 96.0,
-        "latest_price": 60.0,
-        "top_customers": [
-          {
-            "name": "علي العمده - كورنيش المعادي",
-            "qty": 40.0
-          },
-          {
-            "name": "المزرعه",
-            "qty": 20.0
-          }
-        ],
-        "daily_out": {
-          "2026-12-06": 40.0,
-          "2026-12-15": 20.0
-        },
-        "daily_customers": {
-          "2026-12-06": {
-            "علي العمده - كورنيش المعادي": 40.0
-          },
-          "2026-12-15": {
-            "المزرعه": 20.0
           }
         }
       },
@@ -40452,7 +40530,7 @@
     "top_customers": [
       {
         "name": "ابو حمزة للأعلاف",
-        "qty": 757800.0
+        "qty": 765800.0
       },
       {
         "name": "د.محمد العسكري (اطفيح)",
@@ -40484,7 +40562,7 @@
       },
       {
         "name": "المزرعه",
-        "qty": 177595.5
+        "qty": 179079.25
       },
       {
         "name": "بدوي حجازي البطل (الشوبك )",
@@ -41682,11 +41760,15 @@
       },
       {
         "date": "2026-12-21",
-        "qty": 25839.5
+        "qty": 27836.25
+      },
+      {
+        "date": "2026-12-22",
+        "qty": 16559.0
       }
     ],
     "print_date": "",
-    "total_transactions": 28764
+    "total_transactions": 28807
   },
   "reconciliations": {
     "items": [
@@ -41888,7 +41970,7 @@
         "total_cycle_base": 320756.75,
         "shortage_cycles_count": 7,
         "post_wared": 56272.0,
-        "post_sader": 45088.0,
+        "post_sader": 46353.0,
         "is_cotton_based": true,
         "history": [
           {
@@ -42180,7 +42262,7 @@
         "total_cycle_base": 4543973.62,
         "shortage_cycles_count": 3,
         "post_wared": 1941880.0,
-        "post_sader": 1895740.75,
+        "post_sader": 1909296.75,
         "is_cotton_based": false,
         "history": [
           {
@@ -42418,7 +42500,7 @@
         "total_cycle_base": 203992.26,
         "shortage_cycles_count": 9,
         "post_wared": 52834.0,
-        "post_sader": 47369.5,
+        "post_sader": 47569.5,
         "is_cotton_based": false,
         "history": [
           {
@@ -42618,7 +42700,7 @@
         "total_cycle_base": 217888.5,
         "shortage_cycles_count": 7,
         "post_wared": 34385.0,
-        "post_sader": 11698.5,
+        "post_sader": 12408.5,
         "is_cotton_based": false,
         "history": [
           {
@@ -42782,7 +42864,7 @@
         "total_cycle_base": 1347108.114,
         "shortage_cycles_count": 11,
         "post_wared": 220016.0,
-        "post_sader": 192849.85,
+        "post_sader": 194759.85,
         "is_cotton_based": false,
         "history": [
           {
@@ -43035,8 +43117,8 @@
         "total_cycle_wared": 859280.24,
         "total_cycle_base": 865521.29,
         "shortage_cycles_count": 0,
-        "post_wared": 765070.0,
-        "post_sader": 759199.05,
+        "post_wared": 781070.0,
+        "post_sader": 761479.05,
         "is_cotton_based": false,
         "history": [
           {
@@ -43091,8 +43173,8 @@
         "total_cycle_wared": 21289.0,
         "total_cycle_base": 21168.0,
         "shortage_cycles_count": 0,
-        "post_wared": 3622.0,
-        "post_sader": 75556.0,
+        "post_wared": 3625.0,
+        "post_sader": 77656.0,
         "is_cotton_based": false,
         "history": [
           {
@@ -43147,8 +43229,8 @@
         "total_cycle_wared": 175711.0,
         "total_cycle_base": 175385.0,
         "shortage_cycles_count": 0,
-        "post_wared": 36517.0,
-        "post_sader": 452666.5,
+        "post_wared": 36624.0,
+        "post_sader": 458566.5,
         "is_cotton_based": false,
         "history": [
           {
@@ -43204,7 +43286,7 @@
         "total_cycle_base": 22156.445,
         "shortage_cycles_count": 0,
         "post_wared": 19400.0,
-        "post_sader": 19811.35,
+        "post_sader": 19828.35,
         "is_cotton_based": false,
         "history": [
           {
@@ -43260,7 +43342,7 @@
         "total_cycle_base": 11068.905,
         "shortage_cycles_count": 0,
         "post_wared": 8610.0,
-        "post_sader": 9312.5,
+        "post_sader": 9352.5,
         "is_cotton_based": false,
         "history": [
           {
@@ -43352,7 +43434,7 @@
         "total_cycle_base": 10100.75,
         "shortage_cycles_count": 0,
         "post_wared": 7523.0,
-        "post_sader": 6621.205,
+        "post_sader": 6646.205,
         "is_cotton_based": false,
         "history": [
           {
@@ -43482,7 +43564,7 @@
         "total_cycle_base": 1154.8,
         "shortage_cycles_count": 0,
         "post_wared": 1040.0,
-        "post_sader": 992.25,
+        "post_sader": 994.25,
         "is_cotton_based": false,
         "history": [
           {
@@ -43574,7 +43656,7 @@
         "total_cycle_base": 5024.735,
         "shortage_cycles_count": 0,
         "post_wared": 3980.0,
-        "post_sader": 3430.45,
+        "post_sader": 3443.45,
         "is_cotton_based": false,
         "history": [
           {
@@ -44086,7 +44168,7 @@
         "total_cycle_base": 10228.0,
         "shortage_cycles_count": 11,
         "post_wared": 0.0,
-        "post_sader": 160.0,
+        "post_sader": 220.0,
         "is_cotton_based": false,
         "history": [
           {
@@ -44322,7 +44404,7 @@
         "total_cycle_base": 39782.0,
         "shortage_cycles_count": 11,
         "post_wared": 0.0,
-        "post_sader": 1200.0,
+        "post_sader": 1340.0,
         "is_cotton_based": false,
         "history": [
           {
@@ -44547,8 +44629,8 @@
   "stock_evaluation": {
     "config": {
       "window_days": 30,
-      "window_start": "2026-11-22",
-      "max_date": "2026-12-21 18:43:41",
+      "window_start": "2026-11-23",
+      "max_date": "2026-12-22 15:59:27",
       "raw_lead_days": 3,
       "raw_critical_days": 1,
       "raw_target_days": 7,
@@ -44569,15 +44651,15 @@
         "category_key": "raw",
         "unit": "كيلو",
         "balance": 1.5,
-        "daily_rate": 169.1,
+        "daily_rate": 162.433,
         "coverage_days": 0.0,
         "lead_days": 3,
         "critical_days": 1,
         "target_days": 7,
         "stock_status": "critical",
         "stock_status_label": "حرج جداً",
-        "deficit_for_lead": 505.8,
-        "recommended_refill_qty": 1182.2,
+        "deficit_for_lead": 485.8,
+        "recommended_refill_qty": 1135.53,
         "tractors_30d": 0.0
       },
       {
@@ -44587,15 +44669,15 @@
         "category_key": "raw",
         "unit": "كيلو",
         "balance": 35096.75,
-        "daily_rate": 15950.975,
+        "daily_rate": 16035.175,
         "coverage_days": 2.2,
         "lead_days": 3,
         "critical_days": 1,
         "target_days": 7,
         "stock_status": "low",
         "stock_status_label": "منخفض",
-        "deficit_for_lead": 12756.18,
-        "recommended_refill_qty": 76560.07,
+        "deficit_for_lead": 13008.77,
+        "recommended_refill_qty": 77149.47,
         "tractors_30d": 68900.0
       },
       {
@@ -44605,15 +44687,15 @@
         "category_key": "raw",
         "unit": "كيلو",
         "balance": 145.0,
-        "daily_rate": 57.667,
-        "coverage_days": 2.5,
+        "daily_rate": 61.0,
+        "coverage_days": 2.4,
         "lead_days": 3,
         "critical_days": 1,
         "target_days": 7,
         "stock_status": "low",
         "stock_status_label": "منخفض",
-        "deficit_for_lead": 28.0,
-        "recommended_refill_qty": 258.67,
+        "deficit_for_lead": 38.0,
+        "recommended_refill_qty": 282.0,
         "tractors_30d": 0.0
       }
     ],
@@ -45076,15 +45158,15 @@
         "unit": "كيلو",
         "group": "مجموعة خامات الأعلاف",
         "category_key": "raw",
-        "total_out": 4876615.75,
-        "total_sales_wh": 4130153.25,
-        "total_mfg": 746462.5,
+        "total_out": 4890171.75,
+        "total_sales_wh": 4137359.25,
+        "total_mfg": 752812.5,
         "total_tractors": 1489410.0,
-        "tx_count": 3659,
-        "rate_30d": 15950.975,
-        "out_30d": 478529.25,
-        "sales_wh_30d": 412279.25,
-        "mfg_30d": 66250.0,
+        "tx_count": 3669,
+        "rate_30d": 16035.175,
+        "out_30d": 481055.25,
+        "sales_wh_30d": 410355.25,
+        "mfg_30d": 70700.0,
         "tractors_30d": 68900.0,
         "active_days_30d": 26,
         "daily_out": {
@@ -45387,7 +45469,8 @@
           "2026-12-17": 19060.0,
           "2026-12-19": 10441.0,
           "2026-12-20": 33977.0,
-          "2026-12-21": 12034.0
+          "2026-12-21": 14330.0,
+          "2026-12-22": 11260.0
         },
         "daily_sales_wh": {
           "2026-01-01": 21273.0,
@@ -45687,7 +45770,8 @@
           "2026-12-17": 17760.0,
           "2026-12-19": 9791.0,
           "2026-12-20": 33977.0,
-          "2026-12-21": 12034.0
+          "2026-12-21": 14330.0,
+          "2026-12-22": 4910.0
         },
         "daily_mfg": {
           "2026-01-03": 600.0,
@@ -45889,7 +45973,8 @@
           "2026-12-15": 2500.0,
           "2026-12-16": 5200.0,
           "2026-12-17": 1300.0,
-          "2026-12-19": 650.0
+          "2026-12-19": 650.0,
+          "2026-12-22": 6350.0
         },
         "daily_tractors": {
           "2026-01-14": 73180.0,
@@ -45927,15 +46012,15 @@
         "unit": "كيلو",
         "group": "مجموعة خامات الأعلاف",
         "category_key": "raw",
-        "total_out": 1575957.1,
-        "total_sales_wh": 1334313.1,
-        "total_mfg": 241644.0,
+        "total_out": 1578237.1,
+        "total_sales_wh": 1334353.1,
+        "total_mfg": 243884.0,
         "total_tractors": 40000.0,
-        "tx_count": 3637,
-        "rate_30d": 4600.8,
-        "out_30d": 138024.0,
-        "sales_wh_30d": 116284.0,
-        "mfg_30d": 21740.0,
+        "tx_count": 3645,
+        "rate_30d": 4530.8,
+        "out_30d": 135924.0,
+        "sales_wh_30d": 112624.0,
+        "mfg_30d": 23300.0,
         "tractors_30d": 0.0,
         "active_days_30d": 26,
         "daily_out": {
@@ -46238,7 +46323,8 @@
           "2026-12-17": 5956.0,
           "2026-12-19": 5232.0,
           "2026-12-20": 3008.0,
-          "2026-12-21": 3944.0
+          "2026-12-21": 2144.0,
+          "2026-12-22": 4080.0
         },
         "daily_sales_wh": {
           "2026-01-01": 4866.0,
@@ -46538,7 +46624,8 @@
           "2026-12-17": 5556.0,
           "2026-12-19": 5032.0,
           "2026-12-20": 3008.0,
-          "2026-12-21": 3944.0
+          "2026-12-21": 2144.0,
+          "2026-12-22": 1840.0
         },
         "daily_mfg": {
           "2026-01-03": 280.0,
@@ -46740,7 +46827,8 @@
           "2026-12-15": 980.0,
           "2026-12-16": 1600.0,
           "2026-12-17": 400.0,
-          "2026-12-19": 200.0
+          "2026-12-19": 200.0,
+          "2026-12-22": 2240.0
         },
         "daily_tractors": {
           "2026-01-15": 8000.0,
@@ -46756,14 +46844,14 @@
         "unit": "كيلو",
         "group": "مجموعة خامات الأعلاف",
         "category_key": "raw",
-        "total_out": 1457817.125,
-        "total_sales_wh": 1457817.125,
+        "total_out": 1459727.125,
+        "total_sales_wh": 1459727.125,
         "total_mfg": 0.0,
         "total_tractors": 47260.0,
-        "tx_count": 2959,
-        "rate_30d": 4152.57,
-        "out_30d": 124577.1,
-        "sales_wh_30d": 124577.1,
+        "tx_count": 2964,
+        "rate_30d": 4021.603,
+        "out_30d": 120648.1,
+        "sales_wh_30d": 120648.1,
         "mfg_30d": 0.0,
         "tractors_30d": 30310.0,
         "active_days_30d": 25,
@@ -47065,7 +47153,8 @@
           "2026-12-17": 4738.0,
           "2026-12-19": 3914.5,
           "2026-12-20": 3611.0,
-          "2026-12-21": 7593.0
+          "2026-12-21": 8153.0,
+          "2026-12-22": 1350.0
         },
         "daily_sales_wh": {
           "2026-01-01": 18201.5,
@@ -47365,7 +47454,8 @@
           "2026-12-17": 4738.0,
           "2026-12-19": 3914.5,
           "2026-12-20": 3611.0,
-          "2026-12-21": 7593.0
+          "2026-12-21": 8153.0,
+          "2026-12-22": 1350.0
         },
         "daily_mfg": {},
         "daily_tractors": {
@@ -47380,14 +47470,14 @@
         "unit": "كيلو",
         "group": "مجموعة أعلاف النور",
         "category_key": "finished_feed",
-        "total_out": 1038040.5,
-        "total_sales_wh": 1038040.5,
+        "total_out": 1043940.5,
+        "total_sales_wh": 1043940.5,
         "total_mfg": 0.0,
         "total_tractors": 0.0,
         "tx_count": 1005,
-        "rate_30d": 2996.583,
-        "out_30d": 89897.5,
-        "sales_wh_30d": 89897.5,
+        "rate_30d": 3123.25,
+        "out_30d": 93697.5,
+        "sales_wh_30d": 93697.5,
         "mfg_30d": 0.0,
         "tractors_30d": 0.0,
         "active_days_30d": 24,
@@ -47664,8 +47754,9 @@
           "2026-12-16": 8105.5,
           "2026-12-17": 2050.0,
           "2026-12-19": 650.0,
-          "2026-12-20": 200.0,
-          "2026-12-21": 100.0
+          "2026-12-20": 100.0,
+          "2026-12-21": 100.0,
+          "2026-12-22": 6000.0
         },
         "daily_sales_wh": {
           "2026-01-01": 350.0,
@@ -47940,8 +48031,9 @@
           "2026-12-16": 8105.5,
           "2026-12-17": 2050.0,
           "2026-12-19": 650.0,
-          "2026-12-20": 200.0,
-          "2026-12-21": 100.0
+          "2026-12-20": 100.0,
+          "2026-12-21": 100.0,
+          "2026-12-22": 6000.0
         },
         "daily_mfg": {},
         "daily_tractors": {}
@@ -48054,15 +48146,15 @@
         "unit": "كيلو",
         "group": "مجموعة خامات الأعلاف",
         "category_key": "raw",
-        "total_out": 358376.5,
-        "total_sales_wh": 268387.75,
-        "total_mfg": 89988.75,
+        "total_out": 359641.5,
+        "total_sales_wh": 268827.75,
+        "total_mfg": 90813.75,
         "total_tractors": 0.0,
-        "tx_count": 2164,
-        "rate_30d": 1245.95,
-        "out_30d": 37378.5,
-        "sales_wh_30d": 29303.5,
-        "mfg_30d": 8075.0,
+        "tx_count": 2171,
+        "rate_30d": 1260.783,
+        "out_30d": 37823.5,
+        "sales_wh_30d": 29173.5,
+        "mfg_30d": 8650.0,
         "tractors_30d": 0.0,
         "active_days_30d": 26,
         "daily_out": {
@@ -48364,7 +48456,8 @@
           "2026-12-17": 875.0,
           "2026-12-19": 807.5,
           "2026-12-20": 1263.0,
-          "2026-12-21": 295.0
+          "2026-12-21": 535.0,
+          "2026-12-22": 1025.0
         },
         "daily_sales_wh": {
           "2026-01-01": 912.75,
@@ -48659,7 +48752,8 @@
           "2026-12-17": 725.0,
           "2026-12-19": 732.5,
           "2026-12-20": 1263.0,
-          "2026-12-21": 295.0
+          "2026-12-21": 535.0,
+          "2026-12-22": 200.0
         },
         "daily_mfg": {
           "2026-01-03": 100.0,
@@ -48861,7 +48955,8 @@
           "2026-12-15": 350.0,
           "2026-12-16": 600.0,
           "2026-12-17": 150.0,
-          "2026-12-19": 75.0
+          "2026-12-19": 75.0,
+          "2026-12-22": 825.0
         },
         "daily_tractors": {}
       },
@@ -48871,17 +48966,17 @@
         "unit": "كيلو",
         "group": "مجموعة خامات الأعلاف",
         "category_key": "raw",
-        "total_out": 249625.5,
-        "total_sales_wh": 249625.5,
+        "total_out": 249825.5,
+        "total_sales_wh": 249825.5,
         "total_mfg": 0.0,
         "total_tractors": 0.0,
-        "tx_count": 702,
-        "rate_30d": 661.55,
-        "out_30d": 19846.5,
-        "sales_wh_30d": 19846.5,
+        "tx_count": 703,
+        "rate_30d": 618.217,
+        "out_30d": 18546.5,
+        "sales_wh_30d": 18546.5,
         "mfg_30d": 0.0,
         "tractors_30d": 0.0,
-        "active_days_30d": 24,
+        "active_days_30d": 23,
         "daily_out": {
           "2026-01-01": 602.0,
           "2026-01-03": 225.0,
@@ -49149,7 +49244,7 @@
           "2026-12-17": 608.0,
           "2026-12-19": 1100.0,
           "2026-12-20": 1200.0,
-          "2026-12-21": 400.0
+          "2026-12-21": 600.0
         },
         "daily_sales_wh": {
           "2026-01-01": 602.0,
@@ -49418,7 +49513,7 @@
           "2026-12-17": 608.0,
           "2026-12-19": 1100.0,
           "2026-12-20": 1200.0,
-          "2026-12-21": 400.0
+          "2026-12-21": 600.0
         },
         "daily_mfg": {},
         "daily_tractors": {}
@@ -49429,15 +49524,15 @@
         "unit": "كيلو",
         "group": "مجموعة خامات الأعلاف",
         "category_key": "raw",
-        "total_out": 226108.5,
-        "total_sales_wh": 174406.0,
-        "total_mfg": 51702.5,
+        "total_out": 226818.5,
+        "total_sales_wh": 174766.0,
+        "total_mfg": 52052.5,
         "total_tractors": 0.0,
-        "tx_count": 1088,
-        "rate_30d": 537.45,
-        "out_30d": 16123.5,
-        "sales_wh_30d": 11673.5,
-        "mfg_30d": 4450.0,
+        "tx_count": 1091,
+        "rate_30d": 542.783,
+        "out_30d": 16283.5,
+        "sales_wh_30d": 11583.5,
+        "mfg_30d": 4700.0,
         "tractors_30d": 0.0,
         "active_days_30d": 25,
         "daily_out": {
@@ -49733,7 +49828,8 @@
           "2026-12-17": 400.0,
           "2026-12-19": 708.5,
           "2026-12-20": 100.0,
-          "2026-12-21": 260.0
+          "2026-12-21": 620.0,
+          "2026-12-22": 350.0
         },
         "daily_sales_wh": {
           "2026-01-01": 471.0,
@@ -50012,7 +50108,7 @@
           "2026-12-17": 300.0,
           "2026-12-19": 658.5,
           "2026-12-20": 100.0,
-          "2026-12-21": 260.0
+          "2026-12-21": 620.0
         },
         "daily_mfg": {
           "2026-01-06": 50.0,
@@ -50196,7 +50292,8 @@
           "2026-12-15": 100.0,
           "2026-12-16": 400.0,
           "2026-12-17": 100.0,
-          "2026-12-19": 50.0
+          "2026-12-19": 50.0,
+          "2026-12-22": 350.0
         },
         "daily_tractors": {}
       },
@@ -50206,17 +50303,17 @@
         "unit": "كيلو",
         "group": "مجموعة أعلاف النور",
         "category_key": "finished_feed",
-        "total_out": 126285.0,
-        "total_sales_wh": 126285.0,
+        "total_out": 128385.0,
+        "total_sales_wh": 128385.0,
         "total_mfg": 0.0,
         "total_tractors": 0.0,
-        "tx_count": 381,
-        "rate_30d": 497.233,
-        "out_30d": 14917.0,
-        "sales_wh_30d": 14917.0,
+        "tx_count": 383,
+        "rate_30d": 542.233,
+        "out_30d": 16267.0,
+        "sales_wh_30d": 16267.0,
         "mfg_30d": 0.0,
         "tractors_30d": 0.0,
-        "active_days_30d": 19,
+        "active_days_30d": 20,
         "daily_out": {
           "2026-01-01": 50.0,
           "2026-01-03": 460.0,
@@ -50438,7 +50535,9 @@
           "2026-12-15": 250.0,
           "2026-12-16": 150.0,
           "2026-12-17": 750.0,
-          "2026-12-19": 277.0
+          "2026-12-19": 277.0,
+          "2026-12-20": 100.0,
+          "2026-12-22": 2000.0
         },
         "daily_sales_wh": {
           "2026-01-01": 50.0,
@@ -50661,7 +50760,9 @@
           "2026-12-15": 250.0,
           "2026-12-16": 150.0,
           "2026-12-17": 750.0,
-          "2026-12-19": 277.0
+          "2026-12-19": 277.0,
+          "2026-12-20": 100.0,
+          "2026-12-22": 2000.0
         },
         "daily_mfg": {},
         "daily_tractors": {}
@@ -50672,15 +50773,15 @@
         "unit": "كيلو",
         "group": "مجموعة إضافات الأعلاف",
         "category_key": "additives",
-        "total_out": 75852.43,
-        "total_sales_wh": 62207.33,
-        "total_mfg": 13645.1,
+        "total_out": 76068.43,
+        "total_sales_wh": 62309.33,
+        "total_mfg": 13759.1,
         "total_tractors": 0.0,
-        "tx_count": 2856,
-        "rate_30d": 217.034,
-        "out_30d": 6511.03,
-        "sales_wh_30d": 5303.03,
-        "mfg_30d": 1208.0,
+        "tx_count": 2863,
+        "rate_30d": 219.784,
+        "out_30d": 6593.53,
+        "sales_wh_30d": 5305.53,
+        "mfg_30d": 1288.0,
         "tractors_30d": 0.0,
         "active_days_30d": 26,
         "daily_out": {
@@ -50983,7 +51084,8 @@
           "2026-12-17": 460.0,
           "2026-12-19": 236.43,
           "2026-12-20": 142.0,
-          "2026-12-21": 102.75
+          "2026-12-21": 164.75,
+          "2026-12-22": 154.0
         },
         "daily_sales_wh": {
           "2026-01-01": 212.2,
@@ -51283,7 +51385,8 @@
           "2026-12-17": 436.0,
           "2026-12-19": 224.43,
           "2026-12-20": 142.0,
-          "2026-12-21": 102.75
+          "2026-12-21": 164.75,
+          "2026-12-22": 40.0
         },
         "daily_mfg": {
           "2026-01-03": 10.0,
@@ -51485,7 +51588,8 @@
           "2026-12-15": 44.0,
           "2026-12-16": 96.0,
           "2026-12-17": 24.0,
-          "2026-12-19": 12.0
+          "2026-12-19": 12.0,
+          "2026-12-22": 114.0
         },
         "daily_tractors": {}
       },
@@ -51495,15 +51599,15 @@
         "unit": "كيلو",
         "group": "مجموعة إضافات الأعلاف",
         "category_key": "additives",
-        "total_out": 60440.625,
-        "total_sales_wh": 49892.125,
-        "total_mfg": 10548.5,
+        "total_out": 60617.625,
+        "total_sales_wh": 49976.125,
+        "total_mfg": 10641.5,
         "total_tractors": 0.0,
-        "tx_count": 3106,
-        "rate_30d": 177.91,
-        "out_30d": 5337.3,
-        "sales_wh_30d": 4396.3,
-        "mfg_30d": 941.0,
+        "tx_count": 3115,
+        "rate_30d": 177.227,
+        "out_30d": 5316.8,
+        "sales_wh_30d": 4310.8,
+        "mfg_30d": 1006.0,
         "tractors_30d": 0.0,
         "active_days_30d": 26,
         "daily_out": {
@@ -51806,7 +51910,8 @@
           "2026-12-17": 220.5,
           "2026-12-19": 145.75,
           "2026-12-20": 168.0,
-          "2026-12-21": 90.5
+          "2026-12-21": 116.5,
+          "2026-12-22": 151.0
         },
         "daily_sales_wh": {
           "2026-01-01": 174.0,
@@ -52106,7 +52211,8 @@
           "2026-12-17": 202.5,
           "2026-12-19": 136.75,
           "2026-12-20": 168.0,
-          "2026-12-21": 90.5
+          "2026-12-21": 116.5,
+          "2026-12-22": 58.0
         },
         "daily_mfg": {
           "2026-01-03": 10.0,
@@ -52308,7 +52414,8 @@
           "2026-12-15": 38.0,
           "2026-12-16": 72.0,
           "2026-12-17": 18.0,
-          "2026-12-19": 9.0
+          "2026-12-19": 9.0,
+          "2026-12-22": 93.0
         },
         "daily_tractors": {}
       },
@@ -52323,12 +52430,12 @@
         "total_mfg": 0.0,
         "total_tractors": 0.0,
         "tx_count": 69,
-        "rate_30d": 169.1,
-        "out_30d": 5073.0,
-        "sales_wh_30d": 5073.0,
+        "rate_30d": 162.433,
+        "out_30d": 4873.0,
+        "sales_wh_30d": 4873.0,
         "mfg_30d": 0.0,
         "tractors_30d": 0.0,
-        "active_days_30d": 8,
+        "active_days_30d": 7,
         "daily_out": {
           "2026-01-04": 900.0,
           "2026-01-08": 39.2,
@@ -52475,12 +52582,12 @@
         "total_mfg": 0.0,
         "total_tractors": 0.0,
         "tx_count": 60,
-        "rate_30d": 155.367,
-        "out_30d": 4661.0,
-        "sales_wh_30d": 4661.0,
+        "rate_30d": 134.3,
+        "out_30d": 4029.0,
+        "sales_wh_30d": 4029.0,
         "mfg_30d": 0.0,
         "tractors_30d": 0.0,
-        "active_days_30d": 10,
+        "active_days_30d": 9,
         "daily_out": {
           "2026-01-04": 647.5,
           "2026-01-05": 158.0,
@@ -52600,17 +52707,17 @@
         "unit": "كيلو",
         "group": "مجموعة إضافات الأعلاف",
         "category_key": "additives",
-        "total_out": 40880.575,
-        "total_sales_wh": 40826.575,
+        "total_out": 40897.575,
+        "total_sales_wh": 40843.575,
         "total_mfg": 54.0,
         "total_tractors": 0.0,
-        "tx_count": 2047,
-        "rate_30d": 142.763,
-        "out_30d": 4282.9,
-        "sales_wh_30d": 4282.9,
+        "tx_count": 2048,
+        "rate_30d": 131.163,
+        "out_30d": 3934.9,
+        "sales_wh_30d": 3934.9,
         "mfg_30d": 0.0,
         "tractors_30d": 0.0,
-        "active_days_30d": 25,
+        "active_days_30d": 24,
         "daily_out": {
           "2026-01-01": 104.5,
           "2026-01-03": 144.0,
@@ -52909,7 +53016,7 @@
           "2026-12-17": 200.5,
           "2026-12-19": 107.5,
           "2026-12-20": 202.5,
-          "2026-12-21": 207.5
+          "2026-12-21": 224.5
         },
         "daily_sales_wh": {
           "2026-01-01": 104.5,
@@ -53209,7 +53316,7 @@
           "2026-12-17": 200.5,
           "2026-12-19": 107.5,
           "2026-12-20": 202.5,
-          "2026-12-21": 207.5
+          "2026-12-21": 224.5
         },
         "daily_mfg": {
           "2026-04-13": 24.0,
@@ -53223,15 +53330,15 @@
         "unit": "قطعه",
         "group": "مجموعة مستلزمات الإنتاج",
         "category_key": "bags",
-        "total_out": 17141.0,
+        "total_out": 17281.0,
         "total_sales_wh": 0.0,
-        "total_mfg": 17141.0,
+        "total_mfg": 17281.0,
         "total_tractors": 0.0,
-        "tx_count": 179,
-        "rate_30d": 59.333,
-        "out_30d": 1780.0,
+        "tx_count": 181,
+        "rate_30d": 62.667,
+        "out_30d": 1880.0,
         "sales_wh_30d": 0.0,
-        "mfg_30d": 1780.0,
+        "mfg_30d": 1880.0,
         "tractors_30d": 0.0,
         "active_days_30d": 20,
         "daily_out": {
@@ -53380,7 +53487,8 @@
           "2026-12-15": 40.0,
           "2026-12-16": 160.0,
           "2026-12-17": 40.0,
-          "2026-12-19": 20.0
+          "2026-12-19": 20.0,
+          "2026-12-22": 140.0
         },
         "daily_sales_wh": {},
         "daily_mfg": {
@@ -53529,7 +53637,8 @@
           "2026-12-15": 40.0,
           "2026-12-16": 160.0,
           "2026-12-17": 40.0,
-          "2026-12-19": 20.0
+          "2026-12-19": 20.0,
+          "2026-12-22": 140.0
         },
         "daily_tractors": {}
       },
@@ -53539,17 +53648,17 @@
         "unit": "كيلو",
         "group": "مجموعة خامات الأعلاف",
         "category_key": "raw",
-        "total_out": 17155.0,
-        "total_sales_wh": 17155.0,
+        "total_out": 17255.0,
+        "total_sales_wh": 17255.0,
         "total_mfg": 0.0,
         "total_tractors": 0.0,
-        "tx_count": 82,
-        "rate_30d": 57.667,
-        "out_30d": 1730.0,
-        "sales_wh_30d": 1730.0,
+        "tx_count": 83,
+        "rate_30d": 61.0,
+        "out_30d": 1830.0,
+        "sales_wh_30d": 1830.0,
         "mfg_30d": 0.0,
         "tractors_30d": 0.0,
-        "active_days_30d": 9,
+        "active_days_30d": 10,
         "daily_out": {
           "2026-01-01": 200.0,
           "2026-01-10": 200.0,
@@ -53609,7 +53718,8 @@
           "2026-12-09": 50.0,
           "2026-12-10": 500.0,
           "2026-12-13": 100.0,
-          "2026-12-19": 160.0
+          "2026-12-19": 160.0,
+          "2026-12-22": 100.0
         },
         "daily_sales_wh": {
           "2026-01-01": 200.0,
@@ -53670,7 +53780,8 @@
           "2026-12-09": 50.0,
           "2026-12-10": 500.0,
           "2026-12-13": 100.0,
-          "2026-12-19": 160.0
+          "2026-12-19": 160.0,
+          "2026-12-22": 100.0
         },
         "daily_mfg": {},
         "daily_tractors": {}
@@ -53681,15 +53792,15 @@
         "unit": "كيلو",
         "group": "مجموعة إضافات الأعلاف",
         "category_key": "additives",
-        "total_out": 19705.425,
-        "total_sales_wh": 16936.275,
-        "total_mfg": 2769.15,
+        "total_out": 19745.425,
+        "total_sales_wh": 16955.275,
+        "total_mfg": 2790.15,
         "total_tractors": 0.0,
-        "tx_count": 2476,
-        "rate_30d": 54.755,
-        "out_30d": 1642.65,
-        "sales_wh_30d": 1375.65,
-        "mfg_30d": 267.0,
+        "tx_count": 2480,
+        "rate_30d": 54.105,
+        "out_30d": 1623.15,
+        "sales_wh_30d": 1341.15,
+        "mfg_30d": 282.0,
         "tractors_30d": 0.0,
         "active_days_30d": 26,
         "daily_out": {
@@ -53991,7 +54102,8 @@
           "2026-12-17": 63.5,
           "2026-12-19": 52.65,
           "2026-12-20": 45.25,
-          "2026-12-21": 56.25
+          "2026-12-21": 69.25,
+          "2026-12-22": 27.0
         },
         "daily_sales_wh": {
           "2026-01-01": 74.6,
@@ -54290,7 +54402,8 @@
           "2026-12-17": 57.5,
           "2026-12-19": 49.65,
           "2026-12-20": 45.25,
-          "2026-12-21": 56.25
+          "2026-12-21": 69.25,
+          "2026-12-22": 6.0
         },
         "daily_mfg": {
           "2026-01-06": 3.0,
@@ -54461,7 +54574,8 @@
           "2026-12-15": 6.0,
           "2026-12-16": 24.0,
           "2026-12-17": 6.0,
-          "2026-12-19": 3.0
+          "2026-12-19": 3.0,
+          "2026-12-22": 21.0
         },
         "daily_tractors": {}
       },
@@ -54471,14 +54585,14 @@
         "unit": "كيلو",
         "group": "مجموعة إضافات الأعلاف",
         "category_key": "additives",
-        "total_out": 16411.855,
-        "total_sales_wh": 16411.855,
+        "total_out": 16436.855,
+        "total_sales_wh": 16436.855,
         "total_mfg": 0.0,
         "total_tractors": 0.0,
-        "tx_count": 1135,
-        "rate_30d": 36.248,
-        "out_30d": 1087.43,
-        "sales_wh_30d": 1087.43,
+        "tx_count": 1138,
+        "rate_30d": 35.948,
+        "out_30d": 1078.43,
+        "sales_wh_30d": 1078.43,
         "mfg_30d": 0.0,
         "tractors_30d": 0.0,
         "active_days_30d": 25,
@@ -54771,7 +54885,8 @@
           "2026-12-17": 15.0,
           "2026-12-19": 48.38,
           "2026-12-20": 69.0,
-          "2026-12-21": 52.0
+          "2026-12-21": 69.0,
+          "2026-12-22": 8.0
         },
         "daily_sales_wh": {
           "2026-01-01": 38.5,
@@ -55062,7 +55177,8 @@
           "2026-12-17": 15.0,
           "2026-12-19": 48.38,
           "2026-12-20": 69.0,
-          "2026-12-21": 52.0
+          "2026-12-21": 69.0,
+          "2026-12-22": 8.0
         },
         "daily_mfg": {},
         "daily_tractors": {}
@@ -55073,15 +55189,15 @@
         "unit": "كيلو",
         "group": "مجموعة إضافات الأعلاف",
         "category_key": "additives",
-        "total_out": 7143.25,
-        "total_sales_wh": 6108.75,
-        "total_mfg": 1034.5,
+        "total_out": 7156.25,
+        "total_sales_wh": 6114.75,
+        "total_mfg": 1041.5,
         "total_tractors": 0.0,
-        "tx_count": 2271,
-        "rate_30d": 21.432,
-        "out_30d": 642.95,
-        "sales_wh_30d": 553.95,
-        "mfg_30d": 89.0,
+        "tx_count": 2275,
+        "rate_30d": 20.715,
+        "out_30d": 621.45,
+        "sales_wh_30d": 527.45,
+        "mfg_30d": 94.0,
         "tractors_30d": 0.0,
         "active_days_30d": 26,
         "daily_out": {
@@ -55383,7 +55499,8 @@
           "2026-12-17": 29.5,
           "2026-12-19": 17.05,
           "2026-12-20": 15.5,
-          "2026-12-21": 30.75
+          "2026-12-21": 34.75,
+          "2026-12-22": 9.0
         },
         "daily_sales_wh": {
           "2026-01-01": 25.5,
@@ -55681,7 +55798,8 @@
           "2026-12-17": 27.5,
           "2026-12-19": 16.05,
           "2026-12-20": 15.5,
-          "2026-12-21": 30.75
+          "2026-12-21": 34.75,
+          "2026-12-22": 2.0
         },
         "daily_mfg": {
           "2026-01-06": 1.0,
@@ -55865,7 +55983,8 @@
           "2026-12-15": 2.0,
           "2026-12-16": 8.0,
           "2026-12-17": 2.0,
-          "2026-12-19": 1.0
+          "2026-12-19": 1.0,
+          "2026-12-22": 7.0
         },
         "daily_tractors": {}
       },
@@ -55943,15 +56062,15 @@
         "unit": "قطعه",
         "group": "مجموعة مستلزمات الإنتاج",
         "category_key": "bags",
-        "total_out": 2501.0,
+        "total_out": 2561.0,
         "total_sales_wh": 0.0,
-        "total_mfg": 2501.0,
+        "total_mfg": 2561.0,
         "total_tractors": 0.0,
-        "tx_count": 101,
-        "rate_30d": 9.333,
-        "out_30d": 280.0,
+        "tx_count": 103,
+        "rate_30d": 10.667,
+        "out_30d": 320.0,
         "sales_wh_30d": 0.0,
-        "mfg_30d": 280.0,
+        "mfg_30d": 320.0,
         "tractors_30d": 0.0,
         "active_days_30d": 10,
         "daily_out": {
@@ -56049,7 +56168,8 @@
           "2026-12-07": 20.0,
           "2026-12-08": 20.0,
           "2026-12-14": 40.0,
-          "2026-12-15": 40.0
+          "2026-12-15": 40.0,
+          "2026-12-22": 60.0
         },
         "daily_sales_wh": {},
         "daily_mfg": {
@@ -56147,7 +56267,8 @@
           "2026-12-07": 20.0,
           "2026-12-08": 20.0,
           "2026-12-14": 40.0,
-          "2026-12-15": 40.0
+          "2026-12-15": 40.0,
+          "2026-12-22": 60.0
         },
         "daily_tractors": {}
       },
@@ -56157,11 +56278,11 @@
         "unit": "كيلو",
         "group": "مجموعة إضافات الأعلاف",
         "category_key": "additives",
-        "total_out": 2074.0,
-        "total_sales_wh": 2074.0,
+        "total_out": 2076.0,
+        "total_sales_wh": 2076.0,
         "total_mfg": 0.0,
         "total_tractors": 0.0,
-        "tx_count": 1165,
+        "tx_count": 1166,
         "rate_30d": 5.683,
         "out_30d": 170.5,
         "sales_wh_30d": 170.5,
@@ -56458,7 +56579,8 @@
           "2026-12-17": 5.0,
           "2026-12-19": 2.75,
           "2026-12-20": 4.5,
-          "2026-12-21": 0.25
+          "2026-12-21": 0.25,
+          "2026-12-22": 2.0
         },
         "daily_sales_wh": {
           "2026-01-01": 9.5,
@@ -56750,7 +56872,8 @@
           "2026-12-17": 5.0,
           "2026-12-19": 2.75,
           "2026-12-20": 4.5,
-          "2026-12-21": 0.25
+          "2026-12-21": 0.25,
+          "2026-12-22": 2.0
         },
         "daily_mfg": {},
         "daily_tractors": {}
@@ -56761,24 +56884,26 @@
         "unit": "كيلو",
         "group": "مجموعة إضافات الأعلاف",
         "category_key": "additives",
-        "total_out": 60.0,
-        "total_sales_wh": 60.0,
+        "total_out": 103.0,
+        "total_sales_wh": 103.0,
         "total_mfg": 0.0,
         "total_tractors": 0.0,
-        "tx_count": 3,
-        "rate_30d": 2.0,
-        "out_30d": 60.0,
-        "sales_wh_30d": 60.0,
+        "tx_count": 5,
+        "rate_30d": 3.433,
+        "out_30d": 103.0,
+        "sales_wh_30d": 103.0,
         "mfg_30d": 0.0,
         "tractors_30d": 0.0,
-        "active_days_30d": 2,
+        "active_days_30d": 3,
         "daily_out": {
           "2026-12-06": 40.0,
-          "2026-12-15": 20.0
+          "2026-12-15": 20.0,
+          "2026-12-22": 43.0
         },
         "daily_sales_wh": {
           "2026-12-06": 40.0,
-          "2026-12-15": 20.0
+          "2026-12-15": 20.0,
+          "2026-12-22": 43.0
         },
         "daily_mfg": {},
         "daily_tractors": {}
@@ -56789,14 +56914,14 @@
         "unit": "كيلو",
         "group": "غير مصنف",
         "category_key": "additives",
-        "total_out": 305.75,
-        "total_sales_wh": 305.75,
+        "total_out": 307.5,
+        "total_sales_wh": 307.5,
         "total_mfg": 0.0,
         "total_tractors": 0.0,
-        "tx_count": 100,
-        "rate_30d": 1.833,
-        "out_30d": 55.0,
-        "sales_wh_30d": 55.0,
+        "tx_count": 101,
+        "rate_30d": 1.892,
+        "out_30d": 56.75,
+        "sales_wh_30d": 56.75,
         "mfg_30d": 0.0,
         "tractors_30d": 0.0,
         "active_days_30d": 12,
@@ -56874,7 +56999,7 @@
           "2026-12-14": 2.0,
           "2026-12-15": 10.5,
           "2026-12-16": 7.0,
-          "2026-12-21": 2.0
+          "2026-12-21": 3.75
         },
         "daily_sales_wh": {
           "2026-01-01": 4.0,
@@ -56950,7 +57075,7 @@
           "2026-12-14": 2.0,
           "2026-12-15": 10.5,
           "2026-12-16": 7.0,
-          "2026-12-21": 2.0
+          "2026-12-21": 3.75
         },
         "daily_mfg": {},
         "daily_tractors": {}
@@ -57119,201 +57244,6 @@
         "daily_tractors": {}
       },
       {
-        "code": "50026",
-        "name": "مضاد سموم بيولوجي",
-        "unit": "كيلو",
-        "group": "مجموعة إضافات الأعلاف",
-        "category_key": "additives",
-        "total_out": 76.5,
-        "total_sales_wh": 76.5,
-        "total_mfg": 0.0,
-        "total_tractors": 0.0,
-        "tx_count": 18,
-        "rate_30d": 0.0,
-        "out_30d": 0.0,
-        "sales_wh_30d": 0.0,
-        "mfg_30d": 0.0,
-        "tractors_30d": 0.0,
-        "active_days_30d": 0,
-        "daily_out": {
-          "2026-01-04": 4.375,
-          "2026-01-15": 4.375,
-          "2026-01-25": 4.375,
-          "2026-02-02": 5.25,
-          "2026-02-16": 5.25,
-          "2026-02-28": 6.375,
-          "2026-04-13": 5.0,
-          "2026-04-23": 4.5,
-          "2026-05-03": 5.0,
-          "2026-05-13": 5.0,
-          "2026-05-17": 2.0,
-          "2026-05-24": 14.0,
-          "2026-06-06": 2.0,
-          "2026-06-07": 4.0,
-          "2026-06-17": 5.0
-        },
-        "daily_sales_wh": {
-          "2026-01-04": 4.375,
-          "2026-01-15": 4.375,
-          "2026-01-25": 4.375,
-          "2026-02-02": 5.25,
-          "2026-02-16": 5.25,
-          "2026-02-28": 6.375,
-          "2026-04-13": 5.0,
-          "2026-04-23": 4.5,
-          "2026-05-03": 5.0,
-          "2026-05-13": 5.0,
-          "2026-05-17": 2.0,
-          "2026-05-24": 14.0,
-          "2026-06-06": 2.0,
-          "2026-06-07": 4.0,
-          "2026-06-17": 5.0
-        },
-        "daily_mfg": {},
-        "daily_tractors": {}
-      },
-      {
-        "code": "50030",
-        "name": "سلفات ماغنسيوم",
-        "unit": "كيلو",
-        "group": "مجموعة إضافات الأعلاف",
-        "category_key": "additives",
-        "total_out": 400.0,
-        "total_sales_wh": 400.0,
-        "total_mfg": 0.0,
-        "total_tractors": 0.0,
-        "tx_count": 2,
-        "rate_30d": 0.0,
-        "out_30d": 0.0,
-        "sales_wh_30d": 0.0,
-        "mfg_30d": 0.0,
-        "tractors_30d": 0.0,
-        "active_days_30d": 0,
-        "daily_out": {
-          "2026-06-27": 100.0,
-          "2026-08-15": 300.0
-        },
-        "daily_sales_wh": {
-          "2026-06-27": 100.0,
-          "2026-08-15": 300.0
-        },
-        "daily_mfg": {},
-        "daily_tractors": {}
-      },
-      {
-        "code": "50027",
-        "name": "فيتامينات حلاب",
-        "unit": "كيلو",
-        "group": "غير مصنف",
-        "category_key": "additives",
-        "total_out": 55.0,
-        "total_sales_wh": 0.0,
-        "total_mfg": 55.0,
-        "total_tractors": 0.0,
-        "tx_count": 14,
-        "rate_30d": 0.0,
-        "out_30d": 0.0,
-        "sales_wh_30d": 0.0,
-        "mfg_30d": 0.0,
-        "tractors_30d": 0.0,
-        "active_days_30d": 0,
-        "daily_out": {
-          "2026-03-07": 10.0,
-          "2026-03-08": 8.0,
-          "2026-03-09": 10.0,
-          "2026-03-11": 1.0,
-          "2026-03-14": 12.0,
-          "2026-03-17": 12.0,
-          "2026-03-24": 2.0
-        },
-        "daily_sales_wh": {},
-        "daily_mfg": {
-          "2026-03-07": 10.0,
-          "2026-03-08": 8.0,
-          "2026-03-09": 10.0,
-          "2026-03-11": 1.0,
-          "2026-03-14": 12.0,
-          "2026-03-17": 12.0,
-          "2026-03-24": 2.0
-        },
-        "daily_tractors": {}
-      },
-      {
-        "code": "1124907",
-        "name": "بريمكس تسمين اغنام",
-        "unit": "كيلو",
-        "group": "مجموعة خامات الأعلاف",
-        "category_key": "raw",
-        "total_out": 118.75,
-        "total_sales_wh": 18.75,
-        "total_mfg": 100.0,
-        "total_tractors": 0.0,
-        "tx_count": 19,
-        "rate_30d": 0.0,
-        "out_30d": 0.0,
-        "sales_wh_30d": 0.0,
-        "mfg_30d": 0.0,
-        "tractors_30d": 0.0,
-        "active_days_30d": 0,
-        "daily_out": {
-          "2026-01-04": 3.0,
-          "2026-01-13": 3.0,
-          "2026-01-21": 3.75,
-          "2026-03-18": 16.0,
-          "2026-03-19": 27.0,
-          "2026-03-22": 6.0,
-          "2026-03-23": 6.0,
-          "2026-03-24": 12.0,
-          "2026-03-25": 12.0,
-          "2026-03-26": 6.0,
-          "2026-03-28": 24.0
-        },
-        "daily_sales_wh": {
-          "2026-01-04": 3.0,
-          "2026-01-13": 3.0,
-          "2026-01-21": 3.75,
-          "2026-03-19": 3.0,
-          "2026-03-24": 6.0
-        },
-        "daily_mfg": {
-          "2026-03-18": 16.0,
-          "2026-03-19": 24.0,
-          "2026-03-22": 6.0,
-          "2026-03-23": 6.0,
-          "2026-03-24": 6.0,
-          "2026-03-25": 12.0,
-          "2026-03-26": 6.0,
-          "2026-03-28": 24.0
-        },
-        "daily_tractors": {}
-      },
-      {
-        "code": "50032",
-        "name": "كلوريد كالسيوم",
-        "unit": "كيلو",
-        "group": "غير مصنف",
-        "category_key": "additives",
-        "total_out": 200.0,
-        "total_sales_wh": 200.0,
-        "total_mfg": 0.0,
-        "total_tractors": 0.0,
-        "tx_count": 1,
-        "rate_30d": 0.0,
-        "out_30d": 0.0,
-        "sales_wh_30d": 0.0,
-        "mfg_30d": 0.0,
-        "tractors_30d": 0.0,
-        "active_days_30d": 0,
-        "daily_out": {
-          "2026-08-15": 200.0
-        },
-        "daily_sales_wh": {
-          "2026-08-15": 200.0
-        },
-        "daily_mfg": {},
-        "daily_tractors": {}
-      },
-      {
         "code": "50031",
         "name": "دهن محمي",
         "unit": "كيلو",
@@ -57448,98 +57378,6 @@
         "daily_tractors": {}
       },
       {
-        "code": "50021",
-        "name": "املاح معدنيه حلاب",
-        "unit": "كيلو",
-        "group": "غير مصنف",
-        "category_key": "additives",
-        "total_out": 114.0,
-        "total_sales_wh": 0.0,
-        "total_mfg": 114.0,
-        "total_tractors": 0.0,
-        "tx_count": 15,
-        "rate_30d": 0.0,
-        "out_30d": 0.0,
-        "sales_wh_30d": 0.0,
-        "mfg_30d": 0.0,
-        "tractors_30d": 0.0,
-        "active_days_30d": 0,
-        "daily_out": {
-          "2026-03-07": 20.0,
-          "2026-03-08": 16.0,
-          "2026-03-09": 20.0,
-          "2026-03-11": 2.0,
-          "2026-03-14": 24.0,
-          "2026-03-17": 24.0,
-          "2026-03-18": 4.0,
-          "2026-03-24": 4.0
-        },
-        "daily_sales_wh": {},
-        "daily_mfg": {
-          "2026-03-07": 20.0,
-          "2026-03-08": 16.0,
-          "2026-03-09": 20.0,
-          "2026-03-11": 2.0,
-          "2026-03-14": 24.0,
-          "2026-03-17": 24.0,
-          "2026-03-18": 4.0,
-          "2026-03-24": 4.0
-        },
-        "daily_tractors": {}
-      },
-      {
-        "code": "50034",
-        "name": "احادي فوسفات الكالسيوم",
-        "unit": "كيلو",
-        "group": "غير مصنف",
-        "category_key": "additives",
-        "total_out": 100.0,
-        "total_sales_wh": 100.0,
-        "total_mfg": 0.0,
-        "total_tractors": 0.0,
-        "tx_count": 1,
-        "rate_30d": 0.0,
-        "out_30d": 0.0,
-        "sales_wh_30d": 0.0,
-        "mfg_30d": 0.0,
-        "tractors_30d": 0.0,
-        "active_days_30d": 0,
-        "daily_out": {
-          "2026-08-02": 100.0
-        },
-        "daily_sales_wh": {
-          "2026-08-02": 100.0
-        },
-        "daily_mfg": {},
-        "daily_tractors": {}
-      },
-      {
-        "code": "6905703",
-        "name": "مولاس",
-        "unit": "كيلو",
-        "group": "غير مصنف",
-        "category_key": "additives",
-        "total_out": 100.0,
-        "total_sales_wh": 100.0,
-        "total_mfg": 0.0,
-        "total_tractors": 0.0,
-        "tx_count": 1,
-        "rate_30d": 0.0,
-        "out_30d": 0.0,
-        "sales_wh_30d": 0.0,
-        "mfg_30d": 0.0,
-        "tractors_30d": 0.0,
-        "active_days_30d": 0,
-        "daily_out": {
-          "2026-01-18": 100.0
-        },
-        "daily_sales_wh": {
-          "2026-01-18": 100.0
-        },
-        "daily_mfg": {},
-        "daily_tractors": {}
-      },
-      {
         "code": "3900354",
         "name": "فيتامينات اغنام",
         "unit": "كيلو",
@@ -57630,6 +57468,241 @@
         "daily_tractors": {}
       },
       {
+        "code": "1124907",
+        "name": "بريمكس تسمين اغنام",
+        "unit": "كيلو",
+        "group": "مجموعة خامات الأعلاف",
+        "category_key": "raw",
+        "total_out": 118.75,
+        "total_sales_wh": 18.75,
+        "total_mfg": 100.0,
+        "total_tractors": 0.0,
+        "tx_count": 19,
+        "rate_30d": 0.0,
+        "out_30d": 0.0,
+        "sales_wh_30d": 0.0,
+        "mfg_30d": 0.0,
+        "tractors_30d": 0.0,
+        "active_days_30d": 0,
+        "daily_out": {
+          "2026-01-04": 3.0,
+          "2026-01-13": 3.0,
+          "2026-01-21": 3.75,
+          "2026-03-18": 16.0,
+          "2026-03-19": 27.0,
+          "2026-03-22": 6.0,
+          "2026-03-23": 6.0,
+          "2026-03-24": 12.0,
+          "2026-03-25": 12.0,
+          "2026-03-26": 6.0,
+          "2026-03-28": 24.0
+        },
+        "daily_sales_wh": {
+          "2026-01-04": 3.0,
+          "2026-01-13": 3.0,
+          "2026-01-21": 3.75,
+          "2026-03-19": 3.0,
+          "2026-03-24": 6.0
+        },
+        "daily_mfg": {
+          "2026-03-18": 16.0,
+          "2026-03-19": 24.0,
+          "2026-03-22": 6.0,
+          "2026-03-23": 6.0,
+          "2026-03-24": 6.0,
+          "2026-03-25": 12.0,
+          "2026-03-26": 6.0,
+          "2026-03-28": 24.0
+        },
+        "daily_tractors": {}
+      },
+      {
+        "code": "50027",
+        "name": "فيتامينات حلاب",
+        "unit": "كيلو",
+        "group": "غير مصنف",
+        "category_key": "additives",
+        "total_out": 55.0,
+        "total_sales_wh": 0.0,
+        "total_mfg": 55.0,
+        "total_tractors": 0.0,
+        "tx_count": 14,
+        "rate_30d": 0.0,
+        "out_30d": 0.0,
+        "sales_wh_30d": 0.0,
+        "mfg_30d": 0.0,
+        "tractors_30d": 0.0,
+        "active_days_30d": 0,
+        "daily_out": {
+          "2026-03-07": 10.0,
+          "2026-03-08": 8.0,
+          "2026-03-09": 10.0,
+          "2026-03-11": 1.0,
+          "2026-03-14": 12.0,
+          "2026-03-17": 12.0,
+          "2026-03-24": 2.0
+        },
+        "daily_sales_wh": {},
+        "daily_mfg": {
+          "2026-03-07": 10.0,
+          "2026-03-08": 8.0,
+          "2026-03-09": 10.0,
+          "2026-03-11": 1.0,
+          "2026-03-14": 12.0,
+          "2026-03-17": 12.0,
+          "2026-03-24": 2.0
+        },
+        "daily_tractors": {}
+      },
+      {
+        "code": "6905703",
+        "name": "مولاس",
+        "unit": "كيلو",
+        "group": "غير مصنف",
+        "category_key": "additives",
+        "total_out": 100.0,
+        "total_sales_wh": 100.0,
+        "total_mfg": 0.0,
+        "total_tractors": 0.0,
+        "tx_count": 1,
+        "rate_30d": 0.0,
+        "out_30d": 0.0,
+        "sales_wh_30d": 0.0,
+        "mfg_30d": 0.0,
+        "tractors_30d": 0.0,
+        "active_days_30d": 0,
+        "daily_out": {
+          "2026-01-18": 100.0
+        },
+        "daily_sales_wh": {
+          "2026-01-18": 100.0
+        },
+        "daily_mfg": {},
+        "daily_tractors": {}
+      },
+      {
+        "code": "50021",
+        "name": "املاح معدنيه حلاب",
+        "unit": "كيلو",
+        "group": "غير مصنف",
+        "category_key": "additives",
+        "total_out": 114.0,
+        "total_sales_wh": 0.0,
+        "total_mfg": 114.0,
+        "total_tractors": 0.0,
+        "tx_count": 15,
+        "rate_30d": 0.0,
+        "out_30d": 0.0,
+        "sales_wh_30d": 0.0,
+        "mfg_30d": 0.0,
+        "tractors_30d": 0.0,
+        "active_days_30d": 0,
+        "daily_out": {
+          "2026-03-07": 20.0,
+          "2026-03-08": 16.0,
+          "2026-03-09": 20.0,
+          "2026-03-11": 2.0,
+          "2026-03-14": 24.0,
+          "2026-03-17": 24.0,
+          "2026-03-18": 4.0,
+          "2026-03-24": 4.0
+        },
+        "daily_sales_wh": {},
+        "daily_mfg": {
+          "2026-03-07": 20.0,
+          "2026-03-08": 16.0,
+          "2026-03-09": 20.0,
+          "2026-03-11": 2.0,
+          "2026-03-14": 24.0,
+          "2026-03-17": 24.0,
+          "2026-03-18": 4.0,
+          "2026-03-24": 4.0
+        },
+        "daily_tractors": {}
+      },
+      {
+        "code": "50030",
+        "name": "سلفات ماغنسيوم",
+        "unit": "كيلو",
+        "group": "مجموعة إضافات الأعلاف",
+        "category_key": "additives",
+        "total_out": 400.0,
+        "total_sales_wh": 400.0,
+        "total_mfg": 0.0,
+        "total_tractors": 0.0,
+        "tx_count": 2,
+        "rate_30d": 0.0,
+        "out_30d": 0.0,
+        "sales_wh_30d": 0.0,
+        "mfg_30d": 0.0,
+        "tractors_30d": 0.0,
+        "active_days_30d": 0,
+        "daily_out": {
+          "2026-06-27": 100.0,
+          "2026-08-15": 300.0
+        },
+        "daily_sales_wh": {
+          "2026-06-27": 100.0,
+          "2026-08-15": 300.0
+        },
+        "daily_mfg": {},
+        "daily_tractors": {}
+      },
+      {
+        "code": "50026",
+        "name": "مضاد سموم بيولوجي",
+        "unit": "كيلو",
+        "group": "مجموعة إضافات الأعلاف",
+        "category_key": "additives",
+        "total_out": 76.5,
+        "total_sales_wh": 76.5,
+        "total_mfg": 0.0,
+        "total_tractors": 0.0,
+        "tx_count": 18,
+        "rate_30d": 0.0,
+        "out_30d": 0.0,
+        "sales_wh_30d": 0.0,
+        "mfg_30d": 0.0,
+        "tractors_30d": 0.0,
+        "active_days_30d": 0,
+        "daily_out": {
+          "2026-01-04": 4.375,
+          "2026-01-15": 4.375,
+          "2026-01-25": 4.375,
+          "2026-02-02": 5.25,
+          "2026-02-16": 5.25,
+          "2026-02-28": 6.375,
+          "2026-04-13": 5.0,
+          "2026-04-23": 4.5,
+          "2026-05-03": 5.0,
+          "2026-05-13": 5.0,
+          "2026-05-17": 2.0,
+          "2026-05-24": 14.0,
+          "2026-06-06": 2.0,
+          "2026-06-07": 4.0,
+          "2026-06-17": 5.0
+        },
+        "daily_sales_wh": {
+          "2026-01-04": 4.375,
+          "2026-01-15": 4.375,
+          "2026-01-25": 4.375,
+          "2026-02-02": 5.25,
+          "2026-02-16": 5.25,
+          "2026-02-28": 6.375,
+          "2026-04-13": 5.0,
+          "2026-04-23": 4.5,
+          "2026-05-03": 5.0,
+          "2026-05-13": 5.0,
+          "2026-05-17": 2.0,
+          "2026-05-24": 14.0,
+          "2026-06-06": 2.0,
+          "2026-06-07": 4.0,
+          "2026-06-17": 5.0
+        },
+        "daily_mfg": {},
+        "daily_tractors": {}
+      },
+      {
         "code": "5270462",
         "name": "قش الأرز",
         "unit": "كيلو",
@@ -57651,6 +57724,58 @@
         },
         "daily_sales_wh": {
           "2026-11-19": 7285.0
+        },
+        "daily_mfg": {},
+        "daily_tractors": {}
+      },
+      {
+        "code": "50032",
+        "name": "كلوريد كالسيوم",
+        "unit": "كيلو",
+        "group": "غير مصنف",
+        "category_key": "additives",
+        "total_out": 200.0,
+        "total_sales_wh": 200.0,
+        "total_mfg": 0.0,
+        "total_tractors": 0.0,
+        "tx_count": 1,
+        "rate_30d": 0.0,
+        "out_30d": 0.0,
+        "sales_wh_30d": 0.0,
+        "mfg_30d": 0.0,
+        "tractors_30d": 0.0,
+        "active_days_30d": 0,
+        "daily_out": {
+          "2026-08-15": 200.0
+        },
+        "daily_sales_wh": {
+          "2026-08-15": 200.0
+        },
+        "daily_mfg": {},
+        "daily_tractors": {}
+      },
+      {
+        "code": "50034",
+        "name": "احادي فوسفات الكالسيوم",
+        "unit": "كيلو",
+        "group": "غير مصنف",
+        "category_key": "additives",
+        "total_out": 100.0,
+        "total_sales_wh": 100.0,
+        "total_mfg": 0.0,
+        "total_tractors": 0.0,
+        "tx_count": 1,
+        "rate_30d": 0.0,
+        "out_30d": 0.0,
+        "sales_wh_30d": 0.0,
+        "mfg_30d": 0.0,
+        "tractors_30d": 0.0,
+        "active_days_30d": 0,
+        "daily_out": {
+          "2026-08-02": 100.0
+        },
+        "daily_sales_wh": {
+          "2026-08-02": 100.0
         },
         "daily_mfg": {},
         "daily_tractors": {}
@@ -57683,6 +57808,6 @@
         "balance": 13171.2
       }
     },
-    "total_transactions": 28764
+    "total_transactions": 28807
   }
 }
