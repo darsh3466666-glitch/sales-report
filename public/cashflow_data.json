@@ -1,10 +1,10 @@
 {
   "reportDate": "2026-12-22",
-  "generatedAt": "2026-12-22T10:09:04.128378",
+  "generatedAt": "2026-12-22T10:13:36.322591",
   "weekStart": "2026-12-16",
   "weekEnd": "2026-12-22",
   "weeklyGoal": 4000000,
-  "totalExpected": 8385331.007139001,
+  "totalExpected": 8360656.007139001,
   "totalCollected": 0.0,
   "customerCount": 64,
   "remainingToTarget": 4000000.0,
@@ -1963,7 +1963,7 @@
     {
       "customerName": "حمدان احمد ابو هوله - دوار",
       "currentBalance": 24675.0,
-      "dueDate": "2026-12-22",
+      "dueDate": "2027-01-21",
       "notes": "",
       "isActive2026": true,
       "isKhalis": false,
@@ -6134,20 +6134,6 @@
       "index": 45
     },
     {
-      "customerName": "حمدان احمد ابو هوله - دوار",
-      "normalizedName": "حمدان احمد ابو هوله دوار",
-      "currentBalance": 24675.0,
-      "expectedAmount": 24675.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-22",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 24675.0,
-      "notes": "",
-      "isPinned": false,
-      "index": 46
-    },
-    {
       "customerName": "احمد عيد (مزرعة الدولية) كوم ابور راضي",
       "normalizedName": "احمد عيد مزرعه الدوليه كوم ابور راضي",
       "currentBalance": 17725.0,
@@ -6159,7 +6145,7 @@
       "remaining": 17725.0,
       "notes": "التلات 22/12/2026",
       "isPinned": false,
-      "index": 47
+      "index": 46
     },
     {
       "customerName": "حسين هليل عبدالحليم",
@@ -6173,7 +6159,7 @@
       "remaining": 10005.0,
       "notes": "وخلال الشهر لو في فلوس هيجيب",
       "isPinned": false,
-      "index": 48
+      "index": 47
     },
     {
       "customerName": "خالد عبد الوهاب (البيضاء)",
@@ -6187,7 +6173,7 @@
       "remaining": 0.0,
       "notes": "الاربعاء",
       "isPinned": false,
-      "index": 49
+      "index": 48
     },
     {
       "customerName": "جمعه محمد عزوز(العياط)",
@@ -6201,7 +6187,7 @@
       "remaining": 0.0,
       "notes": "دورة جديدة",
       "isPinned": false,
-      "index": 50
+      "index": 49
     },
     {
       "customerName": "جمعه محمد حسن (الحطي)",
@@ -6215,7 +6201,7 @@
       "remaining": 0.0,
       "notes": "هيدفع قديم 4175 اخر الشهر",
       "isPinned": false,
-      "index": 51
+      "index": 50
     },
     {
       "customerName": "سمحي ابو زيد عبد الرحمن (الهداهده)",
@@ -6229,7 +6215,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 52
+      "index": 51
     },
     {
       "customerName": "حسبو احمد حسين (قيصر)",
@@ -6243,7 +6229,7 @@
       "remaining": 0.0,
       "notes": "نهاية دورته لانه صفى القديم",
       "isPinned": false,
-      "index": 53
+      "index": 52
     },
     {
       "customerName": "بدوي حجازي البطل (الشوبك )",
@@ -6257,7 +6243,7 @@
       "remaining": 0.0,
       "notes": "شغال",
       "isPinned": false,
-      "index": 54
+      "index": 53
     },
     {
       "customerName": "سيد الهواري - كوم أبو راضي",
@@ -6271,7 +6257,7 @@
       "remaining": 0.0,
       "notes": "والحساب يوم الثلاثاء  3/11/2026",
       "isPinned": false,
-      "index": 55
+      "index": 54
     },
     {
       "customerName": "محمد خالد (احمد سعد)",
@@ -6285,7 +6271,7 @@
       "remaining": 0.0,
       "notes": "بلاغ ا احمد",
       "isPinned": false,
-      "index": 56
+      "index": 55
     },
     {
       "customerName": "ابراهيم عبدالمولى - الهداهدة",
@@ -6299,7 +6285,7 @@
       "remaining": 0.0,
       "notes": "بلاغ ا احمد",
       "isPinned": false,
-      "index": 57
+      "index": 56
     },
     {
       "customerName": "احمد محمد مرداشي (وحيد كامل)",
@@ -6313,7 +6299,7 @@
       "remaining": 0.0,
       "notes": "الفاتورة الجاية تحصيل",
       "isPinned": false,
-      "index": 58
+      "index": 57
     },
     {
       "customerName": "حامد ابراهيم (الدوار)",
@@ -6327,7 +6313,7 @@
       "remaining": 0.0,
       "notes": "الخميس 17/12/2026",
       "isPinned": false,
-      "index": 59
+      "index": 58
     },
     {
       "customerName": "محمود ابو زيد - الهداهده",
@@ -6340,6 +6326,20 @@
       "status": "لم يسدد",
       "remaining": 0.0,
       "notes": "محمود ابو زيد وصل 10 والباقي شهر",
+      "isPinned": false,
+      "index": 59
+    },
+    {
+      "customerName": "حمدان احمد ابو هوله - دوار",
+      "normalizedName": "حمدان احمد ابو هوله دوار",
+      "currentBalance": 24675.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2027-01-21",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "",
       "isPinned": false,
       "index": 60
     },
