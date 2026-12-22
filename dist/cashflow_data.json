@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-22",
-  "generatedAt": "2026-12-22T16:09:56.076276",
+  "generatedAt": "2026-12-22T16:46:47.093571",
   "weekStart": "2026-12-16",
   "weekEnd": "2026-12-22",
   "weeklyGoal": 4000000,
@@ -5608,9 +5608,44 @@
     },
     {
       "receipt": "live_2026-12-22_15",
+      "amount": 9250.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-22"
+    },
+    {
+      "receipt": "live_2026-12-22_16",
+      "amount": 1180.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-22"
+    },
+    {
+      "receipt": "live_2026-12-22_17",
       "amount": 100000.0,
       "description": "عبدالفتاح ربيع",
       "type": "ب مصر",
+      "date": "2026-12-22"
+    },
+    {
+      "receipt": "live_2026-12-22_18",
+      "amount": 12765.0,
+      "description": "كرم مسعود",
+      "type": "اتصالات كاش",
+      "date": "2026-12-22"
+    },
+    {
+      "receipt": "live_2026-12-22_19",
+      "amount": 1280.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-22"
+    },
+    {
+      "receipt": "live_2026-12-22_20",
+      "amount": 5050.0,
+      "description": "نقدي",
+      "type": "أ احمد",
       "date": "2026-12-22"
     }
   ],
