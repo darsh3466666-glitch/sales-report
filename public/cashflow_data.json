@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-23",
-  "generatedAt": "2026-12-23T12:40:03.386880",
+  "generatedAt": "2026-12-23T13:07:32.673495",
   "weekStart": "2026-12-23",
   "weekEnd": "2026-12-29",
   "weeklyGoal": 4000000,
@@ -3521,7 +3521,7 @@
     {
       "customerName": "عمرو حسن عابد",
       "currentBalance": 20310.0,
-      "dueDate": "2027-01-14",
+      "dueDate": "2027-01-22",
       "notes": "الخميس 12/11/2026",
       "isActive2026": true,
       "isKhalis": false,
@@ -5006,7 +5006,7 @@
     {
       "customerName": "ابو بكر كريم ابوصير(عزبة سنورس)",
       "currentBalance": 0.0,
-      "dueDate": "",
+      "dueDate": "2026-12-23",
       "notes": "",
       "isActive2026": true,
       "isKhalis": true,
