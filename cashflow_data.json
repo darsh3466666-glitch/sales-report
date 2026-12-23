@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-23",
-  "generatedAt": "2026-12-23T13:34:37.787962",
+  "generatedAt": "2026-12-23T15:30:21.211614",
   "weekStart": "2026-12-23",
   "weekEnd": "2026-12-29",
   "weeklyGoal": 4000000,
@@ -4241,8 +4241,8 @@
     {
       "customerName": "مراد عبد القادر",
       "currentBalance": 1210.0,
-      "dueDate": "2026-08-20",
-      "notes": "قرب يبيع",
+      "dueDate": "2027-01-22",
+      "notes": "قرب يبيع هيجي وحده",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -5013,7 +5013,57 @@
       "collectedFromSheet": 0.0
     }
   ],
-  "weeklyTreasuryTransactions": [],
+  "weeklyTreasuryTransactions": [
+    {
+      "receipt": "live_2026-12-23_0",
+      "amount": 32000.0,
+      "description": "احمد سلامه",
+      "type": "كاش",
+      "date": "2026-12-23"
+    },
+    {
+      "receipt": "live_2026-12-23_1",
+      "amount": 9500.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-23"
+    },
+    {
+      "receipt": "live_2026-12-23_2",
+      "amount": 3850.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-23"
+    },
+    {
+      "receipt": "live_2026-12-23_3",
+      "amount": 15000.0,
+      "description": "وجيه انور",
+      "type": "ب مصر",
+      "date": "2026-12-23"
+    },
+    {
+      "receipt": "live_2026-12-23_4",
+      "amount": 30000.0,
+      "description": "هاني مبروك",
+      "type": "ب مصر",
+      "date": "2026-12-23"
+    },
+    {
+      "receipt": "live_2026-12-23_5",
+      "amount": 880.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-23"
+    },
+    {
+      "receipt": "live_2026-12-23_6",
+      "amount": 33000.0,
+      "description": "حماده عبدالخالق",
+      "type": "كاش",
+      "date": "2026-12-23"
+    }
+  ],
   "customers": [
     {
       "customerName": "ابو حمزة للأعلاف",
