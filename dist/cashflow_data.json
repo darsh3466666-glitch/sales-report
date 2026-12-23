@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-23",
-  "generatedAt": "2026-12-23T13:08:29.986588",
+  "generatedAt": "2026-12-23T13:09:20.729351",
   "weekStart": "2026-12-23",
   "weekEnd": "2026-12-29",
   "weeklyGoal": 4000000,
@@ -4898,8 +4898,8 @@
     {
       "customerName": "وجيه مراد (فانوس)",
       "currentBalance": 20400.0,
-      "dueDate": "2026-12-25",
-      "notes": "",
+      "dueDate": "2026-12-27",
+      "notes": "الاحد 27/12/2026",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -5646,20 +5646,6 @@
       "index": 45
     },
     {
-      "customerName": "وجيه مراد (فانوس)",
-      "normalizedName": "وجيه مراد فانوس",
-      "currentBalance": 20400.0,
-      "expectedAmount": 20400.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-25",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 20400.0,
-      "notes": "",
-      "isPinned": false,
-      "index": 46
-    },
-    {
       "customerName": "حمدي عبد الحميد(سيلا)",
       "normalizedName": "حمدي عبدالحميد سيلا",
       "currentBalance": 78510.0,
@@ -5671,7 +5657,7 @@
       "remaining": 78510.0,
       "notes": "حمدي عبد الحميد يوم السبت 26/12/2026",
       "isPinned": false,
-      "index": 47
+      "index": 46
     },
     {
       "customerName": "ايمن شحات (مصطفى الصعيدي)",
@@ -5684,6 +5670,20 @@
       "status": "لم يسدد",
       "remaining": 24105.0,
       "notes": "ايمن شحات يوم السبت 26/12",
+      "isPinned": false,
+      "index": 47
+    },
+    {
+      "customerName": "وجيه مراد (فانوس)",
+      "normalizedName": "وجيه مراد فانوس",
+      "currentBalance": 20400.0,
+      "expectedAmount": 20400.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-27",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 20400.0,
+      "notes": "الاحد 27/12/2026",
       "isPinned": false,
       "index": 48
     },
