@@ -1,12 +1,12 @@
 {
-  "reportDate": "2026-12-22",
-  "generatedAt": "2026-12-22T18:14:53.097403",
+  "reportDate": "2026-12-23",
+  "generatedAt": "2026-12-23T10:49:14.222445",
   "weekStart": "2026-12-16",
   "weekEnd": "2026-12-22",
   "weeklyGoal": 4000000,
-  "totalExpected": 7906023.507139001,
+  "totalExpected": 7826048.507139001,
   "totalCollected": 0.0,
-  "customerCount": 66,
+  "customerCount": 67,
   "remainingToTarget": 4000000.0,
   "collectionRate": 0.0,
   "masterCustomerNames": [
@@ -3215,8 +3215,8 @@
     {
       "customerName": "كرم مسعود ابو بكر (الهداهده)",
       "currentBalance": 79975.0,
-      "dueDate": "2026-12-20",
-      "notes": "الخميس 17/12/2026 +دورة جديدة  ودفعة الفلوس الجاية ف او اسبوع رمضان",
+      "dueDate": "2027-02-11",
+      "notes": "دورة جديدة  ودفعة الفلوس الجاية ف او اسبوع رمضان",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -5657,6 +5657,34 @@
       "description": "نقدي",
       "type": "أ احمد",
       "date": "2026-12-22"
+    },
+    {
+      "receipt": "live_2026-12-22_21",
+      "amount": 32000.0,
+      "description": "احمد سلامه",
+      "type": "كاش",
+      "date": "2026-12-22"
+    },
+    {
+      "receipt": "live_2026-12-22_22",
+      "amount": 9500.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-22"
+    },
+    {
+      "receipt": "live_2026-12-22_23",
+      "amount": 15000.0,
+      "description": "وجيه انور",
+      "type": "ب مصر",
+      "date": "2026-12-22"
+    },
+    {
+      "receipt": "live_2026-12-22_24",
+      "amount": 30000.0,
+      "description": "هاني مبروك",
+      "type": "ب مصر",
+      "date": "2026-12-22"
     }
   ],
   "customers": [
@@ -6151,20 +6179,6 @@
       "index": 35
     },
     {
-      "customerName": "كرم مسعود ابو بكر (الهداهده)",
-      "normalizedName": "كرم مسعود ابو بكر الهداهده",
-      "currentBalance": 79975.0,
-      "expectedAmount": 79975.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-20",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 79975.0,
-      "notes": "الخميس 17/12/2026 +دورة جديدة  ودفعة الفلوس الجاية ف او اسبوع رمضان",
-      "isPinned": false,
-      "index": 36
-    },
-    {
       "customerName": "هاني مبروك - قمن العروس",
       "normalizedName": "هاني مبروك قمن العروس",
       "currentBalance": 38864.0,
@@ -6176,7 +6190,7 @@
       "remaining": 38864.0,
       "notes": "اول الاسبوع الجي",
       "isPinned": false,
-      "index": 37
+      "index": 36
     },
     {
       "customerName": "طارق ايوب (باديه فارم)",
@@ -6190,7 +6204,7 @@
       "remaining": 32980.0,
       "notes": "مطالبة ضروري",
       "isPinned": false,
-      "index": 38
+      "index": 37
     },
     {
       "customerName": "مجدي ابو المجد (المريوطية)",
@@ -6204,7 +6218,7 @@
       "remaining": 100.0,
       "notes": "",
       "isPinned": false,
-      "index": 39
+      "index": 38
     },
     {
       "customerName": "مزرعه جلوبال",
@@ -6218,7 +6232,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 40
+      "index": 39
     },
     {
       "customerName": "محمد مصطفي محمد حسين قيصر",
@@ -6232,7 +6246,7 @@
       "remaining": 562346.5,
       "notes": "هيصفي 15/12/2026",
       "isPinned": false,
-      "index": 41
+      "index": 40
     },
     {
       "customerName": "حسن مصطفى (منشأة الامراء)",
@@ -6246,7 +6260,7 @@
       "remaining": 56575.0,
       "notes": "فاتورة وفاتورة",
       "isPinned": false,
-      "index": 42
+      "index": 41
     },
     {
       "customerName": "عادل جمعه - البيضاء",
@@ -6260,7 +6274,7 @@
       "remaining": 44080.0,
       "notes": "اسبوع بلاغ محمد شعبان",
       "isPinned": false,
-      "index": 43
+      "index": 42
     },
     {
       "customerName": "حسين هليل عبدالحليم",
@@ -6274,7 +6288,7 @@
       "remaining": 10005.0,
       "notes": "وخلال الشهر لو في فلوس هيجيب",
       "isPinned": false,
-      "index": 44
+      "index": 43
     },
     {
       "customerName": "خالد عبد الوهاب (البيضاء)",
@@ -6288,7 +6302,7 @@
       "remaining": 0.0,
       "notes": "الاربعاء",
       "isPinned": false,
-      "index": 45
+      "index": 44
     },
     {
       "customerName": "جمعه محمد عزوز(العياط)",
@@ -6301,6 +6315,20 @@
       "status": "لم يسدد",
       "remaining": 0.0,
       "notes": "دورة جديدة",
+      "isPinned": false,
+      "index": 45
+    },
+    {
+      "customerName": "احمد سلامه (حلوان)",
+      "normalizedName": "احمد سلامه حلوان",
+      "currentBalance": 134895.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-25",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "",
       "isPinned": false,
       "index": 46
     },
@@ -6529,6 +6557,20 @@
       "index": 62
     },
     {
+      "customerName": "كرم مسعود ابو بكر (الهداهده)",
+      "normalizedName": "كرم مسعود ابو بكر الهداهده",
+      "currentBalance": 79975.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2027-02-11",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "دورة جديدة  ودفعة الفلوس الجاية ف او اسبوع رمضان",
+      "isPinned": false,
+      "index": 63
+    },
+    {
       "customerName": "المزرعه",
       "normalizedName": "المزرعه",
       "currentBalance": 2413487.499996001,
@@ -6540,7 +6582,7 @@
       "remaining": 0.0,
       "notes": "خارج برنامج التحصيل (أ علي منير)",
       "isPinned": false,
-      "index": 63
+      "index": 64
     },
     {
       "customerName": "حماده عبدالجيد فريد (الخرابه)",
@@ -6554,7 +6596,7 @@
       "remaining": 0.0,
       "notes": "دورة 4 شهور سدد القديم",
       "isPinned": false,
-      "index": 64
+      "index": 65
     },
     {
       "customerName": "مجدي سيد عدالرحمن - الهداهده",
@@ -6568,7 +6610,7 @@
       "remaining": 0.0,
       "notes": "عيد الاضحى ودوفعات ان وجد",
       "isPinned": false,
-      "index": 65
+      "index": 66
     },
     {
       "customerName": "ابو بكر كريم ابوصير(عزبة سنورس)",
@@ -6582,7 +6624,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 66
+      "index": 67
     }
   ]
 }
