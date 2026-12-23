@@ -1,10 +1,10 @@
 {
   "reportDate": "2026-12-23",
-  "generatedAt": "2026-12-23T12:35:24.459852",
+  "generatedAt": "2026-12-23T12:38:05.275644",
   "weekStart": "2026-12-23",
   "weekEnd": "2026-12-29",
   "weeklyGoal": 4000000,
-  "totalExpected": 10096428.66,
+  "totalExpected": 10046428.66,
   "totalCollected": 0.0,
   "customerCount": 55,
   "remainingToTarget": 4000000.0,
@@ -2999,7 +2999,7 @@
     {
       "customerName": "المعلم/ عبد الفتاح ربيع",
       "currentBalance": 657435.0,
-      "dueDate": "2026-12-21",
+      "dueDate": "2026-12-27",
       "notes": "الاحد من كل اسبوع",
       "isActive2026": true,
       "isKhalis": false,
@@ -5033,29 +5033,15 @@
       "customerName": "عيد احمد عبد الفتاح(ابو السعود)",
       "normalizedName": "عيد احمد عبدالفتاح ابو السعود",
       "currentBalance": 558360.0,
-      "expectedAmount": 150000.0,
+      "expectedAmount": 100000.0,
       "collectedFromSheet": 0.0,
       "dueDate": "2026-12-20",
       "rate": 0.0,
       "status": "لم يسدد",
-      "remaining": 150000.0,
+      "remaining": 100000.0,
       "notes": "",
       "isPinned": true,
       "index": 2
-    },
-    {
-      "customerName": "المعلم/ عبد الفتاح ربيع",
-      "normalizedName": "المعلم عبدالفتاح ربيع",
-      "currentBalance": 657435.0,
-      "expectedAmount": 300000.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-21",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 300000.0,
-      "notes": "الاحد من كل اسبوع",
-      "isPinned": true,
-      "index": 3
     },
     {
       "customerName": "محمد يونس عبد اللطيف(قلمشاه)",
@@ -5069,7 +5055,7 @@
       "remaining": 0.0,
       "notes": "خلال الاسبوع ده هيجيب من 450 ل500 الف",
       "isPinned": true,
-      "index": 4
+      "index": 3
     },
     {
       "customerName": "ايه بي ديري /هشام فؤادطارق حسن وشركاه",
@@ -5083,7 +5069,7 @@
       "remaining": 200000.0,
       "notes": "جهينة",
       "isPinned": true,
-      "index": 5
+      "index": 4
     },
     {
       "customerName": "د.هاني محمود يوسف (طاميه)",
@@ -5097,7 +5083,7 @@
       "remaining": 200000.0,
       "notes": "انهردة العصر",
       "isPinned": true,
-      "index": 6
+      "index": 5
     },
     {
       "customerName": "بادية فارم (كوم ابو راضي)",
@@ -5110,6 +5096,20 @@
       "status": "لم يسدد",
       "remaining": 100000.0,
       "notes": "مستني تحويل",
+      "isPinned": true,
+      "index": 6
+    },
+    {
+      "customerName": "المعلم/ عبد الفتاح ربيع",
+      "normalizedName": "المعلم عبدالفتاح ربيع",
+      "currentBalance": 657435.0,
+      "expectedAmount": 300000.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-27",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 300000.0,
+      "notes": "الاحد من كل اسبوع",
       "isPinned": true,
       "index": 7
     },
