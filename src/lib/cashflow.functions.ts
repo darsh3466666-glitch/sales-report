@@ -1993,6 +1993,16 @@ export async function getLiveCashFlowData(options?: {
         : requestedWeekInfo;
     const currentCycleId =
       openCycleForWindow?.cycleId || `week_${weekInfo.weekStart}_to_${weekInfo.weekEnd}`;
+    const todayCairoStr = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Africa/Cairo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    // Never pull live treasury entries into an unclosed previous week (e.g. Wednesday before "إنهاء وبدء أسبوع جديد")
+    if (!hasExplicitRefDate && weekInfo.weekEnd && todayCairoStr > weekInfo.weekEnd) {
+      liveTreasuryTx = [];
+    }
     const rawMatchesActiveWeek = isRawDataMatchingCycle(
       rawData,
       weekInfo.weekStart,

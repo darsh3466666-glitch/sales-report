@@ -345,6 +345,7 @@ def extract_cashflow():
         week_end,
         cache_paths=[data_path, dist_data_path],
         default_type='خزينة',
+        defer_after_week_end=True,
     )
     print(f"Active cycle window: {week_start} -> {week_end}")
     print(f"Total authentic weekly treasury transactions assembled: {len(existing_weekly_tx)}, sum = {sum(t['amount'] for t in existing_weekly_tx)}")

@@ -34,7 +34,12 @@ def sync_treasury():
         week_end,
         cache_paths=paths,
         default_type="كاش",
+        defer_after_week_end=True,
     )
+    if meta.get("deferredAfterWeekEnd"):
+        print("Treasury sync deferred until previous week is ended; keeping cashflow_data.json untouched.")
+        return
+
     print(f"Assembled {len(merged_txs)} authentic weekly treasury transactions, total sum = {sum(t['amount'] for t in merged_txs)}")
 
     if not meta["historyOk"] and not meta["liveOk"]:

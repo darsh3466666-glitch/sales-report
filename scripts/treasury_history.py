@@ -815,7 +815,28 @@ def _filter_carryover_snapshots(parsed_by_date, cached_by_date=None):
     return filtered_snaps, filtered_cache
 
 
-def assemble_weekly_treasury_transactions(week_start, week_end, cache_paths=None, default_type="خزينة"):
+def is_treasury_pull_deferred_until_end_week(week_end, today=None):
+    """Return True when today (Cairo time) is past the active cycle's week_end (e.g. Wednesday before End Week)."""
+    we = str(week_end or "").strip()[:10]
+    if not _ISO_DATE_RE.match(we):
+        return False
+    if today is None:
+        cairo_tz = datetime.timezone(datetime.timedelta(hours=2))
+        today_str = datetime.datetime.now(cairo_tz).date().strftime("%Y-%m-%d")
+    elif isinstance(today, (datetime.datetime, datetime.date)):
+        today_str = today.strftime("%Y-%m-%d")
+    else:
+        today_str = str(today).strip()[:10]
+    return bool(_ISO_DATE_RE.match(today_str) and today_str > we)
+
+
+def assemble_weekly_treasury_transactions(
+    week_start,
+    week_end,
+    cache_paths=None,
+    default_type="خزينة",
+    defer_after_week_end=False,
+):
     """
     Assemble all weekly treasury transactions across [week_start, week_end].
 
@@ -826,7 +847,30 @@ def assemble_weekly_treasury_transactions(week_start, week_end, cache_paths=None
     least as recent as the latest fetched history snapshot; previous assembled
     cache is used strictly as a fallback for dates whose fetch failed.
     Carry-over rows from earlier dates are stripped first (_filter_carryover_snapshots).
+
+    When `defer_after_week_end=True` and today (Cairo time) is past `week_end`
+    (e.g. Wednesday morning before "إنهاء وبدء أسبوع جديد"), skip remote treasury
+    fetches and return cached transactions for [week_start, week_end] unchanged.
     """
+    if defer_after_week_end and is_treasury_pull_deferred_until_end_week(week_end):
+        cached_by_date = _load_cached_by_date(cache_paths, week_start, week_end)
+        all_cached_tx = []
+        for dt in sorted(cached_by_date):
+            all_cached_tx.extend(dict(tx) for _sig, tx in cached_by_date[dt])
+        print(
+            f"Treasury pull deferred until previous week is ended "
+            f"(active weekEnd={week_end}); preserving {len(all_cached_tx)} cached transactions."
+        )
+        return all_cached_tx, {
+            "historyOk": False,
+            "gitOk": False,
+            "apiOk": False,
+            "liveOk": False,
+            "deferredAfterWeekEnd": True,
+            "fetchedDates": [],
+            "preservedCacheDates": sorted(cached_by_date.keys()),
+        }
+
     snapshots_by_date, git_ok = _fetch_snapshots_via_git(week_start, week_end)
     api_ok = False
     if not git_ok or not snapshots_by_date:
