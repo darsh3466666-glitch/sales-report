@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-23",
-  "generatedAt": "2026-12-23T13:11:24.959426",
+  "generatedAt": "2026-12-23T13:34:37.787962",
   "weekStart": "2026-12-23",
   "weekEnd": "2026-12-29",
   "weeklyGoal": 4000000,
@@ -3207,7 +3207,7 @@
       "customerName": "احمد سويلم (العياط)",
       "currentBalance": 40450.0,
       "dueDate": "2027-01-01",
-      "notes": "باقى 7400ياحج أحمد يوم 1فى الشهر المقبل",
+      "notes": "يوم 1فى الشهر المقبل",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
