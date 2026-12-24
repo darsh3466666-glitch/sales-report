@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-24",
-  "generatedAt": "2026-12-24T13:31:41.157201",
+  "generatedAt": "2026-12-24T16:40:22.008404",
   "weekStart": "2026-12-23",
   "weekEnd": "2026-12-29",
   "weeklyGoal": 4000000,
@@ -5159,6 +5159,41 @@
       "amount": 200000.0,
       "description": "مزرعه الخيرات",
       "type": "زراعي",
+      "date": "2026-12-24"
+    },
+    {
+      "receipt": "live_2026-12-24_10",
+      "amount": 200.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-24"
+    },
+    {
+      "receipt": "live_2026-12-24_11",
+      "amount": 200000.0,
+      "description": "محمد يونس",
+      "type": "م علي منير",
+      "date": "2026-12-24"
+    },
+    {
+      "receipt": "live_2026-12-24_12",
+      "amount": 223600.0,
+      "description": "ايه بي ديري",
+      "type": "تنمية",
+      "date": "2026-12-24"
+    },
+    {
+      "receipt": "live_2026-12-24_13",
+      "amount": 620.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-24"
+    },
+    {
+      "receipt": "live_2026-12-24_14",
+      "amount": 20000.0,
+      "description": "مزرعة الصفا",
+      "type": "ب مصر",
       "date": "2026-12-24"
     }
   ],
