@@ -1206,8 +1206,33 @@ function fmtRate(n) {
   return num.toLocaleString('en-US', { maximumFractionDigits: 2 });
 }
 const openRecHistories = new Set();
+let searchQueries = { balance: '', customers: '', prices: '', salesrate: '' };
+let recSearchQuery = '';
+let lastDataSignature = '';
+let hasPendingRender = false;
 let tableSort = { col: null, dir: 'asc' };
 let tableFilters = { name: '', balance: 'all', rate: 'all', coverage: 'all', share: 'all', status: 'all' };
+
+function getDataSignature(d) {
+  if (!d) return '';
+  if (d.generated_at) return String(d.generated_at);
+  return [
+    d.print_date || '',
+    d.invoices_print_date || '',
+    (d.inventory || []).length,
+    (d.reconciliations && d.reconciliations.items || []).length,
+    (d.invoices && d.invoices.total_transactions) || 0
+  ].join('|');
+}
+
+function isUserInteractingWithContent() {
+  const active = document.activeElement;
+  if (!active) return false;
+  const content = document.getElementById('content');
+  if (!content || !content.contains(active)) return false;
+  const tag = (active.tagName || '').toUpperCase();
+  return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+}
 
 function hasActiveTableControls() {
   return Boolean(
@@ -3113,7 +3138,13 @@ function renderContent() {
 
   const si = document.getElementById('searchInput');
   if (si) {
-    si.addEventListener('input', applyDomSearchAndTableFilters);
+    const savedQ = searchQueries[activeTab] || '';
+    if (savedQ) si.value = savedQ;
+    si.addEventListener('input', () => {
+      searchQueries[activeTab] = si.value;
+      applyDomSearchAndTableFilters();
+    });
+    if (savedQ) applyDomSearchAndTableFilters();
   }
 
   document.querySelectorAll('.th-filter-input[data-col-filter="name"]').forEach(inp => {
@@ -3178,11 +3209,19 @@ function renderContent() {
   
   const recSearch = document.getElementById('recSearchInput');
   if (recSearch) {
-    recSearch.addEventListener('input', e => {
-      const q = e.target.value.toLowerCase();
+    const applyRecSearch = () => {
+      const q = (recSearch.value || '').toLowerCase();
       document.querySelectorAll('#recList .bar-item').forEach(it => {
         it.style.display = (it.dataset.name||'').includes(q)?'':'none';
       });
+    };
+    if (recSearchQuery) {
+      recSearch.value = recSearchQuery;
+      applyRecSearch();
+    }
+    recSearch.addEventListener('input', e => {
+      recSearchQuery = e.target.value;
+      applyRecSearch();
     });
   }
   document.querySelectorAll('.rec-chip').forEach(ch => {
@@ -3333,6 +3372,8 @@ async function refresh(silent) {
   const data = await loadData();
   if (!data) { setPill('stale','تعذّر التحديث'); if(!silent){document.getElementById('refreshIcon').classList.remove('spinning');toast('تعذّر تحديث البيانات');} return; }
   lastData = filterExcludedItems(data);
+  lastDataSignature = getDataSignature(data);
+  hasPendingRender = false;
   document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
   if (data.print_date) document.getElementById('printDate').textContent = 'تاريخ التقرير: '+data.print_date;
   setPill('live','مباشر');
@@ -3401,7 +3442,17 @@ window.addEventListener('message', (event) => {
   }
 });
 
-refresh(true).then(()=>{ setInterval(()=>{ fetch('../inventory_data.json?t='+Date.now()).then(r=>r.ok?r.json():fetch('inventory_data.json?t='+Date.now()).then(r2=>r2.ok?r2.json():null)).then(d=>{ if(d){lastData=filterExcludedItems(d);document.getElementById('lastUpdate').textContent=new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});setPill('live','مباشر');renderContent();notifyParentInventoryUpdated(d);} }).catch(()=>{}); },60000); });
+document.addEventListener('focusout', () => {
+  if (!hasPendingRender) return;
+  setTimeout(() => {
+    if (hasPendingRender && !isUserInteractingWithContent()) {
+      hasPendingRender = false;
+      renderContent();
+    }
+  }, 50);
+});
+
+refresh(true).then(()=>{ setInterval(()=>{ fetch('../inventory_data.json?t='+Date.now()).then(r=>r.ok?r.json():fetch('inventory_data.json?t='+Date.now()).then(r2=>r2.ok?r2.json():null)).then(d=>{ if(!d) return; document.getElementById('lastUpdate').textContent=new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}); setPill('live','مباشر'); const nextSig=getDataSignature(d); if(nextSig && nextSig===lastDataSignature) return; lastData=filterExcludedItems(d); lastDataSignature=nextSig; if(d.print_date) document.getElementById('printDate').textContent='تاريخ التقرير: '+d.print_date; notifyParentInventoryUpdated(d); if(isUserInteractingWithContent()){ hasPendingRender=true; return; } hasPendingRender=false; renderContent(); }).catch(()=>{}); },60000); });
 </script>
 </body>
 </html>
