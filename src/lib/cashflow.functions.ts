@@ -1950,9 +1950,14 @@ export async function getLiveCashFlowData(options?: {
     const localSavedCycle = getActiveCycleState();
     const isRemoteValid = isCycleCandidateValid(remoteCycle);
 
-    let savedCycle: ActiveCashFlowCycleState | null = isCycleCandidateValid(localSavedCycle)
-      ? localSavedCycle
-      : null;
+    const isLocalNewerOrSameAsRaw =
+      !rawData?.weekStart ||
+      !localSavedCycle?.weekEnd ||
+      localSavedCycle.weekEnd >= String(rawData.weekStart);
+    let savedCycle: ActiveCashFlowCycleState | null =
+      isCycleCandidateValid(localSavedCycle) && (isRemoteValid || isLocalNewerOrSameAsRaw)
+        ? localSavedCycle
+        : null;
     if (isRemoteValid && remoteCycle) {
       const remoteTime = remoteCycle.updatedAt ? new Date(remoteCycle.updatedAt).getTime() : 0;
       const localTime = localSavedCycle?.updatedAt ? new Date(localSavedCycle.updatedAt).getTime() : 0;
@@ -3221,7 +3226,8 @@ export async function getLiveCashFlowData(options?: {
     const collectionRate = totalExpected > 0 ? totalCollected / totalExpected : 0;
     const { collectedCash, collectedBank } = calculateCashAndBankBreakdown(baseCustomers);
 
-    // Cache active cycle locally on read; only seed Firestore if no valid remote cycle exists yet
+    // Cache active cycle locally on read only; never overwrite Firestore active_cycle from a read
+    // (especially when remote fetch failed and localStorage may hold a stale previous week).
     saveActiveCycleState(
       {
         cycleId: currentCycleId,
@@ -3236,7 +3242,7 @@ export async function getLiveCashFlowData(options?: {
         source: "browser_sync",
         lastEdit: remoteCycle?.lastEdit ?? null,
       },
-      { skipRemote: isRemoteValid }
+      { skipRemote: true }
     );
 
     // Build Weekly Comparison Metrics (Executive Totals)
