@@ -5139,6 +5139,27 @@
       "description": "نقدي",
       "type": "كاش",
       "date": "2026-12-24"
+    },
+    {
+      "receipt": "live_2026-12-24_7",
+      "amount": 5000.0,
+      "description": "محمود محمد محمود",
+      "type": "كاش",
+      "date": "2026-12-24"
+    },
+    {
+      "receipt": "live_2026-12-24_8",
+      "amount": 39500.0,
+      "description": "محمد ابو فهد",
+      "type": "ب مصر",
+      "date": "2026-12-24"
+    },
+    {
+      "receipt": "live_2026-12-24_9",
+      "amount": 200000.0,
+      "description": "مزرعه الخيرات",
+      "type": "زراعي",
+      "date": "2026-12-24"
     }
   ],
   "customers": [
