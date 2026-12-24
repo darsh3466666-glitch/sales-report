@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-24",
-  "generatedAt": "2026-12-24T12:45:54.421324",
+  "generatedAt": "2026-12-24T12:57:17.874409",
   "weekStart": "2026-12-23",
   "weekEnd": "2026-12-29",
   "weeklyGoal": 4000000,
@@ -5130,6 +5130,13 @@
       "receipt": "live_2026-12-24_5",
       "amount": 20000.0,
       "description": "حسن مصطفي عابد",
+      "type": "كاش",
+      "date": "2026-12-24"
+    },
+    {
+      "receipt": "live_2026-12-24_6",
+      "amount": 50.0,
+      "description": "نقدي",
       "type": "كاش",
       "date": "2026-12-24"
     }
