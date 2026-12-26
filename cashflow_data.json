@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-26",
-  "generatedAt": "2026-12-26T18:38:07.607227",
+  "generatedAt": "2026-12-26T18:39:55.227847",
   "weekStart": "2026-12-23",
   "weekEnd": "2026-12-29",
   "weeklyGoal": 4000000,
@@ -4963,7 +4963,7 @@
       "currentBalance": 47105.0,
       "dueDate": "2027-01-08",
       "notes": "شهر بلاغ ا احمد",
-      "isActive2026": false,
+      "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
     },
