@@ -1,12 +1,12 @@
 {
   "reportDate": "2026-12-26",
-  "generatedAt": "2026-12-26T10:24:07.927238",
+  "generatedAt": "2026-12-26T10:25:15.830448",
   "weekStart": "2026-12-23",
   "weekEnd": "2026-12-29",
   "weeklyGoal": 4000000,
-  "totalExpected": 10307578.66,
+  "totalExpected": 10297778.66,
   "totalCollected": 0.0,
-  "customerCount": 59,
+  "customerCount": 58,
   "remainingToTarget": 4000000.0,
   "collectionRate": 0.0,
   "masterCustomerNames": [
@@ -2369,7 +2369,7 @@
     {
       "customerName": "د.هاني محمود يوسف (طاميه)",
       "currentBalance": 1747976.0,
-      "dueDate": "2026-12-26",
+      "dueDate": "2027-01-02",
       "notes": "انهردة العصر",
       "isActive2026": true,
       "isKhalis": false,
@@ -2432,8 +2432,8 @@
     {
       "customerName": "جمعه محمود رضوان (ادريس)",
       "currentBalance": 9800.0,
-      "dueDate": "2026-12-24",
-      "notes": "الخميس 19/11/2026",
+      "dueDate": "2026-12-31",
+      "notes": "",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -5255,20 +5255,6 @@
       "index": 2
     },
     {
-      "customerName": "د.هاني محمود يوسف (طاميه)",
-      "normalizedName": "د هاني محمود يوسف طاميه",
-      "currentBalance": 1747976.0,
-      "expectedAmount": 200000.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-26",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 200000.0,
-      "notes": "انهردة العصر",
-      "isPinned": true,
-      "index": 3
-    },
-    {
       "customerName": "بادية فارم (كوم ابو راضي)",
       "normalizedName": "باديه فارم كوم ابو راضي",
       "currentBalance": 240948.85713900067,
@@ -5280,7 +5266,7 @@
       "remaining": 100000.0,
       "notes": "مستني تحويل",
       "isPinned": true,
-      "index": 4
+      "index": 3
     },
     {
       "customerName": "مزرعه الخيرات",
@@ -5294,7 +5280,7 @@
       "remaining": 250000.0,
       "notes": "الاحد 27/12/2026",
       "isPinned": true,
-      "index": 5
+      "index": 4
     },
     {
       "customerName": "المعلم/ عبد الفتاح ربيع",
@@ -5308,7 +5294,7 @@
       "remaining": 300000.0,
       "notes": "الاحد من كل اسبوع",
       "isPinned": true,
-      "index": 6
+      "index": 5
     },
     {
       "customerName": "ايمن محمود يوسف (طاميه)",
@@ -5322,7 +5308,7 @@
       "remaining": 200000.0,
       "notes": "وزود 123 الف عن بداية السنة",
       "isPinned": true,
-      "index": 7
+      "index": 6
     },
     {
       "customerName": "عبد التواب احمد( ميدوم )",
@@ -5336,7 +5322,7 @@
       "remaining": 80000.0,
       "notes": "الاثنين مكالمة تليفون  16/11/202680 الف",
       "isPinned": true,
-      "index": 8
+      "index": 7
     },
     {
       "customerName": "محمد يونس عبد اللطيف(قلمشاه)",
@@ -5350,7 +5336,7 @@
       "remaining": 200000.0,
       "notes": "خلال الاسبوع ده هيجيب من 450 ل500 الف",
       "isPinned": true,
-      "index": 9
+      "index": 8
     },
     {
       "customerName": "ايه بي ديري /هشام فؤادطارق حسن وشركاه",
@@ -5363,6 +5349,20 @@
       "status": "لم يسدد",
       "remaining": 200000.0,
       "notes": "جهينة",
+      "isPinned": true,
+      "index": 9
+    },
+    {
+      "customerName": "د.هاني محمود يوسف (طاميه)",
+      "normalizedName": "د هاني محمود يوسف طاميه",
+      "currentBalance": 1747976.0,
+      "expectedAmount": 200000.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2027-01-02",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 200000.0,
+      "notes": "انهردة العصر",
       "isPinned": true,
       "index": 10
     },
@@ -5773,20 +5773,6 @@
       "index": 39
     },
     {
-      "customerName": "جمعه محمود رضوان (ادريس)",
-      "normalizedName": "جمعه محمود رضوان ادريس",
-      "currentBalance": 9800.0,
-      "expectedAmount": 9800.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-24",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 9800.0,
-      "notes": "الخميس 19/11/2026",
-      "isPinned": false,
-      "index": 40
-    },
-    {
       "customerName": "احمد سلامه (حلوان)",
       "normalizedName": "احمد سلامه حلوان",
       "currentBalance": 102895.0,
@@ -5798,7 +5784,7 @@
       "remaining": 102895.0,
       "notes": "",
       "isPinned": false,
-      "index": 41
+      "index": 40
     },
     {
       "customerName": "نبيل بكري (مدحت محمد)",
@@ -5812,7 +5798,7 @@
       "remaining": 37855.0,
       "notes": "اخر طن وهيبيع",
       "isPinned": false,
-      "index": 42
+      "index": 41
     },
     {
       "customerName": "رمضان طه ابو شويقى",
@@ -5826,7 +5812,7 @@
       "remaining": 36885.0,
       "notes": "",
       "isPinned": false,
-      "index": 43
+      "index": 42
     },
     {
       "customerName": "حمدي عبد الحميد(سيلا)",
@@ -5840,7 +5826,7 @@
       "remaining": 78510.0,
       "notes": "حمدي عبد الحميد يوم السبت 26/12/2026",
       "isPinned": false,
-      "index": 44
+      "index": 43
     },
     {
       "customerName": "ايمن شحات (مصطفى الصعيدي)",
@@ -5854,7 +5840,7 @@
       "remaining": 24105.0,
       "notes": "ايمن شحات يوم السبت 26/12",
       "isPinned": false,
-      "index": 45
+      "index": 44
     },
     {
       "customerName": "احمد شعبان (البيضاء)",
@@ -5868,7 +5854,7 @@
       "remaining": 323860.0,
       "notes": "الاحد بلاغ محمد شعبان 27/12/2026",
       "isPinned": false,
-      "index": 46
+      "index": 45
     },
     {
       "customerName": "الحاج /شريف الديب - البحيرة",
@@ -5882,7 +5868,7 @@
       "remaining": 215400.0,
       "notes": "كل ١٥ يوم هيحول 50 الف من العلف اللي هياخده  اتصال من مصطفى",
       "isPinned": false,
-      "index": 47
+      "index": 46
     },
     {
       "customerName": "خالد عبد الوهاب (البيضاء)",
@@ -5896,7 +5882,7 @@
       "remaining": 33380.0,
       "notes": "خلال اسبوع الباقي",
       "isPinned": false,
-      "index": 48
+      "index": 47
     },
     {
       "customerName": "وجيه مراد (فانوس)",
@@ -5910,7 +5896,7 @@
       "remaining": 5400.0,
       "notes": "الاحد 27/12/2026",
       "isPinned": false,
-      "index": 49
+      "index": 48
     },
     {
       "customerName": "رمضان احمد مصطفى",
@@ -5924,7 +5910,7 @@
       "remaining": 284870.0,
       "notes": "اخر فاتورة وهيبيع",
       "isPinned": false,
-      "index": 50
+      "index": 49
     },
     {
       "customerName": "رجب الدريني سيلا",
@@ -5938,7 +5924,7 @@
       "remaining": 164545.0,
       "notes": "دورة 3شهور دفعات",
       "isPinned": false,
-      "index": 51
+      "index": 50
     },
     {
       "customerName": "محمود دبور",
@@ -5952,7 +5938,7 @@
       "remaining": 30100.0,
       "notes": "",
       "isPinned": false,
-      "index": 52
+      "index": 51
     },
     {
       "customerName": "توفيق محمد (نجع العرب)",
@@ -5966,7 +5952,7 @@
       "remaining": 18760.0,
       "notes": "",
       "isPinned": false,
-      "index": 53
+      "index": 52
     },
     {
       "customerName": "حماده عبد الخالق قيصر",
@@ -5980,7 +5966,7 @@
       "remaining": 3305.6600000000035,
       "notes": "بلاغ احمد",
       "isPinned": false,
-      "index": 54
+      "index": 53
     },
     {
       "customerName": "هليل عبدالحليم(الهداهده)",
@@ -5994,7 +5980,7 @@
       "remaining": 480520.0,
       "notes": "دورة + دفعات 50% من المسحوب يوصل 500 الف يدفع 250 الف وهكذا",
       "isPinned": false,
-      "index": 55
+      "index": 54
     },
     {
       "customerName": "صالح مسعود ابو بكر الهداهده",
@@ -6008,7 +5994,7 @@
       "remaining": 199995.0,
       "notes": "ف شهر ١٢ سداد دفعة وتصفية ف رمضان",
       "isPinned": false,
-      "index": 56
+      "index": 55
     },
     {
       "customerName": "حمدان احمد ابو هوله - دوار",
@@ -6022,7 +6008,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 57
+      "index": 56
     },
     {
       "customerName": "احمد سلطان (دوار)",
@@ -6036,7 +6022,7 @@
       "remaining": 0.0,
       "notes": "بعد شهر (اخد شهر فبل كده من اخر فاتورة)",
       "isPinned": false,
-      "index": 58
+      "index": 57
     },
     {
       "customerName": "روبي سيد عبد الواحد",
@@ -6050,7 +6036,7 @@
       "remaining": 0.0,
       "notes": "دورة جديدة",
       "isPinned": false,
-      "index": 59
+      "index": 58
     }
   ]
 }
