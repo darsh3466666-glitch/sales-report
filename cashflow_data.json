@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-26",
-  "generatedAt": "2026-12-26T10:27:32.989432",
+  "generatedAt": "2026-12-26T12:18:59.721590",
   "weekStart": "2026-12-23",
   "weekEnd": "2026-12-29",
   "weeklyGoal": 4000000,
@@ -3170,7 +3170,7 @@
     {
       "customerName": "بادية فارم (كوم ابو راضي)",
       "currentBalance": 240948.85713900067,
-      "dueDate": "2026-12-26",
+      "dueDate": "2026-12-27",
       "notes": "مستني تحويل",
       "isActive2026": true,
       "isKhalis": false,
@@ -5223,6 +5223,48 @@
       "description": "ايه بي ديري",
       "type": "كاش",
       "date": "2026-12-24"
+    },
+    {
+      "receipt": "live_2026-12-26_0",
+      "amount": 50000.0,
+      "description": "المعلم/ عبد الفتاح ربيع",
+      "type": "ب مصر",
+      "date": "2026-12-26"
+    },
+    {
+      "receipt": "live_2026-12-26_1",
+      "amount": 7800.0,
+      "description": "محمد رمضان (فانوس)",
+      "type": "ب مصر",
+      "date": "2026-12-26"
+    },
+    {
+      "receipt": "live_2026-12-26_2",
+      "amount": 880.0,
+      "description": "عميل نقدي",
+      "type": "كاش",
+      "date": "2026-12-26"
+    },
+    {
+      "receipt": "live_2026-12-26_3",
+      "amount": 3250.0,
+      "description": "عميل نقدي",
+      "type": "كاش",
+      "date": "2026-12-26"
+    },
+    {
+      "receipt": "live_2026-12-26_4",
+      "amount": 650.0,
+      "description": "عميل نقدي",
+      "type": "كاش",
+      "date": "2026-12-26"
+    },
+    {
+      "receipt": "live_2026-12-26_5",
+      "amount": 1240.0,
+      "description": "عميل نقدي",
+      "type": "كاش",
+      "date": "2026-12-26"
     }
   ],
   "customers": [
@@ -5255,20 +5297,6 @@
       "index": 2
     },
     {
-      "customerName": "بادية فارم (كوم ابو راضي)",
-      "normalizedName": "باديه فارم كوم ابو راضي",
-      "currentBalance": 240948.85713900067,
-      "expectedAmount": 100000.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-26",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 100000.0,
-      "notes": "مستني تحويل",
-      "isPinned": true,
-      "index": 3
-    },
-    {
       "customerName": "مزرعه الخيرات",
       "normalizedName": "مزرعه الخيرات",
       "currentBalance": 1428993.4700000007,
@@ -5280,7 +5308,7 @@
       "remaining": 250000.0,
       "notes": "الاحد 27/12/2026",
       "isPinned": true,
-      "index": 4
+      "index": 3
     },
     {
       "customerName": "المعلم/ عبد الفتاح ربيع",
@@ -5293,6 +5321,20 @@
       "status": "لم يسدد",
       "remaining": 300000.0,
       "notes": "الاحد من كل اسبوع",
+      "isPinned": true,
+      "index": 4
+    },
+    {
+      "customerName": "بادية فارم (كوم ابو راضي)",
+      "normalizedName": "باديه فارم كوم ابو راضي",
+      "currentBalance": 240948.85713900067,
+      "expectedAmount": 100000.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-27",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 100000.0,
+      "notes": "مستني تحويل",
       "isPinned": true,
       "index": 5
     },
