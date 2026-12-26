@@ -661,7 +661,7 @@ ADDITIVE_LEAD_DAYS = 7
 ADDITIVE_CRITICAL_DAYS = 2
 ADDITIVE_TARGET_DAYS = 14
 RATE_WINDOW_DAYS = 30
-TRACTOR_MIN_BULK_KG = 25000.0
+TRACTOR_MIN_BULK_KG = 58000.0
 TRACTOR_MATCH_TOLERANCE = 0.02
 TRACTOR_MATCH_WINDOW_SEC = 86400
 
@@ -706,7 +706,7 @@ def detect_direct_tractors(movs):
     فصل الجرارات المباشرة (توريد مباشر للعملاء دون دخول المخزن) في الخامات:
     1) مطابقة فاتورة شراء (>= 5 طن) مع فاتورة بيع واحدة خلال ±24 ساعة وبفارق ميزان <= 2%.
     2) مطابقة فاتورة شراء متبقية (>= 10 طن) مع فاتورتي بيع (>= 5 طن لكل منهما) خلال ±24 ساعة وبفارق <= 2%.
-    3) استبعاد أي فاتورة بيع خامات منفردة متبقية >= 25 طن.
+    3) استبعاد أي فاتورة بيع خامات منفردة متبقية >= 58 طن.
     """
     buys = [
         (i, m) for i, m in enumerate(movs)
@@ -781,13 +781,13 @@ def detect_direct_tractors(movs):
             tractor_info[s1i] = info
             tractor_info[s2i] = info
 
-    # Pass 3: Single large bulk >= 25 tons
+    # Pass 3: Single large bulk >= 58 tons
     for si, sm in sales:
         if si not in used_sales and sm['sader'] >= TRACTOR_MIN_BULK_KG:
             used_sales.add(si)
             tractor_info[si] = {
-                'reason_code': 'bulk_25t',
-                'reason_label': 'حمولة ≥ 25 طن',
+                'reason_code': 'bulk_58t',
+                'reason_label': 'حمولة ≥ 58 طن',
                 'buy_qty': None,
                 'buy_bayan': '',
                 'diff_pct': None,
