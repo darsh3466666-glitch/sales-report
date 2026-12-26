@@ -1,6 +1,6 @@
 {
-  "reportDate": "2026-12-24",
-  "generatedAt": "2026-12-24T17:54:09.246740",
+  "reportDate": "2026-12-26",
+  "generatedAt": "2026-12-26T10:14:15.301978",
   "weekStart": "2026-12-23",
   "weekEnd": "2026-12-29",
   "weeklyGoal": 4000000,
@@ -4340,7 +4340,7 @@
     {
       "customerName": "الحاج /شريف الديب - البحيرة",
       "currentBalance": 215400.0,
-      "dueDate": "2026-12-25",
+      "dueDate": "2026-12-27",
       "notes": "كل ١٥ يوم هيحول 50 الف من العلف اللي هياخده  اتصال من مصطفى",
       "isActive2026": true,
       "isKhalis": false,
@@ -5787,20 +5787,6 @@
       "index": 40
     },
     {
-      "customerName": "الحاج /شريف الديب - البحيرة",
-      "normalizedName": "الحاج شريف الديب البحيره",
-      "currentBalance": 215400.0,
-      "expectedAmount": 215400.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-25",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 215400.0,
-      "notes": "كل ١٥ يوم هيحول 50 الف من العلف اللي هياخده  اتصال من مصطفى",
-      "isPinned": false,
-      "index": 41
-    },
-    {
       "customerName": "احمد سلامه (حلوان)",
       "normalizedName": "احمد سلامه حلوان",
       "currentBalance": 102895.0,
@@ -5812,7 +5798,7 @@
       "remaining": 102895.0,
       "notes": "",
       "isPinned": false,
-      "index": 42
+      "index": 41
     },
     {
       "customerName": "نبيل بكري (مدحت محمد)",
@@ -5826,7 +5812,7 @@
       "remaining": 37855.0,
       "notes": "اخر طن وهيبيع",
       "isPinned": false,
-      "index": 43
+      "index": 42
     },
     {
       "customerName": "رمضان طه ابو شويقى",
@@ -5840,7 +5826,7 @@
       "remaining": 36885.0,
       "notes": "",
       "isPinned": false,
-      "index": 44
+      "index": 43
     },
     {
       "customerName": "حمدي عبد الحميد(سيلا)",
@@ -5854,7 +5840,7 @@
       "remaining": 78510.0,
       "notes": "حمدي عبد الحميد يوم السبت 26/12/2026",
       "isPinned": false,
-      "index": 45
+      "index": 44
     },
     {
       "customerName": "ايمن شحات (مصطفى الصعيدي)",
@@ -5868,7 +5854,7 @@
       "remaining": 24105.0,
       "notes": "ايمن شحات يوم السبت 26/12",
       "isPinned": false,
-      "index": 46
+      "index": 45
     },
     {
       "customerName": "احمد شعبان (البيضاء)",
@@ -5881,6 +5867,20 @@
       "status": "لم يسدد",
       "remaining": 323860.0,
       "notes": "الاحد بلاغ محمد شعبان 27/12/2026",
+      "isPinned": false,
+      "index": 46
+    },
+    {
+      "customerName": "الحاج /شريف الديب - البحيرة",
+      "normalizedName": "الحاج شريف الديب البحيره",
+      "currentBalance": 215400.0,
+      "expectedAmount": 215400.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-27",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 215400.0,
+      "notes": "كل ١٥ يوم هيحول 50 الف من العلف اللي هياخده  اتصال من مصطفى",
       "isPinned": false,
       "index": 47
     },
