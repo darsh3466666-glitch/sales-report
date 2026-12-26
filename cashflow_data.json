@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-26",
-  "generatedAt": "2026-12-26T16:20:04.509566",
+  "generatedAt": "2026-12-26T16:57:43.926635",
   "weekStart": "2026-12-23",
   "weekEnd": "2026-12-29",
   "weeklyGoal": 4000000,
@@ -5339,6 +5339,20 @@
     {
       "receipt": "live_2026-12-26_16",
       "amount": 900.0,
+      "description": "عميل نقدي",
+      "type": "كاش",
+      "date": "2026-12-26"
+    },
+    {
+      "receipt": "live_2026-12-26_17",
+      "amount": 200.0,
+      "description": "عميل نقدي",
+      "type": "كاش",
+      "date": "2026-12-26"
+    },
+    {
+      "receipt": "live_2026-12-26_18",
+      "amount": 620.0,
       "description": "عميل نقدي",
       "type": "كاش",
       "date": "2026-12-26"
