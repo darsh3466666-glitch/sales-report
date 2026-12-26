@@ -1,12 +1,12 @@
 {
   "reportDate": "2026-12-26",
-  "generatedAt": "2026-12-26T10:25:15.830448",
+  "generatedAt": "2026-12-26T10:27:32.989432",
   "weekStart": "2026-12-23",
   "weekEnd": "2026-12-29",
   "weeklyGoal": 4000000,
-  "totalExpected": 10297778.66,
+  "totalExpected": 9817258.66,
   "totalCollected": 0.0,
-  "customerCount": 58,
+  "customerCount": 57,
   "remainingToTarget": 4000000.0,
   "collectionRate": 0.0,
   "masterCustomerNames": [
@@ -587,7 +587,7 @@
     {
       "customerName": "هليل عبدالحليم(الهداهده)",
       "currentBalance": 480520.0,
-      "dueDate": "2026-12-29",
+      "dueDate": "2026-12-31",
       "notes": "دورة + دفعات 50% من المسحوب يوصل 500 الف يدفع 250 الف وهكذا",
       "isActive2026": true,
       "isKhalis": false,
@@ -5969,20 +5969,6 @@
       "index": 53
     },
     {
-      "customerName": "هليل عبدالحليم(الهداهده)",
-      "normalizedName": "هليل عبدالحليم الهداهده",
-      "currentBalance": 480520.0,
-      "expectedAmount": 480520.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-29",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 480520.0,
-      "notes": "دورة + دفعات 50% من المسحوب يوصل 500 الف يدفع 250 الف وهكذا",
-      "isPinned": false,
-      "index": 54
-    },
-    {
       "customerName": "صالح مسعود ابو بكر الهداهده",
       "normalizedName": "صالح مسعود ابو بكر الهداهده",
       "currentBalance": 199995.0,
@@ -5994,7 +5980,7 @@
       "remaining": 199995.0,
       "notes": "ف شهر ١٢ سداد دفعة وتصفية ف رمضان",
       "isPinned": false,
-      "index": 55
+      "index": 54
     },
     {
       "customerName": "حمدان احمد ابو هوله - دوار",
@@ -6008,7 +5994,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 56
+      "index": 55
     },
     {
       "customerName": "احمد سلطان (دوار)",
@@ -6022,7 +6008,7 @@
       "remaining": 0.0,
       "notes": "بعد شهر (اخد شهر فبل كده من اخر فاتورة)",
       "isPinned": false,
-      "index": 57
+      "index": 56
     },
     {
       "customerName": "روبي سيد عبد الواحد",
@@ -6036,7 +6022,7 @@
       "remaining": 0.0,
       "notes": "دورة جديدة",
       "isPinned": false,
-      "index": 58
+      "index": 57
     }
   ]
 }
