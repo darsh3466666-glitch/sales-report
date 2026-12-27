@@ -213,6 +213,13 @@ function buildAgentHistory(
   return out;
 }
 
+function detectMobileView(): boolean {
+  if (typeof window === "undefined") return false;
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+  if (/Android|iPhone|iPad|iPod|Mobile|Windows Phone/i.test(ua)) return true;
+  return window.innerWidth < 768;
+}
+
 export function AiAgentDrawer({
   open,
   activeTab,
@@ -263,8 +270,17 @@ export function AiAgentDrawer({
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
 
+  const [isMobileView, setIsMobileView] = useState<boolean>(detectMobileView);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onResize = () => setIsMobileView(detectMobileView());
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  const hideSettingsTab = isReadOnlyView || isMobileView;
   const effectiveTab: AgentDrawerTab =
-    isReadOnlyView && activeTab === "settings" ? "chat" : activeTab;
+    hideSettingsTab && activeTab === "settings" ? "chat" : activeTab;
 
   const refreshLocalKeyStatus = useCallback(async () => {
     const syncVault = getUnlockedVaultSync();
@@ -738,11 +754,11 @@ export function AiAgentDrawer({
         badge: activeAlertCount,
       },
     ];
-    if (!isReadOnlyView) {
+    if (!hideSettingsTab) {
       base.push({ id: "settings", label: "الإعدادات", icon: Settings });
     }
     return base;
-  }, [activeAlertCount, isReadOnlyView]);
+  }, [activeAlertCount, hideSettingsTab]);
 
   return (
     <>
@@ -1465,7 +1481,7 @@ export function AiAgentDrawer({
                   />
                 )}
 
-                {effectiveTab === "settings" && !isReadOnlyView && (
+                {effectiveTab === "settings" && !hideSettingsTab && (
                   <AgentSettingsTab />
                 )}
               </div>
