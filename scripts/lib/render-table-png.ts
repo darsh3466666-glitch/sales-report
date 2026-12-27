@@ -12,11 +12,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import type { ExportTableSpec } from "../../src/lib/agent/types";
+import type { CashflowDueOverdueRow, ExportTableSpec } from "../../src/lib/agent/types";
 import { REPO_ROOT } from "./firestore-rest";
 
 const MAX_IMAGE_ROWS = 80;
 const CARD_WIDTH_PX = 900;
+const CASHFLOW_DUE_WIDTH_PX = 1040;
 const RENDER_TIMEOUT_MS = 25_000;
 
 const BROWSER_CANDIDATES = [
@@ -64,8 +65,14 @@ function fontFaceCss(): string {
   const defs: Array<{ file: string; weight: number }> = [
     { file: "cairo-arabic-400-normal.woff2", weight: 400 },
     { file: "cairo-latin-400-normal.woff2", weight: 400 },
+    { file: "cairo-arabic-600-normal.woff2", weight: 600 },
+    { file: "cairo-latin-600-normal.woff2", weight: 600 },
     { file: "cairo-arabic-700-normal.woff2", weight: 700 },
     { file: "cairo-latin-700-normal.woff2", weight: 700 },
+    { file: "cairo-arabic-800-normal.woff2", weight: 800 },
+    { file: "cairo-latin-800-normal.woff2", weight: 800 },
+    { file: "cairo-arabic-900-normal.woff2", weight: 900 },
+    { file: "cairo-latin-900-normal.woff2", weight: 900 },
   ];
   return defs
     .map(({ file, weight }) => {
@@ -76,6 +83,120 @@ function fontFaceCss(): string {
     })
     .filter(Boolean)
     .join("\n");
+}
+
+function fmtEgp(n: number): string {
+  return `${Math.round(n).toLocaleString("en-US")} ج.م`;
+}
+
+function fmtDuePct(rate: number): string {
+  const pct = Number.isFinite(rate) ? rate * 100 : 0;
+  return `${pct.toFixed(1)}%`;
+}
+
+function buildCashflowDueHtml(table: ExportTableSpec): string {
+  const rows: CashflowDueOverdueRow[] = table.dueOverdueRows ?? [];
+  const rowsHtml = rows
+    .map((r) => {
+      const rowBg =
+        r.statusLabel === "لم يسدد"
+          ? "#fdf4f6"
+          : r.statusLabel === "جزئي"
+            ? "#fdf8e8"
+            : r.statusLabel === "مسدد"
+              ? "#effaf4"
+              : "#ffffff";
+
+      const pinnedHtml = r.isPinned
+        ? `<div style="margin-top:4px;"><span style="display:inline-block;background:#e1f3f1;color:#145b57;border:1px solid #bce2dd;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:700;line-height:1.45;">قسط أسبوعي ثابت</span></div>`
+        : "";
+
+      const channelPills: string[] = [];
+      if (r.collectedCash > 0) {
+        channelPills.push(
+          `<span style="display:inline-block;background:#e4f8ef;color:#0b6e4f;border:1px solid #86dfba;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700;white-space:nowrap;">+${fmtEgp(r.collectedCash)} خزينة</span>`,
+        );
+      }
+      if (r.collectedBank > 0) {
+        channelPills.push(
+          `<span style="display:inline-block;background:#e8f3ff;color:#1559a6;border:1px solid #9cc8f7;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700;white-space:nowrap;">+${fmtEgp(r.collectedBank)} بنك</span>`,
+        );
+      }
+      if (r.collectedSheet > 0) {
+        channelPills.push(
+          `<span style="display:inline-block;background:#fef3d6;color:#926000;border:1px solid #f4cc6c;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700;white-space:nowrap;">+${fmtEgp(r.collectedSheet)} شيت</span>`,
+        );
+      }
+      const channelsHtml =
+        channelPills.length > 0
+          ? `<div style="display:flex;flex-direction:column;align-items:center;gap:3px;margin-top:4px;">${channelPills.join("")}</div>`
+          : "";
+
+      const dueHtml = r.isDueToday
+        ? `<span style="display:inline-flex;align-items:center;gap:5px;background:#ffffff;border:1.5px solid #e9a6b4;border-radius:999px;padding:3px 10px;white-space:nowrap;"><span style="color:#a6263f;font-weight:800;font-size:13.5px;direction:ltr;unicode-bidi:isolate;">${escapeHtml(r.dueDate)}</span><span style="color:#8c2f42;font-weight:700;font-size:11px;">اليوم</span></span>`
+        : `<span style="display:inline-block;background:#ffffff;border:1.5px solid #e9a6b4;border-radius:999px;padding:3px 11px;color:#a6263f;font-weight:800;font-size:13.5px;white-space:nowrap;direction:ltr;unicode-bidi:isolate;">${escapeHtml(r.dueDate)}</span>`;
+
+      const statusStyle =
+        r.statusLabel === "لم يسدد"
+          ? "background:#fff1f3;color:#a6263f;border:1.5px solid #e798a8;"
+          : r.statusLabel === "جزئي"
+            ? "background:#fef7e0;color:#9a5d07;border:1.5px solid #e7bf6a;"
+            : r.statusLabel === "مسدد"
+              ? "background:#e9fbf2;color:#0b6e4f;border:1.5px solid #7cd4ae;"
+              : "background:#f4f7f7;color:#4a6b68;border:1.5px solid #c9dedc;";
+
+      return `<tr style="background:${rowBg};">
+        <td style="padding:10px 6px;border:1px solid #d7e6e4;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">${r.rank}</td>
+        <td style="padding:10px 8px;border:1px solid #d7e6e4;text-align:center;font-weight:800;font-size:14.5px;color:#145b57;white-space:nowrap;">${fmtEgp(r.currentBalance)}</td>
+        <td style="padding:10px 10px;border:1px solid #d7e6e4;text-align:right;font-weight:800;font-size:15.5px;color:#145b57;line-height:1.35;">${escapeHtml(r.customerName)}${pinnedHtml}</td>
+        <td style="padding:10px 8px;border:1px solid #d7e6e4;text-align:center;white-space:nowrap;"><span style="display:inline-block;background:#ffffff;color:#167570;border:1.5px solid #9fd4ce;border-radius:999px;padding:3px 12px;font-weight:800;font-size:14px;">${fmtEgp(r.expectedAmount)}</span></td>
+        <td style="padding:10px 8px;border:1px solid #d7e6e4;text-align:center;font-weight:800;font-size:14.5px;color:#145b57;white-space:nowrap;"><div>${fmtEgp(r.totalCollected)}</div>${channelsHtml}</td>
+        <td style="padding:10px 8px;border:1px solid #d7e6e4;text-align:center;white-space:nowrap;">${dueHtml}</td>
+        <td style="padding:10px 8px;border:1px solid #d7e6e4;text-align:center;font-weight:800;font-size:14.5px;color:#145b57;white-space:nowrap;">${fmtDuePct(r.rate)}</td>
+        <td style="padding:10px 8px;border:1px solid #d7e6e4;text-align:center;white-space:nowrap;"><span style="display:inline-block;${statusStyle}border-radius:999px;padding:3px 13px;font-weight:800;font-size:13.5px;line-height:1.4;">${escapeHtml(r.statusLabel)}</span></td>
+      </tr>`;
+    })
+    .join("");
+
+  return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<style>
+${fontFaceCss()}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  width: ${CASHFLOW_DUE_WIDTH_PX}px;
+  background: #ffffff;
+  font-family: 'Cairo', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif;
+  color: #145b57;
+  direction: rtl;
+  font-variant-numeric: tabular-nums;
+}
+</style>
+</head>
+<body>
+  <div id="card" dir="rtl" style="width:${CASHFLOW_DUE_WIDTH_PX}px;background:#ffffff;padding:0;direction:rtl;">
+    <table style="width:100%;border-collapse:collapse;table-layout:auto;">
+      <thead>
+        <tr style="background:#e8f6f5;">
+          <th style="width:44px;padding:12px 6px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">م</th>
+          <th style="width:130px;padding:12px 8px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">الرصيد الحالي</th>
+          <th style="padding:12px 10px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">العميل</th>
+          <th style="width:125px;padding:12px 8px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">المتوقع</th>
+          <th style="width:130px;padding:12px 8px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">المحصل</th>
+          <th style="width:155px;padding:12px 8px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">موعد السداد</th>
+          <th style="width:92px;padding:12px 6px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">نسبة السداد</th>
+          <th style="width:104px;padding:12px 8px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">حالة السداد</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+  </div>
+</body>
+</html>`;
 }
 
 function buildTableHtml(table: ExportTableSpec): string {
@@ -324,10 +445,15 @@ async function renderOneWithClient(
   table: ExportTableSpec,
 ): Promise<Buffer | null> {
   if (table.rows.length > MAX_IMAGE_ROWS) return null;
-  const html = buildTableHtml(table);
+  const isCashflowDue =
+    table.variant === "cashflow-due-overdue" &&
+    Array.isArray(table.dueOverdueRows) &&
+    table.dueOverdueRows.length > 0;
+  const width = isCashflowDue ? CASHFLOW_DUE_WIDTH_PX : CARD_WIDTH_PX;
+  const html = isCashflowDue ? buildCashflowDueHtml(table) : buildTableHtml(table);
 
   await client.call("Emulation.setDeviceMetricsOverride", {
-    width: CARD_WIDTH_PX,
+    width,
     height: 1200,
     deviceScaleFactor: 2,
     mobile: false,
@@ -341,7 +467,10 @@ async function renderOneWithClient(
       if (document.fonts) {
         await Promise.allSettled([
           document.fonts.load('400 14px Cairo', 'أبجد 0123456789'),
+          document.fonts.load('600 14px Cairo', 'أبجد 0123456789'),
           document.fonts.load('700 14px Cairo', 'أبجد 0123456789'),
+          document.fonts.load('800 14px Cairo', 'أبجد 0123456789'),
+          document.fonts.load('900 14px Cairo', 'أبجد 0123456789'),
         ]);
         await document.fonts.ready;
       }
@@ -355,7 +484,7 @@ async function renderOneWithClient(
 
   const height = Math.min(8000, Math.max(120, Number(evalRes?.result?.value || 800)));
   await client.call("Emulation.setDeviceMetricsOverride", {
-    width: CARD_WIDTH_PX,
+    width,
     height,
     deviceScaleFactor: 2,
     mobile: false,
@@ -364,7 +493,7 @@ async function renderOneWithClient(
   const shot = await client.call<{ data?: string }>("Page.captureScreenshot", {
     format: "png",
     fromSurface: true,
-    clip: { x: 0, y: 0, width: CARD_WIDTH_PX, height, scale: 1 },
+    clip: { x: 0, y: 0, width, height, scale: 1 },
   });
   if (!shot?.data) return null;
   const buf = Buffer.from(shot.data, "base64");

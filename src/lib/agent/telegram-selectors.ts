@@ -62,6 +62,7 @@
 import {
   compareAlertsByPriority,
   type AgentAnomaly,
+  type CashflowDueOverdueRow,
   type ExportTableSpec,
 } from "./types";
 import { normalizeArabicName } from "./anomaly-engine";
@@ -329,11 +330,20 @@ export interface DueTodayCustomer {
   currentBalance: number;
   expectedAmount: number;
   collectedFromSheet: number;
+  totalCollected: number;
+  collectedCash: number;
+  collectedBank: number;
+  collectedSheet: number;
   /** expected − collected, as recorded on the weekly list (`remaining`). */
   requiredAmount: number;
   dueDate: string;
+  /** True when dueDate === todayStr. */
+  isDueToday: boolean;
   /** True when dueDate < todayStr (past-due collection). */
   isOverdue: boolean;
+  isPinned: boolean;
+  rate: number;
+  statusLabel: "لم يسدد" | "جزئي" | "مسدد" | "لا يوجد استحقاق";
   notes: string;
 }
 
@@ -346,6 +356,96 @@ export interface DueTodaySelection {
   overflowTotal: number;
 }
 
+function isBankCustomerPure(customerName: string, notes?: string): boolean {
+  const normName = normalizeArabicName(customerName || "").toLowerCase();
+  const normNotes = String(notes || "").toLowerCase();
+  return (
+    normName.includes("يونس") ||
+    normName.includes("عبدالتواب") ||
+    normName.includes("عبد التواب") ||
+    normName.includes("عيد التواب") ||
+    normName.includes("ميدوم") ||
+    normName.includes("ايه بي ديري") ||
+    normName.includes("ديري") ||
+    normName.includes("الخيرات") ||
+    normName.includes("بنك") ||
+    normNotes.includes("بنك") ||
+    normNotes.includes("تحويل")
+  );
+}
+
+function isBankPaymentPure(typeOrDesc?: string, description?: string): boolean {
+  const normType = String(typeOrDesc || "").trim().toLowerCase();
+  const normDesc = String(description || "").trim().toLowerCase();
+  const isPureCash =
+    /^(كاش|نقدي|نقدى|نقدية|نقديه|خزينة|خزينه|cash)$/i.test(normType) &&
+    !/بنك|bank|تحويل|ايداع|إيداع|شيك|سويفت|swift|انستاباي|instapay|ب[\s_.]?مصر|تنمي[ةه]|زراع[يى]|[أا]هل[يى]|قاهر[ةه]|cib|qnb/i.test(normDesc);
+  if (isPureCash) return false;
+  const bankPatterns = [
+    /بنك/,
+    /bank/i,
+    /ب[\s_.]?مصر/,
+    /تنمي[ةه]/,
+    /زراع[يى]/,
+    /[أا]هل[يى]/,
+    /قاهر[ةه]/,
+    /[إا]سكندري[ةه]/,
+    /cib/i,
+    /تجار[يى]/,
+    /qnb/i,
+    /قطر/,
+    /فيصل/,
+    /برك[ةه]/,
+    /[أا]بو[\s_.]?ظب[يى]/,
+    /adib/i,
+    /عرب[يى][\s_.]?[أا]فريق[يى]/,
+    /aaib/i,
+    /تحويل/,
+    /[إا]يداع/,
+    /شيك/,
+    /سويفت|swift/i,
+    /انستاباي|instapay/i,
+    /حساب/,
+  ];
+  for (const pat of bankPatterns) {
+    if (pat.test(normType) || pat.test(normDesc)) return true;
+  }
+  if (normType && !/^(كاش|نقدي|نقدى|نقدية|نقديه|خزينة|خزينه|cash)$/i.test(normType)) {
+    return true;
+  }
+  return false;
+}
+
+function normalizeStatusLabel(
+  rawStatus: unknown,
+  expectedAmount: number,
+  totalCollected: number,
+  remaining: number,
+): "لم يسدد" | "جزئي" | "مسدد" | "لا يوجد استحقاق" {
+  const s = String(rawStatus || "").trim();
+  if (s === "لم يسدد") return "لم يسدد";
+  if (s === "جزئي") return "جزئي";
+  if (s === "مكتمل" || s === "فائض" || s === "مسدد") return "مسدد";
+  if (s === "لا يوجد استحقاق") return "لا يوجد استحقاق";
+  if (expectedAmount <= 0 && totalCollected <= 0) return "لا يوجد استحقاق";
+  if (totalCollected <= 0) return "لم يسدد";
+  if (remaining <= 0 || totalCollected >= expectedAmount) return "مسدد";
+  return "جزئي";
+}
+
+function statusSortRank(status: DueTodayCustomer["statusLabel"]): number {
+  switch (status) {
+    case "لم يسدد":
+      return 1;
+    case "جزئي":
+      return 2;
+    case "مسدد":
+      return 3;
+    default:
+      return 4;
+  }
+}
+
 export function selectDueTodayCustomers(
   cashflow: unknown,
   today: Date | string,
@@ -354,62 +454,127 @@ export function selectDueTodayCustomers(
   const list = (cashflow as { customers?: unknown })?.customers;
   const raw: unknown[] = Array.isArray(list) ? list : [];
 
-  const matched: DueTodayCustomer[] = [];
-  for (const c of raw) {
-    const dueDate = String(
-      (c as { dueDate?: unknown })?.dueDate || "",
-    ).slice(0, 10);
+  const matched: Array<DueTodayCustomer & { origIndex: number }> = [];
+  for (let idx = 0; idx < raw.length; idx++) {
+    const c = raw[idx] as Record<string, unknown>;
+    const dueDate = String(c?.dueDate || "").slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate) || dueDate > todayStr) continue;
-    const isOverdue = dueDate < todayStr;
-    const notes = String((c as { notes?: unknown })?.notes || "");
-    if (isSettledNotes(notes)) continue;
-    const expectedAmount =
-      Number((c as { expectedAmount?: unknown })?.expectedAmount) || 0;
-    const collectedFromSheetRaw = Number(
-      (c as { totalCollected?: unknown })?.totalCollected ??
-        (c as { collectedFromSheet?: unknown })?.collectedFromSheet,
-    );
+    const isDueToday = dueDate === todayStr;
+    const isOverdueDate = dueDate < todayStr;
+    const notes = String(c?.notes || "");
+    if (isOverdueDate && isSettledNotes(notes)) continue;
+
+    const expectedAmount = Number(c?.expectedAmount) || 0;
+    const collectedFromSheetRaw = Number(c?.collectedFromSheet);
     const collectedFromSheet = Number.isFinite(collectedFromSheetRaw)
       ? collectedFromSheetRaw
       : 0;
-    const rawRem = (c as { remaining?: unknown })?.remaining;
+    const collectedFromTreasuryRaw = Number(c?.collectedFromTreasury);
+    const collectedFromTreasury = Number.isFinite(collectedFromTreasuryRaw)
+      ? collectedFromTreasuryRaw
+      : 0;
+    const totalCollectedRaw = Number(
+      c?.totalCollected ?? c?.collectedFromSheet,
+    );
+    const totalCollected = Number.isFinite(totalCollectedRaw)
+      ? totalCollectedRaw
+      : collectedFromSheet;
+
+    const rawRem = c?.remaining;
     const hasRemaining =
       rawRem !== null && rawRem !== undefined && rawRem !== "";
-    const remaining = hasRemaining ? Number(rawRem) : NaN;
-    const requiredAmount =
-      Number.isFinite(remaining) && remaining >= 0
-        ? remaining
-        : expectedAmount - collectedFromSheet;
-    if (requiredAmount <= 0) continue;
-    const rawRate = Number((c as { rate?: unknown })?.rate);
+    const remainingNum = hasRemaining ? Number(rawRem) : NaN;
+    const remaining = Number.isFinite(remainingNum)
+      ? remainingNum
+      : expectedAmount - totalCollected;
+    const requiredAmount = Math.max(0, remaining);
+
+    const rawRate = Number(c?.rate);
     const rate = Number.isFinite(rawRate)
       ? rawRate
       : expectedAmount > 0
-        ? collectedFromSheet / expectedAmount
+        ? totalCollected / expectedAmount
         : 0;
-    // Match CashFlowTable overdue threshold (< 90% collected).
-    if (isOverdue && rate >= 0.9) continue;
+
+    // Mirror CashFlowTable "اليوم والمتأخرين" filter exactly:
+    // - due_today: c.dueDate === todayStr (ALL statuses: unpaid, partial, paid)
+    // - overdue: c.dueDate < todayStr && c.remaining > 0 && c.rate < 0.9
+    const isOverdue = isOverdueDate && remaining > 0 && rate < 0.9;
+    if (!isDueToday && !isOverdue) continue;
+
+    const customerName = String(c?.customerName || "").trim();
+    let collectedCash = 0;
+    let collectedBank = 0;
+    const txs = c?.treasuryTransactions;
+    if (Array.isArray(txs) && txs.length > 0) {
+      for (const tx of txs) {
+        const t = tx as { type?: string; description?: string; amount?: number };
+        if (isBankPaymentPure(t.type, t.description)) {
+          collectedBank += Number(t.amount) || 0;
+        } else {
+          collectedCash += Number(t.amount) || 0;
+        }
+      }
+    } else if (collectedFromTreasury > 0) {
+      if (isBankCustomerPure(customerName, notes)) {
+        collectedBank = collectedFromTreasury;
+      } else {
+        collectedCash = collectedFromTreasury;
+      }
+    }
+    const collectedSheet = Math.max(0, totalCollected - collectedFromTreasury);
+
+    const statusLabel = normalizeStatusLabel(
+      c?.status,
+      expectedAmount,
+      totalCollected,
+      remaining,
+    );
+    const origIndex = Number.isFinite(Number(c?.index)) ? Number(c.index) : idx + 1;
+
     matched.push({
-      customerName: String(
-        (c as { customerName?: unknown })?.customerName || "",
-      ).trim(),
-      currentBalance:
-        Number((c as { currentBalance?: unknown })?.currentBalance) || 0,
+      customerName,
+      currentBalance: Number(c?.currentBalance) || 0,
       expectedAmount,
       collectedFromSheet,
+      totalCollected,
+      collectedCash,
+      collectedBank,
+      collectedSheet,
       requiredAmount,
       dueDate,
+      isDueToday,
       isOverdue,
+      isPinned: Boolean(c?.isPinned),
+      rate,
+      statusLabel,
       notes,
+      origIndex,
     });
   }
 
-  matched.sort((a, b) => b.requiredAmount - a.requiredAmount);
-  const totalRequired = matched.reduce((s, c) => s + c.requiredAmount, 0);
-  const dueTodayCount = matched.filter((c) => !c.isOverdue).length;
-  const overdueCount = matched.length - dueTodayCount;
-  const detailed = matched.slice(0, DUE_TODAY_DETAIL_CAP);
-  const overflow = matched.slice(DUE_TODAY_DETAIL_CAP);
+  // Mirror CashFlowTable default sort:
+  // status (لم يسدد -> جزئي -> مسدد) -> expectedAmount desc -> totalCollected desc -> dueDate asc -> index asc
+  matched.sort((a, b) => {
+    const statusDiff = statusSortRank(a.statusLabel) - statusSortRank(b.statusLabel);
+    if (statusDiff !== 0) return statusDiff;
+    const expectedDiff = (b.expectedAmount || 0) - (a.expectedAmount || 0);
+    if (expectedDiff !== 0) return expectedDiff;
+    const collectedDiff = (b.totalCollected || 0) - (a.totalCollected || 0);
+    if (collectedDiff !== 0) return collectedDiff;
+    const dateDiff = (a.dueDate || "9999-99-99").localeCompare(
+      b.dueDate || "9999-99-99",
+    );
+    if (dateDiff !== 0) return dateDiff;
+    return a.origIndex - b.origIndex;
+  });
+
+  const cleaned: DueTodayCustomer[] = matched.map(({ origIndex: _i, ...rest }) => rest);
+  const totalRequired = cleaned.reduce((s, c) => s + c.requiredAmount, 0);
+  const dueTodayCount = cleaned.filter((c) => c.isDueToday).length;
+  const overdueCount = cleaned.length - dueTodayCount;
+  const detailed = cleaned.slice(0, DUE_TODAY_DETAIL_CAP);
+  const overflow = cleaned.slice(DUE_TODAY_DETAIL_CAP);
   return {
     customers: detailed,
     totalRequired,
@@ -597,6 +762,26 @@ export function buildDueTodayTableSpec(
 ): ExportTableSpec {
   const totalCount = selection.customers.length + selection.overflowCount;
   const breakdown = dueBreakdownLabel(selection);
+  const dueOverdueRows: CashflowDueOverdueRow[] = selection.customers.map(
+    (c, i) => ({
+      rank: i + 1,
+      customerName: c.customerName,
+      currentBalance: Math.round(c.currentBalance),
+      expectedAmount: Math.round(c.expectedAmount),
+      totalCollected: Math.round(c.totalCollected),
+      collectedCash: Math.round(c.collectedCash),
+      collectedBank: Math.round(c.collectedBank),
+      collectedSheet: Math.round(c.collectedSheet),
+      dueDate: c.dueDate,
+      isDueToday: c.isDueToday,
+      isOverdue: c.isOverdue,
+      isPinned: c.isPinned,
+      rate: c.rate,
+      statusLabel: c.statusLabel,
+      remaining: Math.round(c.requiredAmount),
+      notes: c.notes,
+    }),
+  );
   return {
     id: `due_today_${dateStr}`,
     title: `تحصيل اليوم والمتأخرون — ${dateStr}`,
@@ -605,35 +790,28 @@ export function buildDueTodayTableSpec(
       (selection.overflowCount > 0
         ? ` — موضح أدناه أعلى ${DUE_TODAY_DETAIL_CAP} فقط`
         : ""),
+    variant: "cashflow-due-overdue",
+    dueOverdueRows,
     columns: [
-      { key: "rank", header: "#", type: "number", align: "center" },
-      { key: "customer", header: "العميل", type: "string" },
-      { key: "dueDate", header: "الاستحقاق", type: "string", align: "center" },
-      { key: "balance", header: "الرصيد (ج.م)", type: "currency" },
-      { key: "required", header: "المطلوب (ج.م)", type: "currency" },
-      { key: "notes", header: "ملاحظات", type: "string" },
+      { key: "rank", header: "م", type: "number", align: "center" },
+      { key: "balance", header: "الرصيد الحالي", type: "currency", align: "center" },
+      { key: "customer", header: "العميل", type: "string", align: "right" },
+      { key: "expected", header: "المتوقع", type: "currency", align: "center" },
+      { key: "collected", header: "المحصل", type: "currency", align: "center" },
+      { key: "dueDate", header: "موعد السداد", type: "string", align: "center" },
+      { key: "rate", header: "نسبة السداد", type: "percent", align: "center" },
+      { key: "status", header: "حالة السداد", type: "string", align: "center" },
     ],
     rows: selection.customers.map((c, i) => ({
       rank: i + 1,
-      customer: c.customerName,
-      dueDate: c.isOverdue ? `${c.dueDate} (متأخر)` : `${c.dueDate} (اليوم)`,
       balance: Math.round(c.currentBalance),
-      required: Math.round(c.requiredAmount),
-      notes: c.notes,
+      customer: c.customerName,
+      expected: Math.round(c.expectedAmount),
+      collected: Math.round(c.totalCollected),
+      dueDate: c.isDueToday ? `${c.dueDate} اليوم` : c.dueDate,
+      rate: `${(c.rate * 100).toFixed(1)}%`,
+      status: c.statusLabel,
     })),
-    totalsRow: {
-      rank: "",
-      customer: "الإجمالي",
-      dueDate: "",
-      balance: Math.round(
-        selection.customers.reduce((s, c) => s + c.currentBalance, 0),
-      ),
-      required: Math.round(selection.totalRequired),
-      notes:
-        selection.overflowCount > 0
-          ? `و ${selection.overflowCount} عملاء آخرين بإجمالي ${formatMoneyEn(selection.overflowTotal)} ج.م`
-          : "",
-    },
     generatedAt: dateStr,
   };
 }

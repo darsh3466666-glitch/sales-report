@@ -70,6 +70,25 @@ export interface ExportKpiItem {
   tone?: ExportCellTone;
 }
 
+export interface CashflowDueOverdueRow {
+  rank: number;
+  customerName: string;
+  currentBalance: number;
+  expectedAmount: number;
+  totalCollected: number;
+  collectedCash: number;
+  collectedBank: number;
+  collectedSheet: number;
+  dueDate: string;
+  isDueToday: boolean;
+  isOverdue: boolean;
+  isPinned: boolean;
+  rate: number;
+  statusLabel: "لم يسدد" | "جزئي" | "مسدد" | "لا يوجد استحقاق";
+  remaining: number;
+  notes: string;
+}
+
 export interface ExportTableSpec {
   id?: string;
   title: string;
@@ -82,6 +101,8 @@ export interface ExportTableSpec {
   kpis?: ExportKpiItem[];
   generatedAt?: string;
   orientation?: "portrait" | "landscape";
+  variant?: "default" | "cashflow-due-overdue";
+  dueOverdueRows?: CashflowDueOverdueRow[];
 }
 
 export interface ExportWorkbookSpec {

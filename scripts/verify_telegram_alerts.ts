@@ -375,16 +375,20 @@ check(
     !formatVipTextBlock(vip, TODAY, vip.length).includes("المطلوب"),
 );
 
-/* ---- 2. Due-today + overdue selector ---- */
+/* ---- 2. Due-today + overdue selector (mirrors CashFlowTable filter) ---- */
 const dueLiveSample = selectDueTodayCustomers(cashflow, TODAY);
 check(
-  "Due-today+overdue live cashflow: all returned items have dueDate <= TODAY, requiredAmount > 0, and are sorted desc",
-  dueLiveSample.customers.every(
-    (c, i, arr) =>
-      c.dueDate <= TODAY &&
-      c.requiredAmount > 0 &&
-      (i === 0 || arr[i - 1]!.requiredAmount >= c.requiredAmount),
-  ),
+  "Due-today+overdue live cashflow: all returned items have dueDate <= TODAY and are sorted by status then expectedAmount desc",
+  dueLiveSample.customers.every((c, i, arr) => {
+    if (c.dueDate > TODAY) return false;
+    if (i === 0) return true;
+    const prev = arr[i - 1]!;
+    const rank = (s: string) =>
+      s === "لم يسدد" ? 1 : s === "جزئي" ? 2 : s === "مسدد" ? 3 : 4;
+    const rd = rank(c.statusLabel) - rank(prev.statusLabel);
+    if (rd !== 0) return rd > 0;
+    return prev.expectedAmount >= c.expectedAmount;
+  }),
   `${dueLiveSample.customers.length} customers, total=${dueLiveSample.totalRequired}`,
 );
 {
@@ -398,19 +402,19 @@ check(
       { customerName: "جمعه محمد (مصطفى الصعيدي)", currentBalance: 20000, expectedAmount: 20000, collectedFromSheet: 0, remaining: 20000, dueDate: "2026-12-03", notes: "" },
       // Paid >= 90% overdue: must be EXCLUDED (matches CashFlowTable overdue threshold)
       { customerName: "عميل متأخر سدد 95%", currentBalance: 100000, expectedAmount: 100000, collectedFromSheet: 95000, remaining: 5000, rate: 0.95, dueDate: "2026-12-01", notes: "" },
-      // Paid in full via Treasury: remaining === 0 even though collectedFromSheet === 0 → must be EXCLUDED!
-      { customerName: "عميل مسدد بالكامل خزينة", currentBalance: 100000, expectedAmount: 100000, collectedFromSheet: 0, totalCollected: 100000, remaining: 0, dueDate: "2026-12-03", notes: "" },
+      // Due today and paid in full via Treasury: must be INCLUDED (matches CashFlowTable due_today filter)
+      { customerName: "عميل مسدد بالكامل خزينة", currentBalance: 100000, expectedAmount: 100000, collectedFromSheet: 0, collectedFromTreasury: 100000, totalCollected: 100000, remaining: 0, status: "مكتمل", dueDate: "2026-12-03", notes: "" },
     ],
   };
   const due = selectDueTodayCustomers(fixtureDueCashflow, TODAY);
   const dueNames = due.customers.map((c) => c.customerName);
   check(
-    "Due-today+overdue returns 6 customers (5 today + 1 overdue) and excludes >=90% paid & remaining===0",
-    due.customers.length === 6 &&
-      due.dueTodayCount === 5 &&
+    "Due-today+overdue returns 7 customers (6 today incl. paid + 1 overdue) and excludes >=90% paid overdue",
+    due.customers.length === 7 &&
+      due.dueTodayCount === 6 &&
       due.overdueCount === 1 &&
       due.overflowCount === 0 &&
-      !dueNames.includes("عميل مسدد بالكامل خزينة") &&
+      dueNames.includes("عميل مسدد بالكامل خزينة") &&
       !dueNames.includes("عميل متأخر سدد 95%"),
     dueNames.join(" | "),
   );
@@ -424,9 +428,10 @@ check(
     `got ${Math.round(due.totalRequired)}`,
   );
   check(
-    "Due-today sorted by required desc (مجدي first, 1,723,185)",
+    "Due-today sorted by status then expected desc (مجدي first, 1,723,185; مسدد last)",
     due.customers[0]?.customerName === "مجدي محمد عبد العال" &&
-      Math.round(due.customers[0]?.requiredAmount ?? 0) === 1723185,
+      Math.round(due.customers[0]?.expectedAmount ?? 0) === 1723185 &&
+      due.customers[due.customers.length - 1]?.customerName === "عميل مسدد بالكامل خزينة",
   );
   check(
     "Due-today keeps notes verbatim (مجدي note)",
@@ -434,8 +439,11 @@ check(
   );
   const dueTable = buildDueTodayTableSpec(due, TODAY);
   check(
-    "Due-today table spec has 6 rows + dueDate column",
-    dueTable.rows.length === 6 && dueTable.columns.some((c) => c.key === "dueDate"),
+    "Due-today table spec has 7 rows + cashflow-due-overdue variant + dueDate column",
+    dueTable.rows.length === 7 &&
+      dueTable.variant === "cashflow-due-overdue" &&
+      dueTable.columns.some((c) => c.key === "dueDate") &&
+      dueTable.dueOverdueRows?.length === 7,
   );
   // 25+ customers must all appear in the PNG table (up to 80) without hiding rows,
   // while fallback text stays <= 4000 chars without cutting mid-customer.
