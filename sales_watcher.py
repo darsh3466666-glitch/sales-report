@@ -861,52 +861,10 @@ def evaluate_eod_send_readiness(
 
 
 def maybe_run_eod_telegram(eod_state, today_str, now_ts, latest_sales_dt, files_dirty=False):
-    """Dispatches EOD alerts summary once per day once file stability holds.
-
-    Note: daily_summary Telegram message was cancelled by user 2026-12-27.
-    Uses eod_done:<date> (also honoring legacy daily_summary:<date>) so the
-    watcher never re-checks every 20s after completing the day's alerts step.
+    """Disabled: both EOD Telegram messages (alerts summary & daily summary)
+    were cancelled by user on 2026-12-27. Morning reports (due/overdue image,
+    VIP, late) continue via run_morning_daily_reports_step().
     """
-    target_date = str(eod_state.get("date") or today_str)
-    sent = load_alert_sent_log()
-    if f"eod_done:{target_date}" in sent or f"daily_summary:{target_date}" in sent:
-        return eod_state
-    ready, reason, remaining = evaluate_eod_send_readiness(
-        eod_state,
-        today_str=today_str,
-        now_ts=now_ts,
-        latest_sales_dt=latest_sales_dt,
-        files_dirty=files_dirty,
-        target_date=target_date,
-    )
-    if not ready:
-        if eod_state.get("last_logged_reason") != reason:
-            if reason == "waiting_quiet_window":
-                mins = int((remaining + 59) // 60)
-                log(
-                    f"End-of-day data ready for {target_date}; waiting {mins} min "
-                    f"of watched-file quietness ({EOD_QUIET_SECONDS // 60}m rule) before sending Telegram."
-                )
-            elif reason != "no_sync_today":
-                log(f"End-of-day Telegram waiting ({reason}).")
-            eod_state["last_logged_reason"] = reason
-            save_eod_state(eod_state)
-        return eod_state
-
-    eod_state["last_logged_reason"] = "ready"
-    save_eod_state(eod_state)
-    alerts_ok = False
-    try:
-        alerts_ok = bool(run_alerts_summary_step(dry_run=False))
-    except Exception as ae:
-        log(f"Telegram alerts warning: {ae}")
-    if alerts_ok:
-        sent = load_alert_sent_log()
-        sent[f"eod_done:{target_date}"] = {
-            'sentAt': datetime.now().isoformat(timespec='seconds'),
-            'reportDate': target_date,
-        }
-        save_alert_sent_log(sent)
     return eod_state
 
 
