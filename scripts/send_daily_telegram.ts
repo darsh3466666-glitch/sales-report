@@ -39,14 +39,18 @@ if (typeof net.setDefaultAutoSelectFamily === "function") {
 import {
   buildDueTodayTableSpec,
   buildLateTableSpec,
+  buildVipArchiveTableSpec,
   buildVipTableSpec,
   dailySentKey,
   formatDueTodayTextBlock,
   formatLateTextBlock,
+  formatVipArchiveTextBlock,
   formatVipTextBlock,
   latestSalesReportDate,
+  monthlyVipArchiveSentKey,
   selectDueTodayCustomers,
   selectLateCustomersForTelegram,
+  selectVipArchiveCustomers,
   selectVipStoppedCustomers,
   VIP_MAX_STOPPED_DAYS,
   vipStoppageKey,
@@ -65,7 +69,7 @@ import { renderTableSpecsToPngBuffers } from "./lib/render-table-png";
 const TELEGRAM_CONFIG_FILE = path.join(REPO_ROOT, "watcher_telegram.json");
 const PUBLIC_DIR = path.join(REPO_ROOT, "public");
 
-type ReportKind = "due" | "vip" | "late";
+type ReportKind = "due" | "vip" | "late" | "vip_archive";
 
 interface CliOptions {
   dryRun: boolean;
@@ -137,7 +141,9 @@ function parseCliArgs(argv: string[]): CliOptions {
   if (forceIdx >= 0 && argv[forceIdx + 1]) {
     for (const part of String(argv[forceIdx + 1]).split(",")) {
       const k = part.trim() as ReportKind;
-      if (k === "due" || k === "vip" || k === "late") forceKinds.add(k);
+      if (k === "due" || k === "vip" || k === "late" || k === "vip_archive") {
+        forceKinds.add(k);
+      }
     }
   }
 
@@ -286,6 +292,12 @@ async function main(): Promise<void> {
     referenceDate,
     { maxStoppedDays: VIP_MAX_STOPPED_DAYS },
   );
+  const vipArchive = selectVipArchiveCustomers(
+    { salesReports: fullSales, cashflow: effectiveCashflow },
+    referenceDate,
+  );
+  const isFirstOfMonth = opts.dateStr.endsWith("-01");
+  // Restore fullAnomalies right before late selection
   const fullAnomalies = scanSalesPricingAndCreditAnomalies(
     fullSales as any,
     effectiveCashflow as any,
@@ -418,6 +430,27 @@ async function main(): Promise<void> {
         caption: `${lateTable.title}\n${lateTable.subtitle || ""}`.trim(),
         textBlock: formatLateTextBlock(late, referenceDate),
         table: lateTable,
+      });
+    }
+  }
+
+  // 4) Monthly VIP Archive (> 180d) — auto-runs on the 1st of each month (or --force-kinds vip_archive)
+  const archiveKey = monthlyVipArchiveSentKey(opts.dateStr);
+  if (vipArchive.length > 0 && (isFirstOfMonth || opts.forceKinds.has("vip_archive"))) {
+    const pendingChats = activeTargets.filter(
+      (cid) =>
+        opts.forceKinds.has("vip_archive") ||
+        (!sentKeys.has(archiveKey) && !recipientKeys.has(`${cid}|${archiveKey}`)),
+    );
+    if (pendingChats.length > 0) {
+      const archiveTable = buildVipArchiveTableSpec(vipArchive, referenceDate);
+      dispatches.push({
+        label: archiveKey,
+        targetChatIds: pendingChats,
+        keys: [archiveKey],
+        caption: `${archiveTable.title}\n${archiveTable.subtitle || ""}`.trim(),
+        textBlock: formatVipArchiveTextBlock(vipArchive, referenceDate),
+        table: archiveTable,
       });
     }
   }

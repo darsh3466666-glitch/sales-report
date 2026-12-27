@@ -290,12 +290,26 @@ html, body {
 }
 
 function buildCashflowVipHtml(table: ExportTableSpec): string {
+  const isArchive = table.variant === "cashflow-vip-archive";
+  const accentColor = isArchive ? "#475569" : "#4f46e5";
+  const bannerBg = isArchive ? "#f1f5f9" : "#eef2ff";
+  const bannerBorder = isArchive ? "#cbd5e1" : "#c7d2fe";
+  const titleColor = isArchive ? "#1e293b" : "#1e3a8a";
+  const subColor = isArchive ? "#475569" : "#4338ca";
+  const headBg = isArchive ? "#e2e8f0" : "#e0e7ff";
+  const headBorder = isArchive ? "#94a3b8" : "#818cf8";
+  const zebraBg = isArchive ? "#f8fafc" : "#f5f7ff";
+  const pillBorder = isArchive ? "#94a3b8" : "#93c5fd";
+  const pillText = isArchive ? "#334155" : "#1e3a8a";
+  const dateBorder = isArchive ? "#cbd5e1" : "#a5b4fc";
+  const rowBorder = isArchive ? "#e2e8f0" : "#dbe4f8";
+  const badgeLabel = isArchive ? "مراجعة شهرية" : "استرجاع عملاء VIP";
   const rows: CashflowVipRow[] = table.vipRows ?? [];
   const rowsHtml = rows
     .map((r, idx) => {
       const isImp = r.recoveryTier === "مهم";
       const isMed = r.recoveryTier === "متوسط";
-      const rowBg = idx % 2 === 0 ? "#ffffff" : "#f5f7ff";
+      const rowBg = idx % 2 === 0 ? "#ffffff" : zebraBg;
       const tierStyle = isImp
         ? "background:#dcfce7;color:#166534;border:1.5px solid #4ade80;"
         : isMed
@@ -304,15 +318,15 @@ function buildCashflowVipHtml(table: ExportTableSpec): string {
       const tierLabel = isImp ? "مهم" : isMed ? "متوسط" : "أرشيف";
       const tierSub = isImp ? "60–120 يوم" : isMed ? "121–180 يوم" : "> 180 يوم";
       return `<tr style="background:${rowBg};">
-        <td style="padding:12px 6px;border-bottom:1px solid #dbe4f8;text-align:center;font-weight:800;font-size:16px;color:#334155;white-space:nowrap;">${r.rank}</td>
-        <td style="padding:12px 8px;border-bottom:1px solid #dbe4f8;text-align:center;font-weight:800;font-size:16px;color:${r.currentBalance > 0 ? "#b91c1c" : "#0f172a"};white-space:nowrap;">${fmtBalanceBadge(r.currentBalance)}</td>
-        <td style="padding:12px 10px;border-bottom:1px solid #dbe4f8;text-align:right;font-weight:800;font-size:18px;color:#1e293b;line-height:1.35;">${escapeHtml(r.customerName)}</td>
-        <td style="padding:12px 8px;border-bottom:1px solid #dbe4f8;text-align:center;white-space:nowrap;"><span style="display:inline-block;background:#ffffff;color:#1e3a8a;border:1.5px solid #93c5fd;border-radius:999px;padding:4px 13px;font-weight:800;font-size:15.5px;">${fmtEgp(r.totalSales)}</span></td>
-        <td style="padding:12px 8px;border-bottom:1px solid #dbe4f8;text-align:center;font-weight:800;font-size:15.5px;color:#1e293b;white-space:nowrap;">${fmtEgp(r.avgMonthlySales)}</td>
-        <td style="padding:12px 6px;border-bottom:1px solid #dbe4f8;text-align:center;font-weight:800;font-size:16px;color:#1e293b;white-space:nowrap;">${r.orderCount}</td>
-        <td style="padding:12px 6px;border-bottom:1px solid #dbe4f8;text-align:center;font-weight:800;font-size:16px;color:#047857;white-space:nowrap;">${Math.round(r.collectionRatio * 100)}%</td>
-        <td style="padding:12px 8px;border-bottom:1px solid #dbe4f8;text-align:center;white-space:nowrap;"><span style="display:inline-block;background:#ffffff;border:1.5px solid #a5b4fc;border-radius:999px;padding:3px 11px;color:#1e3a8a;font-weight:800;font-size:15px;direction:ltr;">${escapeHtml(r.lastPurchaseDate)}</span><div style="font-size:12.5px;font-weight:700;color:#475569;margin-top:3px;">غياب ${r.daysStopped} يوم</div></td>
-        <td style="padding:12px 8px;border-bottom:1px solid #dbe4f8;text-align:center;white-space:nowrap;"><span style="display:inline-block;${tierStyle}border-radius:999px;padding:4px 14px;font-weight:800;font-size:14.5px;line-height:1.35;">${tierLabel}</span><div style="font-size:12px;font-weight:700;color:#475569;margin-top:3px;">${tierSub}</div></td>
+        <td style="padding:12px 6px;border-bottom:1px solid ${rowBorder};text-align:center;font-weight:800;font-size:16px;color:#334155;white-space:nowrap;">${r.rank}</td>
+        <td style="padding:12px 8px;border-bottom:1px solid ${rowBorder};text-align:center;font-weight:800;font-size:16px;color:${r.currentBalance > 0 ? "#b91c1c" : "#0f172a"};white-space:nowrap;">${fmtBalanceBadge(r.currentBalance)}</td>
+        <td style="padding:12px 10px;border-bottom:1px solid ${rowBorder};text-align:right;font-weight:800;font-size:18px;color:#1e293b;line-height:1.35;">${escapeHtml(r.customerName)}</td>
+        <td style="padding:12px 8px;border-bottom:1px solid ${rowBorder};text-align:center;white-space:nowrap;"><span style="display:inline-block;background:#ffffff;color:${pillText};border:1.5px solid ${pillBorder};border-radius:999px;padding:4px 13px;font-weight:800;font-size:15.5px;">${fmtEgp(r.totalSales)}</span></td>
+        <td style="padding:12px 8px;border-bottom:1px solid ${rowBorder};text-align:center;font-weight:800;font-size:15.5px;color:#1e293b;white-space:nowrap;">${fmtEgp(r.avgMonthlySales)}</td>
+        <td style="padding:12px 6px;border-bottom:1px solid ${rowBorder};text-align:center;font-weight:800;font-size:16px;color:#1e293b;white-space:nowrap;">${r.orderCount}</td>
+        <td style="padding:12px 6px;border-bottom:1px solid ${rowBorder};text-align:center;font-weight:800;font-size:16px;color:#047857;white-space:nowrap;">${Math.round(r.collectionRatio * 100)}%</td>
+        <td style="padding:12px 8px;border-bottom:1px solid ${rowBorder};text-align:center;white-space:nowrap;"><span style="display:inline-block;background:#ffffff;border:1.5px solid ${dateBorder};border-radius:999px;padding:3px 11px;color:${pillText};font-weight:800;font-size:15px;direction:ltr;">${escapeHtml(r.lastPurchaseDate)}</span><div style="font-size:12.5px;font-weight:700;color:#475569;margin-top:3px;">غياب ${r.daysStopped} يوم</div></td>
+        <td style="padding:12px 8px;border-bottom:1px solid ${rowBorder};text-align:center;white-space:nowrap;"><span style="display:inline-block;${tierStyle}border-radius:999px;padding:4px 14px;font-weight:800;font-size:14.5px;line-height:1.35;">${tierLabel}</span><div style="font-size:12px;font-weight:700;color:#475569;margin-top:3px;">${tierSub}</div></td>
       </tr>`;
     })
     .join("");
@@ -337,26 +351,26 @@ html, body {
 </style>
 </head>
 <body>
-  <div id="card" dir="rtl" style="width:${CASHFLOW_VIP_WIDTH_PX}px;background:#ffffff;padding:0;direction:rtl;border-top:5px solid #4f46e5;">
-    <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;background:#eef2ff;color:#1e3a8a;border-bottom:1px solid #c7d2fe;">
+  <div id="card" dir="rtl" style="width:${CASHFLOW_VIP_WIDTH_PX}px;background:#ffffff;padding:0;direction:rtl;border-top:5px solid ${accentColor};">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;background:${bannerBg};color:${titleColor};border-bottom:1px solid ${bannerBorder};">
       <div>
-        <div style="font-size:22px;font-weight:900;letter-spacing:-0.2px;color:#1e3a8a;">${escapeHtml(table.title)}</div>
-        <div style="font-size:15px;font-weight:700;color:#4338ca;margin-top:2px;">${escapeHtml(table.subtitle || "")}</div>
+        <div style="font-size:22px;font-weight:900;letter-spacing:-0.2px;color:${titleColor};">${escapeHtml(table.title)}</div>
+        <div style="font-size:15px;font-weight:700;color:${subColor};margin-top:2px;">${escapeHtml(table.subtitle || "")}</div>
       </div>
-      <div style="background:#4f46e5;color:#ffffff;font-weight:800;font-size:14.5px;padding:6px 16px;border-radius:999px;white-space:nowrap;">استرجاع عملاء VIP</div>
+      <div style="background:${accentColor};color:#ffffff;font-weight:800;font-size:14.5px;padding:6px 16px;border-radius:999px;white-space:nowrap;">${badgeLabel}</div>
     </div>
     <table style="width:100%;border-collapse:collapse;table-layout:auto;">
       <thead>
-        <tr style="background:#e0e7ff;">
-          <th style="width:42px;padding:12px 6px;border-bottom:2px solid #818cf8;text-align:center;font-weight:800;font-size:15.5px;color:#1e3a8a;white-space:nowrap;">م</th>
-          <th style="width:140px;padding:12px 8px;border-bottom:2px solid #818cf8;text-align:center;font-weight:800;font-size:15.5px;color:#1e3a8a;white-space:nowrap;">الرصيد الحالي</th>
-          <th style="padding:12px 10px;border-bottom:2px solid #818cf8;text-align:right;font-weight:800;font-size:15.5px;color:#1e3a8a;white-space:nowrap;">العميل</th>
-          <th style="width:148px;padding:12px 8px;border-bottom:2px solid #818cf8;text-align:center;font-weight:800;font-size:15.5px;color:#1e3a8a;white-space:nowrap;">مبيعات تاريخية</th>
-          <th style="width:130px;padding:12px 8px;border-bottom:2px solid #818cf8;text-align:center;font-weight:800;font-size:15.5px;color:#1e3a8a;white-space:nowrap;">متوسط/شهر</th>
-          <th style="width:74px;padding:12px 6px;border-bottom:2px solid #818cf8;text-align:center;font-weight:800;font-size:15.5px;color:#1e3a8a;white-space:nowrap;">الطلبات</th>
-          <th style="width:82px;padding:12px 6px;border-bottom:2px solid #818cf8;text-align:center;font-weight:800;font-size:15.5px;color:#1e3a8a;white-space:nowrap;">التحصيل</th>
-          <th style="width:146px;padding:12px 8px;border-bottom:2px solid #818cf8;text-align:center;font-weight:800;font-size:15.5px;color:#1e3a8a;white-space:nowrap;">آخر شراء / الغياب</th>
-          <th style="width:116px;padding:12px 8px;border-bottom:2px solid #818cf8;text-align:center;font-weight:800;font-size:15.5px;color:#1e3a8a;white-space:nowrap;">الاسترجاع</th>
+        <tr style="background:${headBg};">
+          <th style="width:42px;padding:12px 6px;border-bottom:2px solid ${headBorder};text-align:center;font-weight:800;font-size:15.5px;color:${titleColor};white-space:nowrap;">م</th>
+          <th style="width:140px;padding:12px 8px;border-bottom:2px solid ${headBorder};text-align:center;font-weight:800;font-size:15.5px;color:${titleColor};white-space:nowrap;">الرصيد الحالي</th>
+          <th style="padding:12px 10px;border-bottom:2px solid ${headBorder};text-align:right;font-weight:800;font-size:15.5px;color:${titleColor};white-space:nowrap;">العميل</th>
+          <th style="width:148px;padding:12px 8px;border-bottom:2px solid ${headBorder};text-align:center;font-weight:800;font-size:15.5px;color:${titleColor};white-space:nowrap;">مبيعات تاريخية</th>
+          <th style="width:130px;padding:12px 8px;border-bottom:2px solid ${headBorder};text-align:center;font-weight:800;font-size:15.5px;color:${titleColor};white-space:nowrap;">متوسط/شهر</th>
+          <th style="width:74px;padding:12px 6px;border-bottom:2px solid ${headBorder};text-align:center;font-weight:800;font-size:15.5px;color:${titleColor};white-space:nowrap;">الطلبات</th>
+          <th style="width:82px;padding:12px 6px;border-bottom:2px solid ${headBorder};text-align:center;font-weight:800;font-size:15.5px;color:${titleColor};white-space:nowrap;">التحصيل</th>
+          <th style="width:146px;padding:12px 8px;border-bottom:2px solid ${headBorder};text-align:center;font-weight:800;font-size:15.5px;color:${titleColor};white-space:nowrap;">آخر شراء / الغياب</th>
+          <th style="width:116px;padding:12px 8px;border-bottom:2px solid ${headBorder};text-align:center;font-weight:800;font-size:15.5px;color:${titleColor};white-space:nowrap;">الاسترجاع</th>
         </tr>
       </thead>
       <tbody>${rowsHtml}</tbody>
@@ -621,7 +635,7 @@ async function renderOneWithClient(
     Array.isArray(table.lateRows) &&
     table.lateRows.length > 0;
   const isCashflowVip =
-    table.variant === "cashflow-vip" &&
+    (table.variant === "cashflow-vip" || table.variant === "cashflow-vip-archive") &&
     Array.isArray(table.vipRows) &&
     table.vipRows.length > 0;
   const width = isCashflowVip

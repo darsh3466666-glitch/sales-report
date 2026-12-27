@@ -128,7 +128,7 @@ export interface ExportTableSpec {
   kpis?: ExportKpiItem[];
   generatedAt?: string;
   orientation?: "portrait" | "landscape";
-  variant?: "default" | "cashflow-due-overdue" | "cashflow-late" | "cashflow-vip";
+  variant?: "default" | "cashflow-due-overdue" | "cashflow-late" | "cashflow-vip" | "cashflow-vip-archive";
   dueOverdueRows?: CashflowDueOverdueRow[];
   lateRows?: CashflowLateRow[];
   vipRows?: CashflowVipRow[];

@@ -754,6 +754,52 @@ export function selectLateCustomersForTelegram(
 /* Table specs (bot chat table shape → rendered as image or fallback)  */
 /* ------------------------------------------------------------------ */
 
+export function selectVipArchiveCustomers(
+  input: VipSelectorInput,
+  today: Date | string,
+): VipStoppedCustomer[] {
+  return selectVipStoppedCustomers(input, today).filter(
+    (c) => c.daysStopped > VIP_MAX_STOPPED_DAYS,
+  );
+}
+
+export function monthlyVipArchiveSentKey(dateStr: string): string {
+  return `vip_archive:${dateStr.slice(0, 7)}`;
+}
+
+export function buildVipArchiveTableSpec(
+  customers: VipStoppedCustomer[],
+  dateStr: string,
+): ExportTableSpec {
+  const base = buildVipTableSpec(customers, dateStr);
+  return {
+    ...base,
+    id: `vip_archive_${dateStr.slice(0, 7)}`,
+    title: `أرشيف عملاء VIP القدامى (> 6 شهور) — ${dateStr}`,
+    subtitle: `${customers.length} عميل متوقف منذ أكثر من 180 يوماً — إجمالي مبيعات تاريخية ${formatMoneyEn(customers.reduce((s, c) => s + c.totalSales, 0))} ج.م`,
+    variant: "cashflow-vip-archive",
+    vipRows: (base.vipRows ?? []).map((r) => ({ ...r, recoveryTier: "أرشيف" })),
+  };
+}
+
+export function formatVipArchiveTextBlock(
+  customers: VipStoppedCustomer[],
+  dateStr: string,
+): string {
+  const lines: string[] = [
+    `أرشيف عملاء VIP القدامى (> 6 شهور) — ${dateStr}`,
+    `${customers.length} عميل — إجمالي مبيعات تاريخية ${formatMoneyEn(customers.reduce((s, c) => s + c.totalSales, 0))} ج.م`,
+    "",
+  ];
+  customers.forEach((c, i) => {
+    lines.push(`${i + 1}. ${c.customerName}`);
+    lines.push(`آخر شراء: ${c.lastPurchaseDate} | غياب: ${c.daysStopped} يوم | طلبات: ${c.orderCount ?? 0}`);
+    lines.push(`مبيعات تاريخية: ${formatMoneyEn(c.totalSales)} | تحصيل: ${Math.round(c.collectionRatio * 100)}%`);
+    lines.push("");
+  });
+  return lines.join("\n").trim().slice(0, TELEGRAM_TEXT_LIMIT);
+}
+
 export function buildVipTableSpec(
   customers: VipStoppedCustomer[],
   dateStr: string,
