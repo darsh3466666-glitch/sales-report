@@ -366,6 +366,7 @@ async function renderPageToMobilePdf(
   url: string,
   readySelector: string,
   extraWaitMs: number,
+  pdfScale = 1,
 ): Promise<Buffer> {
   await client.call("Page.navigate", { url }, 30_000);
 
@@ -441,7 +442,7 @@ async function renderPageToMobilePdf(
       marginBottom: 0.24,
       marginLeft: 0.28,
       marginRight: 0.28,
-      scale: 1,
+      scale: pdfScale,
     },
     45_000,
   );
@@ -528,6 +529,7 @@ async function main(): Promise<void> {
         url: `${baseUrl}${BASE_PREFIX}/dashboard/`,
         readySelector: "table tbody tr",
         extraWaitMs: 2500,
+        pdfScale: 1,
         filename: `تقرير_المبيعات_${reportDate}.pdf`,
         caption: `تقرير المبيعات اليومي الشامل (PDF) — ${reportDate}`,
       },
@@ -536,6 +538,7 @@ async function main(): Promise<void> {
         url: `${baseUrl}${BASE_PREFIX}/cashflow/`,
         readySelector: ".cashflow-table-container tbody tr",
         extraWaitMs: 5500, // allow live Firestore active_cycle hydration
+        pdfScale: 0.88,
         filename: `تقرير_الكاش_فلو_${todayStr}.pdf`,
         caption: `تقرير الكاش فلو الأسبوعي (PDF) — ${todayStr}`,
       },
@@ -549,6 +552,7 @@ async function main(): Promise<void> {
         job.url,
         job.readySelector,
         job.extraWaitMs,
+        job.pdfScale,
       );
       log(`Rendered ${job.filename}: ${buf.length} bytes`);
       rendered.push({ job, buf });
