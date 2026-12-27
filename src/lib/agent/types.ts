@@ -113,7 +113,7 @@ export interface CashflowVipRow {
   collectionRatio: number;
   lastPurchaseDate: string;
   daysStopped: number;
-  recoveryTier: "ساخن" | "متوسط" | "أرشيف";
+  recoveryTier: "مهم" | "متوسط" | "أرشيف";
 }
 
 export interface ExportTableSpec {

@@ -473,9 +473,9 @@ export async function renderTableSpecToPngBlob(
       tableEl.appendChild(thead);
       const tbody = document.createElement("tbody");
       for (const r of table.vipRows) {
-        const isHot = r.recoveryTier === "ساخن";
+        const isImp = r.recoveryTier === "مهم";
         const isMed = r.recoveryTier === "متوسط";
-        const tr = styledEl("tr", { backgroundColor: isHot ? "#fdf4f6" : isMed ? "#fdf8e8" : "#f5f8f8" });
+        const tr = styledEl("tr", { backgroundColor: isImp ? "#ffffff" : isMed ? "#f8fafc" : "#f1f5f9" });
         const cellBase = {
           padding: "10px 8px",
           border: "1px solid #d7e6e4",
@@ -503,13 +503,13 @@ export async function renderTableSpecToPngBlob(
         const tTd = styledEl("td", cellBase);
         tTd.appendChild(styledEl("span", {
           display: "inline-block",
-          ...(isHot ? { backgroundColor: "#fff1f3", color: "#a6263f", border: "1.5px solid #e798a8" } : isMed ? { backgroundColor: "#fef7e0", color: "#9a5d07", border: "1.5px solid #e7bf6a" } : { backgroundColor: "#f4f7f7", color: "#4a6b68", border: "1.5px solid #c9dedc" }),
-          borderRadius: "999px",
+          ...(isImp ? { backgroundColor: "#fef3c7", color: "#92400e", border: "1.5px solid #f59e0b" } : isMed ? { backgroundColor: "#e0e7ff", color: "#3730a3", border: "1.5px solid #818cf8" } : { backgroundColor: "#f1f5f9", color: "#475569", border: "1.5px solid #cbd5e1" }),
+          borderRadius: "8px",
           padding: "3px 12px",
           fontWeight: "800",
           fontSize: "12.5px",
         }, r.recoveryTier));
-        tTd.appendChild(styledEl("div", { fontSize: "10.5px", fontWeight: "700", color: "#4a6b68", marginTop: "2px" }, isHot ? "60–120 يوم" : isMed ? "121–180 يوم" : "> 180 يوم"));
+        tTd.appendChild(styledEl("div", { fontSize: "10.5px", fontWeight: "700", color: "#64748b", marginTop: "2px" }, isImp ? "60–120 يوم" : isMed ? "121–180 يوم" : "> 180 يوم"));
         tr.appendChild(tTd);
         tbody.appendChild(tr);
       }

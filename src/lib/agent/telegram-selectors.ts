@@ -146,7 +146,7 @@ export interface VipStoppedCustomer {
   orderCount?: number;
   avgMonthlySales?: number;
   daysStopped: number;
-  recoveryTier?: "ساخن" | "متوسط" | "أرشيف";
+  recoveryTier?: "مهم" | "متوسط" | "أرشيف";
   /** Current outstanding balance (master currentBalance, else last outstanding). */
   requiredAmount: number;
   lastOutstanding: number;
@@ -351,7 +351,7 @@ export function selectVipStoppedCustomers(
     );
     const avgMonthlySales = Math.round(e.totalSales / (activeSpanDays / 30));
     const recoveryTier: VipStoppedCustomer["recoveryTier"] =
-      daysStopped <= 120 ? "ساخن" : daysStopped <= 180 ? "متوسط" : "أرشيف";
+      daysStopped <= 120 ? "مهم" : daysStopped <= 180 ? "متوسط" : "أرشيف";
     out.push({
       customerName: e.displayName,
       totalSales: e.totalSales,
@@ -760,7 +760,7 @@ export function buildVipTableSpec(
   /** Total VIPs currently stopped (may exceed the listed NEW ones). */
   totalCurrentlyStopped?: number,
 ): ExportTableSpec {
-  const hotCount = customers.filter((c) => (c.recoveryTier ?? (c.daysStopped <= 120 ? "ساخن" : "متوسط")) === "ساخن").length;
+  const hotCount = customers.filter((c) => (c.recoveryTier ?? (c.daysStopped <= 120 ? "مهم" : "متوسط")) === "مهم").length;
   const medCount = customers.length - hotCount;
   const vipRows: CashflowVipRow[] = customers.map((c, i) => ({
     rank: i + 1,
@@ -774,11 +774,11 @@ export function buildVipTableSpec(
     daysStopped: c.daysStopped,
     recoveryTier:
       c.recoveryTier ??
-      (c.daysStopped <= 120 ? "ساخن" : c.daysStopped <= 180 ? "متوسط" : "أرشيف"),
+      (c.daysStopped <= 120 ? "مهم" : c.daysStopped <= 180 ? "متوسط" : "أرشيف"),
   }));
   const breakdown =
     customers.length > 0 && (hotCount > 0 || medCount > 0)
-      ? ` (${hotCount} ساخن 60–120 يوم${medCount > 0 ? ` + ${medCount} متوسط 121–180 يوم` : ""})`
+      ? ` (${hotCount} مهم 60–120 يوم${medCount > 0 ? ` + ${medCount} متوسط 121–180 يوم` : ""})`
       : "";
   return {
     id: `vip_stopped_${dateStr}`,
