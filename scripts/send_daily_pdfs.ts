@@ -419,8 +419,7 @@ async function renderPageToMobilePdf(
         "@media print { " +
         "@page { size: A4 portrait !important; margin: 6mm 7mm !important; } " +
         "[data-sonner-toaster], [data-sonner-toast], .toaster, .no-print { display: none !important; } " +
-        ".cashflow-table-container table { width: 100% !important; max-width: 100% !important; table-layout: auto !important; } " +
-        ".cashflow-table-container th, .cashflow-table-container td { padding-left: 3px !important; padding-right: 3px !important; } " +
+        ".print-layout-mobile .cashflow-table-container { zoom: 0.82 !important; } " +
         "}";
       if (document.fonts) {
         await Promise.allSettled([document.fonts.ready]);
@@ -538,7 +537,7 @@ async function main(): Promise<void> {
         url: `${baseUrl}${BASE_PREFIX}/cashflow/`,
         readySelector: ".cashflow-table-container tbody tr",
         extraWaitMs: 5500, // allow live Firestore active_cycle hydration
-        pdfScale: 0.88,
+        pdfScale: 1,
         filename: `تقرير_الكاش_فلو_${todayStr}.pdf`,
         caption: `تقرير الكاش فلو الأسبوعي (PDF) — ${todayStr}`,
       },
