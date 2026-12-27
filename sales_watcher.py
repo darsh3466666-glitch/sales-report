@@ -808,7 +808,7 @@ def should_preserve_pending_eod_state(state, today_str, latest_sales_dt, sent_lo
     prev_date = str(state.get("date") or "")
     if not prev_date or prev_date >= today_str:
         return False
-    if f"daily_summary:{prev_date}" in sent_log:
+    if f"eod_done:{prev_date}" in sent_log or f"daily_summary:{prev_date}" in sent_log:
         return False
     if state.get("sales_paused") or not state.get("last_sync_ok"):
         return False
@@ -861,10 +861,15 @@ def evaluate_eod_send_readiness(
 
 
 def maybe_run_eod_telegram(eod_state, today_str, now_ts, latest_sales_dt, files_dirty=False):
-    """Dispatches Reports 4 & 5 once per day once file stability holds."""
+    """Dispatches EOD alerts summary once per day once file stability holds.
+
+    Note: daily_summary Telegram message was cancelled by user 2026-12-27.
+    Uses eod_done:<date> (also honoring legacy daily_summary:<date>) so the
+    watcher never re-checks every 20s after completing the day's alerts step.
+    """
     target_date = str(eod_state.get("date") or today_str)
     sent = load_alert_sent_log()
-    if f"daily_summary:{target_date}" in sent:
+    if f"eod_done:{target_date}" in sent or f"daily_summary:{target_date}" in sent:
         return eod_state
     ready, reason, remaining = evaluate_eod_send_readiness(
         eod_state,
@@ -890,14 +895,18 @@ def maybe_run_eod_telegram(eod_state, today_str, now_ts, latest_sales_dt, files_
 
     eod_state["last_logged_reason"] = "ready"
     save_eod_state(eod_state)
+    alerts_ok = False
     try:
-        run_alerts_summary_step(dry_run=False)
+        alerts_ok = bool(run_alerts_summary_step(dry_run=False))
     except Exception as ae:
         log(f"Telegram alerts warning: {ae}")
-    try:
-        run_daily_summary_step(dry_run=False)
-    except Exception as de:
-        log(f"Daily summary warning: {de}")
+    if alerts_ok:
+        sent = load_alert_sent_log()
+        sent[f"eod_done:{target_date}"] = {
+            'sentAt': datetime.now().isoformat(timespec='seconds'),
+            'reportDate': target_date,
+        }
+        save_alert_sent_log(sent)
     return eod_state
 
 
