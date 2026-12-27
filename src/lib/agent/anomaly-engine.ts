@@ -1224,8 +1224,13 @@ export function scanSalesPricingAndCreditAnomalies(
     const yestCust = yesterdayByNorm.get(norm);
     if (yestCust) {
       const yestOut = Number(yestCust.outstanding_amount) || 0;
+      const yestPrev = Number(yestCust.prev_balance) || 0;
+      const yestSales = Number(yestCust.sales_amount) || 0;
+      const yestColl = Number(yestCust.collected_amount) || 0;
+      const yestEqBroken =
+        Math.abs(round2(yestPrev + yestSales - yestColl - yestOut)) > 1;
       const dodDiff = round2(prevBal - yestOut);
-      if (Math.abs(dodDiff) > 1) {
+      if (!yestEqBroken && Math.abs(dodDiff) > 1) {
         anomalies.push({
           id: `recon_dod_${latestDate}_${slugKey(custName)}`,
           section: "sales",

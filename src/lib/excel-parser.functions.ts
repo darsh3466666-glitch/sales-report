@@ -1212,6 +1212,11 @@ export async function parseAndImportReport(args: { data: any }) {
     "ملف «اجمالي عملاء حالي.xlsx» غير متوفر — المديونية تقديرية بالمعادلة وغير مؤكدة";
 
   if (haliResult) {
+    if (haliResult.printDate && reportDate && haliResult.printDate > reportDate) {
+      throw new Error(
+        `تعليق المزامنة المؤقت: تاريخ ملف «اجمالي عملاء حالي.xlsx» (${haliResult.printDate}) أحدث من تاريخ التقرير (${reportDate}). تم إيقاف الدمج لمنع الكتابة فوق أرصدة يوم قديم برصيد اليوم الحالي.`,
+      );
+    }
     finalTotalReceivables = haliResult.totalBalance;
     if (haliResult.printDate && reportDate && haliResult.printDate < reportDate) {
       receivablesSource = "stale_hali";
