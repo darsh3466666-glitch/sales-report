@@ -297,9 +297,9 @@ function buildCashflowVipHtml(table: ExportTableSpec): string {
       const isMed = r.recoveryTier === "متوسط";
       const rowBg = idx % 2 === 0 ? "#ffffff" : "#f5f7ff";
       const tierStyle = isImp
-        ? "background:#fef3c7;color:#92400e;border:1.5px solid #f59e0b;"
+        ? "background:#dcfce7;color:#166534;border:1.5px solid #4ade80;"
         : isMed
-          ? "background:#e0e7ff;color:#3730a3;border:1.5px solid #818cf8;"
+          ? "background:#fef9c3;color:#854d0e;border:1.5px solid #facc15;"
           : "background:#f1f5f9;color:#475569;border:1.5px solid #cbd5e1;";
       const tierLabel = isImp ? "مهم" : isMed ? "متوسط" : "أرشيف";
       const tierSub = isImp ? "60–120 يوم" : isMed ? "121–180 يوم" : "> 180 يوم";

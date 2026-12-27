@@ -503,7 +503,7 @@ export async function renderTableSpecToPngBlob(
         const tTd = styledEl("td", cellBase);
         tTd.appendChild(styledEl("span", {
           display: "inline-block",
-          ...(isImp ? { backgroundColor: "#fef3c7", color: "#92400e", border: "1.5px solid #f59e0b" } : isMed ? { backgroundColor: "#e0e7ff", color: "#3730a3", border: "1.5px solid #818cf8" } : { backgroundColor: "#f1f5f9", color: "#475569", border: "1.5px solid #cbd5e1" }),
+          ...(isImp ? { backgroundColor: "#dcfce7", color: "#166534", border: "1.5px solid #4ade80" } : isMed ? { backgroundColor: "#fef9c3", color: "#854d0e", border: "1.5px solid #facc15" } : { backgroundColor: "#f1f5f9", color: "#475569", border: "1.5px solid #cbd5e1" }),
           borderRadius: "8px",
           padding: "3px 12px",
           fontWeight: "800",
