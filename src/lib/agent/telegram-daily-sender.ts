@@ -66,11 +66,13 @@ import {
   formatLateTextBlock,
   formatVipTextBlock,
   isDailySendWindow,
-  lateCustomerFromAnomaly,
+  latestSalesReportDate,
   minutesSinceDailyStart,
   MOBILE_SEND_DELAY_MINUTES,
   selectDueTodayCustomers,
+  selectLateCustomersForTelegram,
   selectVipStoppedCustomers,
+  VIP_MAX_STOPPED_DAYS,
   vipStoppageKey,
   type DueTodaySelection,
   type LateCustomer,
@@ -171,13 +173,14 @@ async function sendOneKind(
   if (image && image.size > 0) {
     const caption = `${table.title}\n${table.subtitle || ""}`.trim();
     const photoRes = await sendTelegramPhoto(image, caption, vault);
-    if (!photoRes.ok) {
-      console.warn(`[telegram-daily] ${kind} photo send failed:`, photoRes.error);
+    if (photoRes.ok) {
+      await onDelivered();
+      return true;
     }
+    console.warn(`[telegram-daily] ${kind} photo send failed, falling back to text:`, photoRes.error);
   }
 
-  // 2) Full per-customer text block as the second message (also acts as
-  // guaranteed delivery when photo rendering/sending fails).
+  // Fallback only when photo rendering/sending fails.
   const blockRes = await sendTelegramAlert(textBlock, vault);
   if (!blockRes.ok) {
     console.warn(`[telegram-daily] ${kind} text-block send failed:`, blockRes.error);
@@ -281,11 +284,13 @@ export async function maybeSendDailyTelegramMessages(
     // buys again and later stops again is a NEW stoppage (new key) and is
     // alerted again; no separate "bought again" message is sent (contents
     // never defined).
+    const referenceDate = latestSalesReportDate(datasets.sales) || todayStr;
     if (!done.has("vip") && hasSales) {
       try {
         const vip: VipStoppedCustomer[] = selectVipStoppedCustomers(
           { salesReports: datasets.sales, cashflow: effectiveCashflow },
-          todayStr,
+          referenceDate,
+          { maxStoppedDays: VIP_MAX_STOPPED_DAYS },
         );
         // Re-fetch the SHARED log right before deciding — a computer send
         // that landed seconds ago must be seen, not the snapshot from above.
@@ -296,8 +301,8 @@ export async function maybeSendDailyTelegramMessages(
           const ok = await sendOneKind(
             vault,
             "vip",
-            formatVipTextBlock(newVip, todayStr, vip.length),
-            buildVipTableSpec(newVip, todayStr, vip.length),
+            formatVipTextBlock(newVip, referenceDate, vip.length),
+            buildVipTableSpec(newVip, referenceDate, vip.length),
             async () => {
               await markTelegramSentMany(
                 newVip.map((c) =>
@@ -373,15 +378,19 @@ export async function maybeSendDailyTelegramMessages(
           done.add("late");
         } else {
           const anomalies = await getAgentAnomalies();
-          const late: LateCustomer[] = (Array.isArray(anomalies) ? anomalies : [])
-            .map((a) => lateCustomerFromAnomaly(a))
-            .filter((c): c is LateCustomer => c !== null);
+          const dueForTag = hasLiveCashflow
+            ? selectDueTodayCustomers(effectiveCashflow, todayStr).customers
+            : [];
+          const late: LateCustomer[] = selectLateCustomersForTelegram(
+            Array.isArray(anomalies) ? anomalies : [],
+            dueForTag,
+          );
           if (late.length > 0) {
             const ok = await sendOneKind(
               vault,
               "late",
-              formatLateTextBlock(late, todayStr),
-              buildLateTableSpec(late, todayStr),
+              formatLateTextBlock(late, referenceDate),
+              buildLateTableSpec(late, referenceDate),
               async () => {
                 await markTelegramSent(lateKey);
               },

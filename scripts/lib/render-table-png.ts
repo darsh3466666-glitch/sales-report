@@ -12,12 +12,18 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import type { CashflowDueOverdueRow, ExportTableSpec } from "../../src/lib/agent/types";
+import type {
+  CashflowDueOverdueRow,
+  CashflowLateRow,
+  CashflowVipRow,
+  ExportTableSpec,
+} from "../../src/lib/agent/types";
 import { REPO_ROOT } from "./firestore-rest";
 
 const MAX_IMAGE_ROWS = 80;
 const CARD_WIDTH_PX = 900;
 const CASHFLOW_DUE_WIDTH_PX = 1040;
+const CASHFLOW_VIP_WIDTH_PX = 1120;
 const RENDER_TIMEOUT_MS = 25_000;
 
 const BROWSER_CANDIDATES = [
@@ -190,6 +196,153 @@ html, body {
           <th style="width:155px;padding:12px 8px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">موعد السداد</th>
           <th style="width:92px;padding:12px 6px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">نسبة السداد</th>
           <th style="width:104px;padding:12px 8px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">حالة السداد</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+  </div>
+</body>
+</html>`;
+}
+
+function fmtBalanceBadge(balance: number): string {
+  const rounded = Math.round(balance);
+  if (Math.abs(rounded) < 1) {
+    return `<span style="display:inline-block;background:#e9fbf2;color:#0b6e4f;border:1.5px solid #7cd4ae;border-radius:999px;padding:2px 10px;font-weight:800;font-size:12.5px;">خالص</span>`;
+  }
+  if (rounded < 0) {
+    return `<span style="display:inline-block;background:#e8f3ff;color:#1559a6;border:1.5px solid #9cc8f7;border-radius:999px;padding:2px 10px;font-weight:800;font-size:12.5px;white-space:nowrap;">دائن ${fmtEgp(Math.abs(rounded))}</span>`;
+  }
+  return fmtEgp(rounded);
+}
+
+function buildCashflowLateHtml(table: ExportTableSpec): string {
+  const rows: CashflowLateRow[] = table.lateRows ?? [];
+  const rowsHtml = rows
+    .map((r) => {
+      const isDual = r.riskTier === "خطر مزدوج";
+      const rowBg = isDual ? "#fdf4f6" : "#fdf8e8";
+      const badgeStyle = isDual
+        ? "background:#fff1f3;color:#a6263f;border:1.5px solid #e798a8;"
+        : "background:#fef7e0;color:#9a5d07;border:1.5px solid #e7bf6a;";
+      const inDueHtml = r.inDueSheet
+        ? `<div style="margin-top:4px;"><span style="display:inline-block;background:#e8f3ff;color:#1559a6;border:1px solid #9cc8f7;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700;">موجود في التحصيل</span></div>`
+        : "";
+      return `<tr style="background:${rowBg};">
+        <td style="padding:10px 6px;border:1px solid #d7e6e4;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">${r.rank}</td>
+        <td style="padding:10px 8px;border:1px solid #d7e6e4;text-align:center;font-weight:800;font-size:14px;color:${isDual ? "#a6263f" : "#145b57"};white-space:nowrap;">${fmtBalanceBadge(r.currentBalance)}</td>
+        <td style="padding:10px 10px;border:1px solid #d7e6e4;text-align:right;font-weight:800;font-size:15.5px;color:#145b57;line-height:1.35;">${escapeHtml(r.customerName)}${inDueHtml}</td>
+        <td style="padding:10px 8px;border:1px solid #d7e6e4;text-align:center;white-space:nowrap;"><span style="display:inline-block;background:#ffffff;color:#167570;border:1.5px solid #9fd4ce;border-radius:999px;padding:3px 12px;font-weight:800;font-size:13.5px;">${fmtEgp(r.totalSales)}</span>${r.orderCount > 0 ? `<div style="font-size:11px;font-weight:700;color:#4a6b68;margin-top:2px;">${r.orderCount} طلب</div>` : ""}</td>
+        <td style="padding:10px 8px;border:1px solid #d7e6e4;text-align:center;font-weight:700;font-size:13.5px;color:#145b57;white-space:nowrap;direction:ltr;">${escapeHtml(r.lastPurchaseDate)}</td>
+        <td style="padding:10px 8px;border:1px solid #d7e6e4;text-align:center;font-weight:800;font-size:13.5px;color:#145b57;white-space:nowrap;">${r.daysStopped} يوم<div style="font-size:11px;font-weight:700;color:#4a6b68;margin-top:2px;">المعتاد: كل ${r.medianGapDays} يوم</div></td>
+        <td style="padding:10px 8px;border:1px solid #d7e6e4;text-align:center;white-space:nowrap;"><span style="display:inline-block;background:#ffffff;color:#a6263f;border:1.5px solid #e9a6b4;border-radius:999px;padding:3px 11px;font-weight:800;font-size:13px;">${r.daysOverdue} يوم</span></td>
+        <td style="padding:10px 8px;border:1px solid #d7e6e4;text-align:center;white-space:nowrap;"><span style="display:inline-block;${badgeStyle}border-radius:999px;padding:3px 12px;font-weight:800;font-size:12.5px;line-height:1.4;">${escapeHtml(r.riskTier)}</span></td>
+      </tr>`;
+    })
+    .join("");
+
+  return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<style>
+${fontFaceCss()}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  width: ${CASHFLOW_DUE_WIDTH_PX}px;
+  background: #ffffff;
+  font-family: 'Cairo', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif;
+  color: #145b57;
+  direction: rtl;
+  font-variant-numeric: tabular-nums;
+}
+</style>
+</head>
+<body>
+  <div id="card" dir="rtl" style="width:${CASHFLOW_DUE_WIDTH_PX}px;background:#ffffff;padding:0;direction:rtl;">
+    <table style="width:100%;border-collapse:collapse;table-layout:auto;">
+      <thead>
+        <tr style="background:#e8f6f5;">
+          <th style="width:44px;padding:12px 6px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">م</th>
+          <th style="width:130px;padding:12px 8px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">الرصيد الحالي</th>
+          <th style="padding:12px 10px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">العميل</th>
+          <th style="width:135px;padding:12px 8px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">مبيعات تاريخية</th>
+          <th style="width:116px;padding:12px 8px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">آخر شراء</th>
+          <th style="width:128px;padding:12px 8px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">الغياب / المعتاد</th>
+          <th style="width:94px;padding:12px 8px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">التأخير</th>
+          <th style="width:118px;padding:12px 8px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">الأولوية</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+  </div>
+</body>
+</html>`;
+}
+
+function buildCashflowVipHtml(table: ExportTableSpec): string {
+  const rows: CashflowVipRow[] = table.vipRows ?? [];
+  const rowsHtml = rows
+    .map((r) => {
+      const isHot = r.recoveryTier === "ساخن";
+      const isMed = r.recoveryTier === "متوسط";
+      const rowBg = isHot ? "#fdf4f6" : isMed ? "#fdf8e8" : "#f5f8f8";
+      const tierStyle = isHot
+        ? "background:#fff1f3;color:#a6263f;border:1.5px solid #e798a8;"
+        : isMed
+          ? "background:#fef7e0;color:#9a5d07;border:1.5px solid #e7bf6a;"
+          : "background:#f4f7f7;color:#4a6b68;border:1.5px solid #c9dedc;";
+      const tierLabel = isHot ? "ساخن" : isMed ? "متوسط" : "أرشيف";
+      const tierSub = isHot ? "60–120 يوم" : isMed ? "121–180 يوم" : "> 180 يوم";
+      return `<tr style="background:${rowBg};">
+        <td style="padding:10px 6px;border:1px solid #d7e6e4;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">${r.rank}</td>
+        <td style="padding:10px 8px;border:1px solid #d7e6e4;text-align:center;font-weight:800;font-size:14px;color:${r.currentBalance > 0 ? "#a6263f" : "#145b57"};white-space:nowrap;">${fmtBalanceBadge(r.currentBalance)}</td>
+        <td style="padding:10px 10px;border:1px solid #d7e6e4;text-align:right;font-weight:800;font-size:15.5px;color:#145b57;line-height:1.35;">${escapeHtml(r.customerName)}</td>
+        <td style="padding:10px 8px;border:1px solid #d7e6e4;text-align:center;white-space:nowrap;"><span style="display:inline-block;background:#ffffff;color:#167570;border:1.5px solid #9fd4ce;border-radius:999px;padding:3px 12px;font-weight:800;font-size:13.5px;">${fmtEgp(r.totalSales)}</span></td>
+        <td style="padding:10px 8px;border:1px solid #d7e6e4;text-align:center;font-weight:800;font-size:13.5px;color:#145b57;white-space:nowrap;">${fmtEgp(r.avgMonthlySales)}</td>
+        <td style="padding:10px 6px;border:1px solid #d7e6e4;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">${r.orderCount}</td>
+        <td style="padding:10px 6px;border:1px solid #d7e6e4;text-align:center;font-weight:800;font-size:14px;color:#0b6e4f;white-space:nowrap;">${Math.round(r.collectionRatio * 100)}%</td>
+        <td style="padding:10px 8px;border:1px solid #d7e6e4;text-align:center;white-space:nowrap;"><span style="display:inline-block;background:#ffffff;border:1.5px solid #e9a6b4;border-radius:999px;padding:2px 10px;color:#a6263f;font-weight:800;font-size:13px;direction:ltr;">${escapeHtml(r.lastPurchaseDate)}</span><div style="font-size:11px;font-weight:700;color:#4a6b68;margin-top:3px;">غياب ${r.daysStopped} يوم</div></td>
+        <td style="padding:10px 8px;border:1px solid #d7e6e4;text-align:center;white-space:nowrap;"><span style="display:inline-block;${tierStyle}border-radius:999px;padding:3px 12px;font-weight:800;font-size:12.5px;line-height:1.4;">${tierLabel}</span><div style="font-size:10.5px;font-weight:700;color:#4a6b68;margin-top:2px;">${tierSub}</div></td>
+      </tr>`;
+    })
+    .join("");
+
+  return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<style>
+${fontFaceCss()}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  width: ${CASHFLOW_VIP_WIDTH_PX}px;
+  background: #ffffff;
+  font-family: 'Cairo', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif;
+  color: #145b57;
+  direction: rtl;
+  font-variant-numeric: tabular-nums;
+}
+</style>
+</head>
+<body>
+  <div id="card" dir="rtl" style="width:${CASHFLOW_VIP_WIDTH_PX}px;background:#ffffff;padding:0;direction:rtl;">
+    <table style="width:100%;border-collapse:collapse;table-layout:auto;">
+      <thead>
+        <tr style="background:#e8f6f5;">
+          <th style="width:42px;padding:12px 6px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">م</th>
+          <th style="width:128px;padding:12px 8px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">الرصيد الحالي</th>
+          <th style="padding:12px 10px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">العميل</th>
+          <th style="width:136px;padding:12px 8px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">مبيعات تاريخية</th>
+          <th style="width:118px;padding:12px 8px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">متوسط/شهر</th>
+          <th style="width:68px;padding:12px 6px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">الطلبات</th>
+          <th style="width:76px;padding:12px 6px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">التحصيل</th>
+          <th style="width:132px;padding:12px 8px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">آخر شراء / الغياب</th>
+          <th style="width:104px;padding:12px 8px;border:1px solid #cfe3e0;border-bottom:2px solid #9ed7d2;text-align:center;font-weight:800;font-size:14px;color:#145b57;white-space:nowrap;">الاسترجاع</th>
         </tr>
       </thead>
       <tbody>${rowsHtml}</tbody>
@@ -449,8 +602,26 @@ async function renderOneWithClient(
     table.variant === "cashflow-due-overdue" &&
     Array.isArray(table.dueOverdueRows) &&
     table.dueOverdueRows.length > 0;
-  const width = isCashflowDue ? CASHFLOW_DUE_WIDTH_PX : CARD_WIDTH_PX;
-  const html = isCashflowDue ? buildCashflowDueHtml(table) : buildTableHtml(table);
+  const isCashflowLate =
+    table.variant === "cashflow-late" &&
+    Array.isArray(table.lateRows) &&
+    table.lateRows.length > 0;
+  const isCashflowVip =
+    table.variant === "cashflow-vip" &&
+    Array.isArray(table.vipRows) &&
+    table.vipRows.length > 0;
+  const width = isCashflowVip
+    ? CASHFLOW_VIP_WIDTH_PX
+    : isCashflowDue || isCashflowLate
+      ? CASHFLOW_DUE_WIDTH_PX
+      : CARD_WIDTH_PX;
+  const html = isCashflowDue
+    ? buildCashflowDueHtml(table)
+    : isCashflowLate
+      ? buildCashflowLateHtml(table)
+      : isCashflowVip
+        ? buildCashflowVipHtml(table)
+        : buildTableHtml(table);
 
   await client.call("Emulation.setDeviceMetricsOverride", {
     width,

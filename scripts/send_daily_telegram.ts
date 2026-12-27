@@ -23,6 +23,7 @@ import fs from "fs";
 import net from "node:net";
 import path from "path";
 import { createAgentWorkerEngine } from "../src/lib/agent/data-worker";
+import { scanSalesPricingAndCreditAnomalies } from "../src/lib/agent/anomaly-engine";
 import {
   getTelegramChatIds,
   sendTelegramAlert,
@@ -43,9 +44,11 @@ import {
   formatDueTodayTextBlock,
   formatLateTextBlock,
   formatVipTextBlock,
-  lateCustomerFromAnomaly,
+  latestSalesReportDate,
   selectDueTodayCustomers,
+  selectLateCustomersForTelegram,
   selectVipStoppedCustomers,
+  VIP_MAX_STOPPED_DAYS,
   vipStoppageKey,
   type LateCustomer,
   type VipStoppedCustomer,
@@ -75,6 +78,7 @@ interface PendingDispatch {
   label: string;
   targetChatIds: string[];
   keys: string[];
+  caption: string;
   textBlock: string;
   table: ExportTableSpec;
 }
@@ -165,30 +169,29 @@ async function deliverToChat(
   pngBuf: Buffer | null,
   vault: LocalSecretsVault,
 ): Promise<{ ok: boolean; viaPhoto: boolean; error?: string }> {
-  let sentPhoto = false;
+  // Primary: clean single Photo + concise caption (zero duplicate wall of text).
+  // Fallback: full text block ONLY if PNG render/sendPhoto fails.
   if (pngBuf && pngBuf.length > 0) {
-    const caption = `${dispatch.table.title}\n${dispatch.table.subtitle || ""}`.trim();
     const blob = new Blob([new Uint8Array(pngBuf)], { type: "image/png" });
     const photoRes = await callTelegramWithRetry(() =>
-      sendTelegramPhoto(blob, caption, vault, { onlyChatId: chatId }),
+      sendTelegramPhoto(blob, dispatch.caption, vault, { onlyChatId: chatId }),
     );
     if (photoRes.ok) {
-      sentPhoto = true;
-    } else {
-      log(
-        `Photo send failed for ${dispatch.label} -> ${chatId}, sending text only:`,
-        photoRes.error,
-      );
+      return { ok: true, viaPhoto: true };
     }
+    log(
+      `Photo send failed for ${dispatch.label} -> ${chatId}, falling back to text:`,
+      photoRes.error,
+    );
   }
 
   const blockRes = await callTelegramWithRetry(() =>
     sendTelegramAlert(dispatch.textBlock, vault, { onlyChatId: chatId }),
   );
   if (!blockRes.ok) {
-    return { ok: false, viaPhoto: sentPhoto, error: blockRes.error };
+    return { ok: false, viaPhoto: false, error: blockRes.error };
   }
-  return { ok: true, viaPhoto: sentPhoto };
+  return { ok: true, viaPhoto: false };
 }
 
 function buildVipDispatches(
@@ -236,6 +239,7 @@ function buildVipDispatches(
       label: `vip (${items.length}/${vip.length})`,
       targetChatIds: chatIds.filter((c) => allTargets.includes(c)),
       keys,
+      caption: `${buildVipTableSpec(items, dateStr, vip.length).title}\n${buildVipTableSpec(items, dateStr, vip.length).subtitle || ""}`.trim(),
       textBlock: formatVipTextBlock(items, dateStr, vip.length),
       table: buildVipTableSpec(items, dateStr, vip.length),
     });
@@ -268,56 +272,66 @@ async function main(): Promise<void> {
   const datasets = await engine.getDatasets();
   const effectiveCashflow = datasets.liveCashflow ?? datasets.cashflow;
 
+  // Load FULL sales history (public/sales_data.json — all months) so VIP (60–180d)
+  // and Late (<60d, >=50k) are NEVER truncated to data-worker's 2-month slice!
+  const fullSalesPath = path.join(PUBLIC_DIR, "sales_data.json");
+  const fullSales = fs.existsSync(fullSalesPath)
+    ? (JSON.parse(fs.readFileSync(fullSalesPath, "utf8")) as unknown[])
+    : (datasets.sales as unknown[]);
+  const referenceDate = latestSalesReportDate(fullSales) || opts.dateStr;
+
   const due = selectDueTodayCustomers(effectiveCashflow, opts.dateStr);
   const vip = selectVipStoppedCustomers(
-    { salesReports: datasets.sales, cashflow: effectiveCashflow },
-    opts.dateStr,
+    { salesReports: fullSales, cashflow: effectiveCashflow },
+    referenceDate,
+    { maxStoppedDays: VIP_MAX_STOPPED_DAYS },
   );
-  const anomalies = await engine.getAnomalies();
-  const late: LateCustomer[] = anomalies
-    .map((a) => lateCustomerFromAnomaly(a))
-    .filter((c): c is LateCustomer => c !== null);
+  const fullAnomalies = scanSalesPricingAndCreditAnomalies(
+    fullSales as any,
+    effectiveCashflow as any,
+    liveState?.pricingConfig,
+  );
+  const late: LateCustomer[] = selectLateCustomersForTelegram(
+    fullAnomalies,
+    due.customers,
+  );
 
   if (opts.dryRun) {
-    const dryTables: ExportTableSpec[] = [];
-    if (due.customers.length > 0) dryTables.push(buildDueTodayTableSpec(due, opts.dateStr));
-    if (vip.length > 0) dryTables.push(buildVipTableSpec(vip, opts.dateStr, vip.length));
-    if (late.length > 0) dryTables.push(buildLateTableSpec(late, opts.dateStr));
+    const dueTable = due.customers.length > 0 ? buildDueTodayTableSpec(due, opts.dateStr) : null;
+    const vipTable = vip.length > 0 ? buildVipTableSpec(vip, referenceDate, vip.length) : null;
+    const lateTable = late.length > 0 ? buildLateTableSpec(late, referenceDate) : null;
+    const dryTables: ExportTableSpec[] = [dueTable, vipTable, lateTable].filter(
+      (t): t is ExportTableSpec => t !== null,
+    );
     const pngs = await renderTableSpecsToPngBuffers(dryTables);
     let pIdx = 0;
 
-    console.log("=== [DRY-RUN] Report 1: Due Today ===");
-    if (due.customers.length > 0) {
+    console.log("=== [DRY-RUN] Report 1: Due Today & Overdue ===");
+    if (dueTable) {
       const buf = pngs[pIdx++];
-      const dueTable = buildDueTodayTableSpec(due, opts.dateStr);
       console.log(`[Photo + Caption: ${buf ? `${buf.length} bytes` : "SKIPPED"}]`);
       console.log(`${dueTable.title}\n${dueTable.subtitle || ""}`.trim());
-      console.log("--- [Message 2: Full Text] ---");
-      console.log(formatDueTodayTextBlock(due, opts.dateStr));
+      console.log(`(Fallback text length: ${formatDueTodayTextBlock(due, opts.dateStr).length} chars)`);
     } else {
       console.log(`(none due on ${opts.dateStr})`);
     }
 
-    console.log("\n=== [DRY-RUN] Report 2: VIP Stopped ===");
-    if (vip.length > 0) {
+    console.log(`\n=== [DRY-RUN] Report 2: VIP Stopped (60–${VIP_MAX_STOPPED_DAYS}d, ref=${referenceDate}) ===`);
+    if (vipTable) {
       const buf = pngs[pIdx++];
-      const vipTable = buildVipTableSpec(vip, opts.dateStr, vip.length);
       console.log(`[Photo + Caption: ${buf ? `${buf.length} bytes` : "SKIPPED"}]`);
       console.log(`${vipTable.title}\n${vipTable.subtitle || ""}`.trim());
-      console.log("--- [Message 2: Full Text] ---");
-      console.log(formatVipTextBlock(vip, opts.dateStr, vip.length));
+      console.log(`(Fallback text length: ${formatVipTextBlock(vip, referenceDate, vip.length).length} chars)`);
     } else {
       console.log("(none)");
     }
 
-    console.log("\n=== [DRY-RUN] Report 3: Late Customers ===");
-    if (late.length > 0) {
+    console.log(`\n=== [DRY-RUN] Report 3: Late Customers (<60d, >=50k, ref=${referenceDate}) ===`);
+    if (lateTable) {
       const buf = pngs[pIdx++];
-      const lateTable = buildLateTableSpec(late, opts.dateStr);
       console.log(`[Photo + Caption: ${buf ? `${buf.length} bytes` : "SKIPPED"}]`);
       console.log(`${lateTable.title}\n${lateTable.subtitle || ""}`.trim());
-      console.log("--- [Message 2: Full Text] ---");
-      console.log(formatLateTextBlock(late, opts.dateStr));
+      console.log(`(Fallback text length: ${formatLateTextBlock(late, referenceDate).length} chars)`);
     } else {
       console.log("(none)");
     }
@@ -353,7 +367,7 @@ async function main(): Promise<void> {
 
   const dispatches: PendingDispatch[] = [];
 
-  // 1) Due-today collection
+  // 1) Due-today & overdue collection
   const dueKey = dailySentKey("due", opts.dateStr);
   if (due.customers.length > 0) {
     const pendingChats = activeTargets.filter(
@@ -362,21 +376,23 @@ async function main(): Promise<void> {
         (!sentKeys.has(dueKey) && !recipientKeys.has(`${cid}|${dueKey}`)),
     );
     if (pendingChats.length > 0) {
+      const dueTable = buildDueTodayTableSpec(due, opts.dateStr);
       dispatches.push({
         label: dueKey,
         targetChatIds: pendingChats,
         keys: [dueKey],
+        caption: `${dueTable.title}\n${dueTable.subtitle || ""}`.trim(),
         textBlock: formatDueTodayTextBlock(due, opts.dateStr),
-        table: buildDueTodayTableSpec(due, opts.dateStr),
+        table: dueTable,
       });
     }
   }
 
-  // 2) VIP stopped customers
+  // 2) VIP stopped customers (recoverable 60–180d)
   dispatches.push(
     ...buildVipDispatches(
       vip,
-      opts.dateStr,
+      referenceDate,
       allTargets,
       activeTargets,
       sentKeys,
@@ -385,7 +401,7 @@ async function main(): Promise<void> {
     ),
   );
 
-  // 3) Late customers
+  // 3) Late customers (<60d, >=50k — zero overlap with VIP)
   const lateKey = dailySentKey("late", opts.dateStr);
   if (late.length > 0) {
     const pendingChats = activeTargets.filter(
@@ -394,12 +410,14 @@ async function main(): Promise<void> {
         (!sentKeys.has(lateKey) && !recipientKeys.has(`${cid}|${lateKey}`)),
     );
     if (pendingChats.length > 0) {
+      const lateTable = buildLateTableSpec(late, referenceDate);
       dispatches.push({
         label: lateKey,
         targetChatIds: pendingChats,
         keys: [lateKey],
-        textBlock: formatLateTextBlock(late, opts.dateStr),
-        table: buildLateTableSpec(late, opts.dateStr),
+        caption: `${lateTable.title}\n${lateTable.subtitle || ""}`.trim(),
+        textBlock: formatLateTextBlock(late, referenceDate),
+        table: lateTable,
       });
     }
   }

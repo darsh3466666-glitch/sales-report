@@ -63,6 +63,8 @@ import {
   compareAlertsByPriority,
   type AgentAnomaly,
   type CashflowDueOverdueRow,
+  type CashflowLateRow,
+  type CashflowVipRow,
   type ExportTableSpec,
 } from "./types";
 import { normalizeArabicName } from "./anomaly-engine";
@@ -86,6 +88,12 @@ export const VIP_MIN_HISTORICAL_SALES = 100_000;
 export const VIP_MIN_COLLECTION_RATIO = 0.8;
 export const VIP_MAX_COLLECTION_RATIO = 1.0;
 export const VIP_MIN_STOPPED_DAYS = 60;
+/** Recoverable VIP ceiling for morning Telegram (older churn moves out of daily noise). */
+export const VIP_MAX_STOPPED_DAYS = 180;
+/** Telegram Late filter: strictly < 60d (zero overlap with VIP) & meaningful sales >= 50k. */
+export const LATE_TELEGRAM_MAX_ABSENCE_DAYS = 59;
+export const LATE_TELEGRAM_MIN_SALES = 50_000;
+export const LATE_DUAL_RISK_BALANCE = 10_000;
 export const DAILY_TELEGRAM_HOUR = 10;
 export const DAILY_TELEGRAM_MINUTE = 45;
 export const ALERTS_SUMMARY_DETAIL_COUNT = 5;
@@ -134,10 +142,31 @@ export interface VipStoppedCustomer {
   totalCollected: number;
   collectionRatio: number;
   lastPurchaseDate: string;
+  firstPurchaseDate?: string;
+  orderCount?: number;
+  avgMonthlySales?: number;
   daysStopped: number;
+  recoveryTier?: "ساخن" | "متوسط" | "أرشيف";
   /** Current outstanding balance (master currentBalance, else last outstanding). */
   requiredAmount: number;
   lastOutstanding: number;
+}
+
+export interface VipSelectOptions {
+  /** Optional upper cap (e.g. 180 days for recoverable morning VIP Telegram). */
+  maxStoppedDays?: number;
+}
+
+export function latestSalesReportDate(salesReports: unknown): string {
+  if (!Array.isArray(salesReports)) return "";
+  let latest = "";
+  for (const rep of salesReports) {
+    const d = String(
+      (rep as { report?: { report_date?: unknown } })?.report?.report_date || "",
+    ).slice(0, 10);
+    if (d && d > latest) latest = d;
+  }
+  return latest;
 }
 
 export interface VipSelectorInput {
@@ -198,6 +227,7 @@ export function compareVipStoppedCustomers(
 export function selectVipStoppedCustomers(
   input: VipSelectorInput,
   today: Date | string,
+  opts?: VipSelectOptions,
 ): VipStoppedCustomer[] {
   const todayStr = toDateStr(today);
   const reports = Array.isArray(input.salesReports) ? input.salesReports : [];
@@ -207,7 +237,9 @@ export function selectVipStoppedCustomers(
     totalSales: number;
     totalCollected: number;
     maxPrevBalance: number;
+    firstPurchaseDate: string;
     lastPurchaseDate: string;
+    orderDates: Set<string>;
     lastRowDate: string;
     lastOutstanding: number;
   }
@@ -247,7 +279,9 @@ export function selectVipStoppedCustomers(
           totalSales: 0,
           totalCollected: 0,
           maxPrevBalance: 0,
+          firstPurchaseDate: "",
           lastPurchaseDate: "",
+          orderDates: new Set<string>(),
           lastRowDate: "",
           lastOutstanding: 0,
         };
@@ -266,8 +300,14 @@ export function selectVipStoppedCustomers(
       }
       // A purchase is a row with sales > 0 only — collection-only rows
       // (sales 0, collected > 0) do not move the last-purchase date.
-      if (sales > 0 && (!e.lastPurchaseDate || repDate > e.lastPurchaseDate)) {
-        e.lastPurchaseDate = repDate;
+      if (sales > 0) {
+        e.orderDates.add(repDate);
+        if (!e.firstPurchaseDate || repDate < e.firstPurchaseDate) {
+          e.firstPurchaseDate = repDate;
+        }
+        if (!e.lastPurchaseDate || repDate > e.lastPurchaseDate) {
+          e.lastPurchaseDate = repDate;
+        }
       }
     }
   }
@@ -277,6 +317,12 @@ export function selectVipStoppedCustomers(
     if (!e.lastPurchaseDate) continue;
     const daysStopped = daysBetween(e.lastPurchaseDate, todayStr);
     if (!Number.isFinite(daysStopped) || daysStopped < VIP_MIN_STOPPED_DAYS) {
+      continue;
+    }
+    if (
+      opts?.maxStoppedDays !== undefined &&
+      daysStopped > opts.maxStoppedDays
+    ) {
       continue;
     }
     if (e.totalSales <= VIP_MIN_HISTORICAL_SALES) continue;
@@ -299,24 +345,29 @@ export function selectVipStoppedCustomers(
       masterBal !== undefined ? masterBal : e.lastOutstanding;
     const requiredAmount =
       Math.abs(rawRequired) < 1 ? 0 : Math.round(rawRequired);
+    const activeSpanDays = Math.max(
+      30,
+      daysBetween(e.firstPurchaseDate || e.lastPurchaseDate, e.lastPurchaseDate),
+    );
+    const avgMonthlySales = Math.round(e.totalSales / (activeSpanDays / 30));
+    const recoveryTier: VipStoppedCustomer["recoveryTier"] =
+      daysStopped <= 120 ? "ساخن" : daysStopped <= 180 ? "متوسط" : "أرشيف";
     out.push({
       customerName: e.displayName,
       totalSales: e.totalSales,
       totalCollected: e.totalCollected,
       collectionRatio: ratio,
       lastPurchaseDate: e.lastPurchaseDate,
+      firstPurchaseDate: e.firstPurchaseDate,
+      orderCount: e.orderDates.size,
+      avgMonthlySales,
       daysStopped,
+      recoveryTier,
       requiredAmount,
       lastOutstanding: e.lastOutstanding,
     });
   }
 
-  // User order (2026-12-04 — corrected): historical sales desc, then
-  // collection ratio desc, then absence duration desc (tie-break only).
-  // Required amount is DISPLAYED for each VIP but plays NO part in the
-  // sort — VIP (win back a good stopped customer) and collection
-  // (money owed now) are two different things; required amount orders
-  // the due-today list only.
   out.sort(compareVipStoppedCustomers);
   return out;
 }
@@ -609,6 +660,9 @@ export interface LateCustomer {
   totalSales: number;
   /** Current outstanding balance (Master_Data or latest sales balance). */
   currentBalance: number;
+  orderCount?: number;
+  riskTier?: "خطر مزدوج" | "فرصة مبيعات";
+  inDueSheet?: boolean;
 }
 
 /** Detailed rows shown in the late-customers table (same cap as due-today). */
@@ -625,6 +679,7 @@ export function lateCustomerFromAnomaly(
   const medianGapDays = Number(meta.medianOrderGapDays);
   const daysOverdue = Number(meta.daysOverdue);
   const totalSales = Number(meta.totalSales);
+  const orderCountRaw = Number(meta.orderCount);
   const balRaw = Number(meta.currentBalance ?? 0);
   const currentBalance = Number.isFinite(balRaw) ? balRaw : 0;
   if (
@@ -645,7 +700,54 @@ export function lateCustomerFromAnomaly(
     daysOverdue,
     totalSales,
     currentBalance,
+    orderCount: Number.isFinite(orderCountRaw) ? orderCountRaw : undefined,
+    riskTier: currentBalance > LATE_DUAL_RISK_BALANCE ? "خطر مزدوج" : "فرصة مبيعات",
   };
+}
+
+/**
+ * Telegram Late selector (actionable immediate recovery):
+ * - Strictly < 60 days stopped (zero overlap with VIP 60–180d!)
+ * - Historical sales >= 50,000 EGP (meaningful buyers only)
+ * - Tags customers already listed in today's due/overdue cashflow sheet
+ * - Sorted: dual-risk (balance > 10k) first, then historical sales desc
+ */
+export function selectLateCustomersForTelegram(
+  anomalies: AgentAnomaly[],
+  dueCustomers: DueTodayCustomer[] = [],
+): LateCustomer[] {
+  const dueNorms = new Set(
+    dueCustomers
+      .map((c) => normalizeArabicName(resolveCustomerIdentity(c.customerName)))
+      .filter(Boolean),
+  );
+  const list = anomalies
+    .map((a) => lateCustomerFromAnomaly(a))
+    .filter((c): c is LateCustomer => c !== null)
+    .filter(
+      (c) =>
+        c.daysStopped <= LATE_TELEGRAM_MAX_ABSENCE_DAYS &&
+        c.totalSales >= LATE_TELEGRAM_MIN_SALES,
+    )
+    .map((c) => {
+      const norm = normalizeArabicName(resolveCustomerIdentity(c.customerName));
+      return {
+        ...c,
+        riskTier:
+          c.currentBalance > LATE_DUAL_RISK_BALANCE
+            ? ("خطر مزدوج" as const)
+            : ("فرصة مبيعات" as const),
+        inDueSheet: Boolean(norm && dueNorms.has(norm)),
+      };
+    });
+
+  list.sort((a, b) => {
+    const rA = a.riskTier === "خطر مزدوج" ? 1 : 2;
+    const rB = b.riskTier === "خطر مزدوج" ? 1 : 2;
+    if (rA !== rB) return rA - rB;
+    return b.totalSales - a.totalSales || b.currentBalance - a.currentBalance;
+  });
+  return list;
 }
 
 /* ------------------------------------------------------------------ */
@@ -658,40 +760,69 @@ export function buildVipTableSpec(
   /** Total VIPs currently stopped (may exceed the listed NEW ones). */
   totalCurrentlyStopped?: number,
 ): ExportTableSpec {
+  const hotCount = customers.filter((c) => (c.recoveryTier ?? (c.daysStopped <= 120 ? "ساخن" : "متوسط")) === "ساخن").length;
+  const medCount = customers.length - hotCount;
+  const vipRows: CashflowVipRow[] = customers.map((c, i) => ({
+    rank: i + 1,
+    customerName: c.customerName,
+    currentBalance: Math.round(c.requiredAmount || 0),
+    totalSales: Math.round(c.totalSales),
+    avgMonthlySales: Math.round(c.avgMonthlySales ?? c.totalSales / 12),
+    orderCount: c.orderCount ?? 0,
+    collectionRatio: c.collectionRatio,
+    lastPurchaseDate: c.lastPurchaseDate,
+    daysStopped: c.daysStopped,
+    recoveryTier:
+      c.recoveryTier ??
+      (c.daysStopped <= 120 ? "ساخن" : c.daysStopped <= 180 ? "متوسط" : "أرشيف"),
+  }));
+  const breakdown =
+    customers.length > 0 && (hotCount > 0 || medCount > 0)
+      ? ` (${hotCount} ساخن 60–120 يوم${medCount > 0 ? ` + ${medCount} متوسط 121–180 يوم` : ""})`
+      : "";
   return {
     id: `vip_stopped_${dateStr}`,
-    title: `عملاء VIP متوقفون جدد — ${dateStr}`,
+    title: `عملاء VIP متوقفون قابلون للاسترجاع — ${dateStr}`,
     subtitle:
-      `${customers.length} عميل` +
+      `${customers.length} عميل${breakdown}` +
       (totalCurrentlyStopped !== undefined &&
       totalCurrentlyStopped > customers.length
         ? ` — من إجمالي ${totalCurrentlyStopped} متوقف حالياً`
         : ""),
+    variant: "cashflow-vip",
+    vipRows,
     columns: [
-      { key: "rank", header: "#", type: "number", align: "center" },
-      { key: "customer", header: "العميل", type: "string" },
-      { key: "lastPurchase", header: "آخر شراء", type: "date", align: "center" },
-      { key: "daysStopped", header: "متوقف (يوم)", type: "number", align: "center" },
-      { key: "sales", header: "مبيعات تاريخية (ج.م)", type: "currency" },
-      { key: "collection", header: "تحصيل %", type: "percent", align: "center" },
+      { key: "rank", header: "م", type: "number", align: "center" },
+      { key: "balance", header: "الرصيد الحالي", type: "currency", align: "center" },
+      { key: "customer", header: "العميل", type: "string", align: "right" },
+      { key: "sales", header: "مبيعات تاريخية", type: "currency", align: "center" },
+      { key: "avgMonthly", header: "متوسط/شهر", type: "currency", align: "center" },
+      { key: "orders", header: "الطلبات", type: "number", align: "center" },
+      { key: "collection", header: "التحصيل", type: "percent", align: "center" },
+      { key: "lastPurchase", header: "آخر شراء / الغياب", type: "string", align: "center" },
+      { key: "tier", header: "الاسترجاع", type: "string", align: "center" },
     ],
-    rows: customers.map((c, i) => ({
-      rank: i + 1,
-      customer: c.customerName,
-      lastPurchase: c.lastPurchaseDate,
-      daysStopped: c.daysStopped,
-      sales: Math.round(c.totalSales),
-      collection: `${Math.round(c.collectionRatio * 100)}%`,
+    rows: vipRows.map((r) => ({
+      rank: r.rank,
+      balance: r.currentBalance,
+      customer: r.customerName,
+      sales: r.totalSales,
+      avgMonthly: r.avgMonthlySales,
+      orders: r.orderCount,
+      collection: `${Math.round(r.collectionRatio * 100)}%`,
+      lastPurchase: `${r.lastPurchaseDate} (${r.daysStopped} يوم)`,
+      tier: r.recoveryTier,
     })),
     totalsRow: {
       rank: "",
+      balance: vipRows.reduce((s, r) => s + r.currentBalance, 0),
       customer: "الإجمالي",
-      lastPurchase: "",
-      daysStopped: "",
-      sales: Math.round(
-        customers.reduce((s, c) => s + c.totalSales, 0),
-      ),
+      sales: vipRows.reduce((s, r) => s + r.totalSales, 0),
+      avgMonthly: vipRows.reduce((s, r) => s + r.avgMonthlySales, 0),
+      orders: vipRows.reduce((s, r) => s + r.orderCount, 0),
       collection: "",
+      lastPurchase: "",
+      tier: "",
     },
     generatedAt: dateStr,
   };
@@ -705,43 +836,68 @@ export function buildLateTableSpec(
   const overflow = customers.slice(LATE_DETAIL_CAP);
   const totalSales = customers.reduce((s, c) => s + c.totalSales, 0);
   const totalBalance = customers.reduce((s, c) => s + (c.currentBalance || 0), 0);
+  const dualCount = customers.filter(
+    (c) => (c.riskTier ?? (c.currentBalance > LATE_DUAL_RISK_BALANCE ? "خطر مزدوج" : "فرصة مبيعات")) === "خطر مزدوج",
+  ).length;
+  const salesOnlyCount = customers.length - dualCount;
+  const lateRows: CashflowLateRow[] = detailed.map((c, i) => ({
+    rank: i + 1,
+    customerName: c.customerName,
+    currentBalance: Math.round(c.currentBalance || 0),
+    totalSales: Math.round(c.totalSales),
+    orderCount: c.orderCount ?? 0,
+    lastPurchaseDate: c.lastPurchaseDate,
+    daysStopped: c.daysStopped,
+    medianGapDays: Math.round(c.medianGapDays * 10) / 10,
+    daysOverdue: c.daysOverdue,
+    riskTier:
+      c.riskTier ??
+      (c.currentBalance > LATE_DUAL_RISK_BALANCE ? "خطر مزدوج" : "فرصة مبيعات"),
+    inDueSheet: Boolean(c.inDueSheet),
+  }));
+  const breakdown =
+    customers.length > 0
+      ? ` (${dualCount} خطر مزدوج + ${salesOnlyCount} فرصة مبيعات)`
+      : "";
   return {
     id: `late_customers_${dateStr}`,
     title: `عملاء متأخرون عن موعد الشراء — ${dateStr}`,
     subtitle:
-      `${customers.length} عميل` +
+      `${customers.length} عميل${breakdown}` +
       (overflow.length > 0
         ? ` — موضح أدناه أعلى ${LATE_DETAIL_CAP} فقط`
         : ""),
+    variant: "cashflow-late",
+    lateRows,
     columns: [
-      { key: "rank", header: "#", type: "number", align: "center" },
-      { key: "customer", header: "العميل", type: "string" },
-      { key: "balance", header: "الرصيد (ج.م)", type: "currency" },
+      { key: "rank", header: "م", type: "number", align: "center" },
+      { key: "balance", header: "الرصيد الحالي", type: "currency", align: "center" },
+      { key: "customer", header: "العميل", type: "string", align: "right" },
+      { key: "sales", header: "مبيعات تاريخية", type: "currency", align: "center" },
       { key: "lastPurchase", header: "آخر شراء", type: "date", align: "center" },
-      { key: "daysStopped", header: "متوقف (يوم)", type: "number", align: "center" },
-      { key: "medianGap", header: "متوسط الفترة (يوم)", type: "number", align: "center" },
-      { key: "daysOverdue", header: "متأخر (يوم)", type: "number", align: "center" },
-      { key: "sales", header: "مبيعات تاريخية (ج.م)", type: "currency" },
+      { key: "daysStopped", header: "الغياب / المعتاد", type: "string", align: "center" },
+      { key: "daysOverdue", header: "التأخير", type: "string", align: "center" },
+      { key: "priority", header: "الأولوية", type: "string", align: "center" },
     ],
-    rows: detailed.map((c, i) => ({
-      rank: i + 1,
-      customer: c.customerName,
-      balance: Math.round(c.currentBalance || 0),
-      lastPurchase: c.lastPurchaseDate,
-      daysStopped: c.daysStopped,
-      medianGap: Math.round(c.medianGapDays * 10) / 10,
-      daysOverdue: c.daysOverdue,
-      sales: Math.round(c.totalSales),
+    rows: lateRows.map((r) => ({
+      rank: r.rank,
+      balance: r.currentBalance,
+      customer: r.customerName,
+      sales: r.totalSales,
+      lastPurchase: r.lastPurchaseDate,
+      daysStopped: `${r.daysStopped} / ${r.medianGapDays} يوم`,
+      daysOverdue: `${r.daysOverdue} يوم`,
+      priority: r.riskTier,
     })),
     totalsRow: {
       rank: "",
-      customer: "الإجمالي",
       balance: Math.round(totalBalance),
+      customer: "الإجمالي",
+      sales: Math.round(totalSales),
       lastPurchase: "",
       daysStopped: "",
-      medianGap: "",
       daysOverdue: "",
-      sales: Math.round(totalSales),
+      priority: "",
     },
     generatedAt: dateStr,
   };

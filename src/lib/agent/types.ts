@@ -89,6 +89,33 @@ export interface CashflowDueOverdueRow {
   notes: string;
 }
 
+export interface CashflowLateRow {
+  rank: number;
+  customerName: string;
+  currentBalance: number;
+  totalSales: number;
+  orderCount: number;
+  lastPurchaseDate: string;
+  daysStopped: number;
+  medianGapDays: number;
+  daysOverdue: number;
+  riskTier: "خطر مزدوج" | "فرصة مبيعات";
+  inDueSheet: boolean;
+}
+
+export interface CashflowVipRow {
+  rank: number;
+  customerName: string;
+  currentBalance: number;
+  totalSales: number;
+  avgMonthlySales: number;
+  orderCount: number;
+  collectionRatio: number;
+  lastPurchaseDate: string;
+  daysStopped: number;
+  recoveryTier: "ساخن" | "متوسط" | "أرشيف";
+}
+
 export interface ExportTableSpec {
   id?: string;
   title: string;
@@ -101,8 +128,10 @@ export interface ExportTableSpec {
   kpis?: ExportKpiItem[];
   generatedAt?: string;
   orientation?: "portrait" | "landscape";
-  variant?: "default" | "cashflow-due-overdue";
+  variant?: "default" | "cashflow-due-overdue" | "cashflow-late" | "cashflow-vip";
   dueOverdueRows?: CashflowDueOverdueRow[];
+  lateRows?: CashflowLateRow[];
+  vipRows?: CashflowVipRow[];
 }
 
 export interface ExportWorkbookSpec {
