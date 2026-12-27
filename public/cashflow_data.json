@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-27",
-  "generatedAt": "2026-12-27T14:06:40.192559",
+  "generatedAt": "2026-12-27T14:07:23.378486",
   "weekStart": "2026-12-23",
   "weekEnd": "2026-12-29",
   "weeklyGoal": 4000000,
@@ -5415,15 +5415,36 @@
     },
     {
       "receipt": "live_2026-12-28_1",
+      "amount": 2000.0,
+      "description": "عمر مدحت",
+      "type": "كاش",
+      "date": "2026-12-28"
+    },
+    {
+      "receipt": "live_2026-12-28_2",
       "amount": 55000.0,
       "description": "عيد احمد عبد الفتاح(ابو السعود)",
       "type": "أ احمد",
       "date": "2026-12-28"
     },
     {
-      "receipt": "live_2026-12-28_2",
-      "amount": 2000.0,
-      "description": "عمر مدحت",
+      "receipt": "live_2026-12-28_3",
+      "amount": 143255.0,
+      "description": "ابو حمزه",
+      "type": "كاش",
+      "date": "2026-12-28"
+    },
+    {
+      "receipt": "live_2026-12-28_4",
+      "amount": 700.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-28"
+    },
+    {
+      "receipt": "live_2026-12-28_5",
+      "amount": 3600.0,
+      "description": "نقدي",
       "type": "كاش",
       "date": "2026-12-28"
     }
