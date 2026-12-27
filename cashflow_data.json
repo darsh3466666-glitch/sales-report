@@ -1,12 +1,12 @@
 {
   "reportDate": "2026-12-27",
-  "generatedAt": "2026-12-27T12:57:52.065325",
+  "generatedAt": "2026-12-27T14:00:10.107075",
   "weekStart": "2026-12-23",
   "weekEnd": "2026-12-29",
   "weeklyGoal": 4000000,
   "totalExpected": 10170603.0,
   "totalCollected": 0.0,
-  "customerCount": 58,
+  "customerCount": 60,
   "remainingToTarget": 4000000.0,
   "collectionRate": 0.0,
   "masterCustomerNames": [
@@ -5405,6 +5405,27 @@
       "description": "نقدي",
       "type": "كاش",
       "date": "2026-12-27"
+    },
+    {
+      "receipt": "live_2026-12-28_0",
+      "amount": 2400.0,
+      "description": "صابر مصطفي",
+      "type": "كاش",
+      "date": "2026-12-28"
+    },
+    {
+      "receipt": "live_2026-12-28_1",
+      "amount": 55000.0,
+      "description": "عيد احمد عبد الفتاح(ابو السعود)",
+      "type": "أ احمد",
+      "date": "2026-12-28"
+    },
+    {
+      "receipt": "live_2026-12-28_2",
+      "amount": 2000.0,
+      "description": "عمر مدحت",
+      "type": "كاش",
+      "date": "2026-12-28"
     }
   ],
   "customers": [
@@ -6151,6 +6172,20 @@
       "index": 53
     },
     {
+      "customerName": "صابر مصطفى محمد",
+      "normalizedName": "صابر مصطفي محمد",
+      "currentBalance": -935.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2027-01-06",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "مطالبة يوميا",
+      "isPinned": false,
+      "index": 54
+    },
+    {
       "customerName": "حمدان احمد ابو هوله - دوار",
       "normalizedName": "حمدان احمد ابو هوله دوار",
       "currentBalance": 14675.0,
@@ -6162,7 +6197,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 54
+      "index": 55
     },
     {
       "customerName": "محمد ابو فهد-المنيب",
@@ -6176,7 +6211,7 @@
       "remaining": 0.0,
       "notes": "هيحول القديم",
       "isPinned": false,
-      "index": 55
+      "index": 56
     },
     {
       "customerName": "احمد سلطان (دوار)",
@@ -6190,7 +6225,7 @@
       "remaining": 0.0,
       "notes": "بعد شهر (اخد شهر فبل كده من اخر فاتورة)",
       "isPinned": false,
-      "index": 56
+      "index": 57
     },
     {
       "customerName": "محمود محمد محمود رضوان (ادريس)",
@@ -6204,7 +6239,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 57
+      "index": 58
     },
     {
       "customerName": "روبي سيد عبد الواحد",
@@ -6218,7 +6253,21 @@
       "remaining": 0.0,
       "notes": "دورة جديدة",
       "isPinned": false,
-      "index": 58
+      "index": 59
+    },
+    {
+      "customerName": "عمر مدحت يوسف (الحموى)",
+      "normalizedName": "عمر مدحت يوسف الحموي",
+      "currentBalance": 36535.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2027-04-19",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "",
+      "isPinned": false,
+      "index": 60
     }
   ]
 }
