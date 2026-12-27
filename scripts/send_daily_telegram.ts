@@ -296,7 +296,7 @@ async function main(): Promise<void> {
     { salesReports: fullSales, cashflow: effectiveCashflow },
     referenceDate,
   );
-  const isFirstOfMonth = opts.dateStr.endsWith("-01");
+  const isArchiveDay = opts.dateStr.endsWith("-05");
   // Restore fullAnomalies right before late selection
   const fullAnomalies = scanSalesPricingAndCreditAnomalies(
     fullSales as any,
@@ -434,9 +434,9 @@ async function main(): Promise<void> {
     }
   }
 
-  // 4) Monthly VIP Archive (> 180d) — auto-runs on the 1st of each month (or --force-kinds vip_archive)
+  // 4) Monthly VIP Archive (> 180d) — auto-runs on the 5th of each month (or --force-kinds vip_archive)
   const archiveKey = monthlyVipArchiveSentKey(opts.dateStr);
-  if (vipArchive.length > 0 && (isFirstOfMonth || opts.forceKinds.has("vip_archive"))) {
+  if (vipArchive.length > 0 && (isArchiveDay || opts.forceKinds.has("vip_archive"))) {
     const pendingChats = activeTargets.filter(
       (cid) =>
         opts.forceKinds.has("vip_archive") ||
