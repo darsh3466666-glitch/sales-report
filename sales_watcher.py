@@ -47,7 +47,8 @@ LOG_FILE = os.path.join(REPO_DIR, 'watcher.log')
 MTIMES_FILE = os.path.join(REPO_DIR, '.last_mtimes.json')
 EOD_STATE_FILE = os.path.join(REPO_DIR, '.watcher_eod_state.json')
 HEARTBEAT_FILE = os.path.join(REPO_DIR, '.watcher_heartbeat')
-EOD_QUIET_SECONDS = 3 * 60  # 3 minutes without changes across watched files
+EOD_QUIET_SECONDS = 15 * 60  # 15 minutes without changes before sending EOD PDFs
+PDF_DAILY_SCRIPT = os.path.join(REPO_DIR, 'scripts', 'send_daily_pdfs.ts')
 SYNC_SCRIPT = os.path.join(REPO_DIR, 'scripts', 'sync_reports.ts')
 INV_EXTRACT_SCRIPT = os.path.join(REPO_DIR, 'scripts', 'extract_inventory.py')
 # Telegram alerts summary (watcher only — see run_alerts_summary_step).
@@ -808,7 +809,7 @@ def should_preserve_pending_eod_state(state, today_str, latest_sales_dt, sent_lo
     prev_date = str(state.get("date") or "")
     if not prev_date or prev_date >= today_str:
         return False
-    if f"eod_done:{prev_date}" in sent_log or f"daily_summary:{prev_date}" in sent_log:
+    if f"pdf_eod:{prev_date}" in sent_log or f"eod_done:{prev_date}" in sent_log or f"daily_summary:{prev_date}" in sent_log:
         return False
     if state.get("sales_paused") or not state.get("last_sync_ok"):
         return False
@@ -860,11 +861,78 @@ def evaluate_eod_send_readiness(
     return True, "ready", 0.0
 
 
+def run_eod_pdfs_step(dry_run=False):
+    """Run scripts/send_daily_pdfs.ts to send Sales + Cashflow mobile-layout PDFs."""
+    cfg = load_watcher_telegram_config()
+    if cfg is None and not dry_run:
+        log("EOD PDFs skipped: watcher_telegram.json is not configured.")
+        return True
+    npx_cmd = 'npx.cmd' if os.name == 'nt' else 'npx'
+    cmd = [npx_cmd, 'tsx', PDF_DAILY_SCRIPT] + (['--dry-run'] if dry_run else [])
+    res = subprocess.run(
+        cmd,
+        cwd=REPO_DIR,
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        shell=(os.name == 'nt'),
+        creationflags=CREATE_NO_WINDOW if os.name == 'nt' else 0,
+        timeout=240,
+    )
+    if res.returncode != 0:
+        log(f"EOD PDFs failed: {(res.stderr or res.stdout or '').strip()[:500]}")
+        return False
+    if res.stderr and res.stderr.strip():
+        log(res.stderr.strip())
+    return True
+
+
 def maybe_run_eod_telegram(eod_state, today_str, now_ts, latest_sales_dt, files_dirty=False):
-    """Disabled: both EOD Telegram messages (alerts summary & daily summary)
-    were cancelled by user on 2026-12-27. Morning reports (due/overdue image,
-    VIP, late) continue via run_morning_daily_reports_step().
+    """Sends Sales + Cashflow mobile-layout PDFs once per day, 15 minutes after
+    all watched files stabilize and sync completes cleanly.
     """
+    target_date = str(eod_state.get("date") or today_str)
+    sent = load_alert_sent_log()
+    done_key = f"pdf_eod:{target_date}"
+    if done_key in sent:
+        return eod_state
+    ready, reason, remaining = evaluate_eod_send_readiness(
+        eod_state,
+        today_str=today_str,
+        now_ts=now_ts,
+        latest_sales_dt=latest_sales_dt,
+        files_dirty=files_dirty,
+        min_quiet_seconds=EOD_QUIET_SECONDS,
+        target_date=target_date,
+    )
+    if not ready:
+        if eod_state.get("last_logged_reason") != reason:
+            if reason == "waiting_quiet_window":
+                mins = int((remaining + 59) // 60)
+                log(
+                    f"End-of-day data ready for {target_date}; waiting {mins} min "
+                    f"of watched-file quietness ({EOD_QUIET_SECONDS // 60}m rule) before sending PDFs."
+                )
+            elif reason != "no_sync_today":
+                log(f"End-of-day PDFs waiting ({reason}).")
+            eod_state["last_logged_reason"] = reason
+            save_eod_state(eod_state)
+        return eod_state
+
+    eod_state["last_logged_reason"] = "ready"
+    save_eod_state(eod_state)
+    ok = False
+    try:
+        ok = bool(run_eod_pdfs_step(dry_run=False))
+    except Exception as pe:
+        log(f"EOD PDFs error: {pe}")
+    if ok:
+        sent = load_alert_sent_log()
+        sent[done_key] = {
+            'sentAt': datetime.now().isoformat(timespec='seconds'),
+            'reportDate': target_date,
+        }
+        save_alert_sent_log(sent)
     return eod_state
 
 
