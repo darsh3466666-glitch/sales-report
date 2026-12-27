@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-27",
-  "generatedAt": "2026-12-27T16:29:05.494833",
+  "generatedAt": "2026-12-27T16:29:52.330572",
   "weekStart": "2026-12-23",
   "weekEnd": "2026-12-29",
   "weeklyGoal": 4000000,
@@ -3170,8 +3170,8 @@
     {
       "customerName": "بادية فارم (كوم ابو راضي)",
       "currentBalance": 240948.85713900067,
-      "dueDate": "2026-12-27",
-      "notes": "مستني تحويل",
+      "dueDate": "2026-12-30",
+      "notes": "هيصفر قبل الخميس",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -5528,20 +5528,6 @@
       "index": 3
     },
     {
-      "customerName": "بادية فارم (كوم ابو راضي)",
-      "normalizedName": "باديه فارم كوم ابو راضي",
-      "currentBalance": 240948.85713900067,
-      "expectedAmount": 100000.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-27",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 100000.0,
-      "notes": "مستني تحويل",
-      "isPinned": true,
-      "index": 4
-    },
-    {
       "customerName": "ايمن محمود يوسف (طاميه)",
       "normalizedName": "ايمن محمود يوسف طاميه",
       "currentBalance": 1120281.0,
@@ -5553,7 +5539,7 @@
       "remaining": 200000.0,
       "notes": "وزود 123 الف عن بداية السنة",
       "isPinned": true,
-      "index": 5
+      "index": 4
     },
     {
       "customerName": "عبد التواب احمد( ميدوم )",
@@ -5567,7 +5553,7 @@
       "remaining": 80000.0,
       "notes": "الاثنين مكالمة تليفون  16/11/202680 الف",
       "isPinned": true,
-      "index": 6
+      "index": 5
     },
     {
       "customerName": "ايه بي ديري /هشام فؤادطارق حسن وشركاه",
@@ -5580,6 +5566,20 @@
       "status": "لم يسدد",
       "remaining": 200000.0,
       "notes": "جهينة",
+      "isPinned": true,
+      "index": 6
+    },
+    {
+      "customerName": "بادية فارم (كوم ابو راضي)",
+      "normalizedName": "باديه فارم كوم ابو راضي",
+      "currentBalance": 240948.85713900067,
+      "expectedAmount": 100000.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-30",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 100000.0,
+      "notes": "هيصفر قبل الخميس",
       "isPinned": true,
       "index": 7
     },
