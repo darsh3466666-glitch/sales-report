@@ -47,7 +47,7 @@ LOG_FILE = os.path.join(REPO_DIR, 'watcher.log')
 MTIMES_FILE = os.path.join(REPO_DIR, '.last_mtimes.json')
 EOD_STATE_FILE = os.path.join(REPO_DIR, '.watcher_eod_state.json')
 HEARTBEAT_FILE = os.path.join(REPO_DIR, '.watcher_heartbeat')
-EOD_QUIET_SECONDS = 15 * 60  # 15 minutes without changes before sending EOD PDFs
+EOD_QUIET_SECONDS = 5 * 60  # 5 minutes without changes before sending EOD PDFs
 PDF_DAILY_SCRIPT = os.path.join(REPO_DIR, 'scripts', 'send_daily_pdfs.ts')
 SYNC_SCRIPT = os.path.join(REPO_DIR, 'scripts', 'sync_reports.ts')
 INV_EXTRACT_SCRIPT = os.path.join(REPO_DIR, 'scripts', 'extract_inventory.py')
@@ -888,7 +888,7 @@ def run_eod_pdfs_step(dry_run=False):
 
 
 def maybe_run_eod_telegram(eod_state, today_str, now_ts, latest_sales_dt, files_dirty=False):
-    """Sends Sales + Cashflow mobile-layout PDFs once per day, 15 minutes after
+    """Sends Sales + Cashflow mobile-layout PDFs once per day, 5 minutes after
     all watched files stabilize and sync completes cleanly.
     """
     target_date = str(eod_state.get("date") or today_str)
@@ -1044,8 +1044,8 @@ def run_once(force=False):
             eod_state["last_sales_ok"] = bool(sales_ok and not sales_paused)
             if sales_ok and not sales_paused and sync_meta:
                 rep_dt = str(sync_meta.get("reportDate") or "")
-                if rep_dt == today_str:
-                    eod_state["date"] = today_str
+                if rep_dt:
+                    eod_state["date"] = rep_dt
                 eod_state["synced_report_date"] = rep_dt
                 eod_state["synced_sales_date"] = str(sync_meta.get("collectionsFileDate") or "")
                 eod_state["synced_invoices_date"] = str(sync_meta.get("invoiceFileDate") or "")
