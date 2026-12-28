@@ -1,12 +1,12 @@
 {
   "reportDate": "2026-12-28",
-  "generatedAt": "2026-12-28T12:55:07.903314",
+  "generatedAt": "2026-12-28T14:59:35.384148",
   "weekStart": "2026-12-23",
   "weekEnd": "2026-12-29",
   "weeklyGoal": 4000000,
-  "totalExpected": 10044926.857139,
+  "totalExpected": 9716366.857139,
   "totalCollected": 0.0,
-  "customerCount": 62,
+  "customerCount": 63,
   "remainingToTarget": 4000000.0,
   "collectionRate": 0.0,
   "masterCustomerNames": [
@@ -3351,7 +3351,7 @@
     {
       "customerName": "عبد الله ضيف (الصفيح)",
       "currentBalance": 1130.0,
-      "dueDate": "2026-12-29",
+      "dueDate": "2027-01-17",
       "notes": "بلاغ ا احمد",
       "isActive2026": true,
       "isKhalis": false,
@@ -3891,7 +3891,7 @@
     {
       "customerName": "احمد شعبان (البيضاء)",
       "currentBalance": 327430.0,
-      "dueDate": "2026-12-27",
+      "dueDate": "2027-01-04",
       "notes": "الاحد بلاغ محمد شعبان 27/12/2026",
       "isActive2026": true,
       "isKhalis": false,
@@ -5538,8 +5538,57 @@
     {
       "receipt": "live_2026-12-28_2",
       "amount": 30000.0,
-      "description": "صالح مسعود",
+      "description": "صالح مسعود ابو بكر",
       "type": "كاش",
+      "date": "2026-12-28"
+    },
+    {
+      "receipt": "live_2026-12-28_3",
+      "amount": 6300.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-28"
+    },
+    {
+      "receipt": "live_2026-12-28_4",
+      "amount": 4000.0,
+      "description": "جمعه محمد حسن",
+      "type": "فودا",
+      "date": "2026-12-28"
+    },
+    {
+      "receipt": "live_2026-12-28_5",
+      "amount": 3000.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-28"
+    },
+    {
+      "receipt": "live_2026-12-28_6",
+      "amount": 1100.0,
+      "description": "محمود سامي",
+      "type": "كاش",
+      "date": "2026-12-28"
+    },
+    {
+      "receipt": "live_2026-12-28_7",
+      "amount": 1800.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-28"
+    },
+    {
+      "receipt": "live_2026-12-28_8",
+      "amount": 250.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-28"
+    },
+    {
+      "receipt": "live_2026-12-28_9",
+      "amount": 51750.0,
+      "description": "الحمد",
+      "type": "زراعي",
       "date": "2026-12-28"
     }
   ],
@@ -6077,20 +6126,6 @@
       "index": 38
     },
     {
-      "customerName": "احمد شعبان (البيضاء)",
-      "normalizedName": "احمد شعبان البيضاء",
-      "currentBalance": 327430.0,
-      "expectedAmount": 327430.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-27",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 327430.0,
-      "notes": "الاحد بلاغ محمد شعبان 27/12/2026",
-      "isPinned": false,
-      "index": 39
-    },
-    {
       "customerName": "عثمان ربيع _قيصر",
       "normalizedName": "عثمان ربيع قيصر",
       "currentBalance": 266985.0,
@@ -6102,7 +6137,7 @@
       "remaining": 266985.0,
       "notes": "عثمان ربيع اخر الشهر",
       "isPinned": false,
-      "index": 40
+      "index": 39
     },
     {
       "customerName": "هاني مبروك - قمن العروس",
@@ -6116,7 +6151,7 @@
       "remaining": 249064.0,
       "notes": "انهردة او بكرا",
       "isPinned": false,
-      "index": 41
+      "index": 40
     },
     {
       "customerName": "الحاج /شريف الديب - البحيرة",
@@ -6130,7 +6165,7 @@
       "remaining": 165400.0,
       "notes": "كل ١٥ يوم هيحول 50 الف من العلف اللي هياخده  اتصال من مصطفى",
       "isPinned": false,
-      "index": 42
+      "index": 41
     },
     {
       "customerName": "وجيه مراد (فانوس)",
@@ -6144,7 +6179,7 @@
       "remaining": 5400.0,
       "notes": "الاحد 27/12/2026",
       "isPinned": false,
-      "index": 43
+      "index": 42
     },
     {
       "customerName": "رمضان احمد مصطفى",
@@ -6158,7 +6193,7 @@
       "remaining": 284870.0,
       "notes": "اخر فاتورة وهيبيع",
       "isPinned": false,
-      "index": 44
+      "index": 43
     },
     {
       "customerName": "عدلي عبدالهادي (ابو شويقي)",
@@ -6172,7 +6207,7 @@
       "remaining": 227880.0,
       "notes": "عدلي عبد الهادي بكره",
       "isPinned": false,
-      "index": 45
+      "index": 44
     },
     {
       "customerName": "محمود دبور",
@@ -6186,7 +6221,7 @@
       "remaining": 30100.0,
       "notes": "",
       "isPinned": false,
-      "index": 46
+      "index": 45
     },
     {
       "customerName": "نزيه حسني (الخرابة)",
@@ -6200,21 +6235,7 @@
       "remaining": 147080.0,
       "notes": "وسط الاسبوع",
       "isPinned": false,
-      "index": 47
-    },
-    {
-      "customerName": "عبد الله ضيف (الصفيح)",
-      "normalizedName": "عبدالله ضيف الصفيح",
-      "currentBalance": 1130.0,
-      "expectedAmount": 1130.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-29",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 1130.0,
-      "notes": "بلاغ ا احمد",
-      "isPinned": false,
-      "index": 48
+      "index": 46
     },
     {
       "customerName": "بدوي احمد سالم (ابو شويقي)",
@@ -6228,7 +6249,7 @@
       "remaining": 0.0,
       "notes": "الباقي يوم 22/9/2026",
       "isPinned": false,
-      "index": 49
+      "index": 47
     },
     {
       "customerName": "خالد عبد الوهاب (البيضاء)",
@@ -6242,7 +6263,21 @@
       "remaining": 0.0,
       "notes": "الاربعاء 30/12/2026",
       "isPinned": false,
-      "index": 50
+      "index": 48
+    },
+    {
+      "customerName": "جمعه محمد حسن (الحطي)",
+      "normalizedName": "جمعه محمد حسن الحطي",
+      "currentBalance": 25325.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2026-12-31",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "هيدفع قديم 4175 اخر الشهر",
+      "isPinned": false,
+      "index": 49
     },
     {
       "customerName": "جمعه محمود رضوان (ادريس)",
@@ -6256,7 +6291,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 51
+      "index": 50
     },
     {
       "customerName": "صالح مسعود ابو بكر الهداهده",
@@ -6270,7 +6305,7 @@
       "remaining": 0.0,
       "notes": "50 الف بعد 5 ايام   وتصفية ف رمضان",
       "isPinned": false,
-      "index": 52
+      "index": 51
     },
     {
       "customerName": "محمد سلومه عبد العزيز (مرعب)",
@@ -6283,6 +6318,20 @@
       "status": "لم يسدد",
       "remaining": 0.0,
       "notes": "20 يوم بلاغ ا احمد",
+      "isPinned": false,
+      "index": 52
+    },
+    {
+      "customerName": "احمد شعبان (البيضاء)",
+      "normalizedName": "احمد شعبان البيضاء",
+      "currentBalance": 327430.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2027-01-04",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "الاحد بلاغ محمد شعبان 27/12/2026",
       "isPinned": false,
       "index": 53
     },
@@ -6329,6 +6378,20 @@
       "index": 56
     },
     {
+      "customerName": "عبد الله ضيف (الصفيح)",
+      "normalizedName": "عبدالله ضيف الصفيح",
+      "currentBalance": 1130.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2027-01-17",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "بلاغ ا احمد",
+      "isPinned": false,
+      "index": 57
+    },
+    {
       "customerName": "حمدان احمد ابو هوله - دوار",
       "normalizedName": "حمدان احمد ابو هوله دوار",
       "currentBalance": 14675.0,
@@ -6340,7 +6403,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 57
+      "index": 58
     },
     {
       "customerName": "محمد ابو فهد-المنيب",
@@ -6354,7 +6417,7 @@
       "remaining": 0.0,
       "notes": "هيحول القديم",
       "isPinned": false,
-      "index": 58
+      "index": 59
     },
     {
       "customerName": "احمد سلطان (دوار)",
@@ -6368,7 +6431,7 @@
       "remaining": 0.0,
       "notes": "بعد شهر (اخد شهر فبل كده من اخر فاتورة)",
       "isPinned": false,
-      "index": 59
+      "index": 60
     },
     {
       "customerName": "محمود محمد محمود رضوان (ادريس)",
@@ -6382,7 +6445,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 60
+      "index": 61
     },
     {
       "customerName": "روبي سيد عبد الواحد",
@@ -6396,7 +6459,7 @@
       "remaining": 0.0,
       "notes": "دورة جديدة",
       "isPinned": false,
-      "index": 61
+      "index": 62
     },
     {
       "customerName": "عمر مدحت يوسف (الحموى)",
@@ -6410,7 +6473,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 62
+      "index": 63
     }
   ]
 }
