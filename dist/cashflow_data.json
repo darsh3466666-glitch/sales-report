@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-29",
-  "generatedAt": "2026-12-29T11:15:24.862351",
+  "generatedAt": "2026-12-29T11:16:50.809246",
   "weekStart": "2026-12-23",
   "weekEnd": "2026-12-29",
   "weeklyGoal": 4000000,
@@ -1191,8 +1191,8 @@
     {
       "customerName": "صالح مسعود ابو بكر الهداهده",
       "currentBalance": 210615.0,
-      "dueDate": "2027-01-02",
-      "notes": "50 الف بعد 5 ايام   وتصفية ف رمضان",
+      "dueDate": "2027-01-13",
+      "notes": "50 الف بعد 15 يوم   وتصفية ف رمضان",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -6308,20 +6308,6 @@
       "index": 47
     },
     {
-      "customerName": "صالح مسعود ابو بكر الهداهده",
-      "normalizedName": "صالح مسعود ابو بكر الهداهده",
-      "currentBalance": 210615.0,
-      "expectedAmount": 0.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2027-01-02",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 0.0,
-      "notes": "50 الف بعد 5 ايام   وتصفية ف رمضان",
-      "isPinned": false,
-      "index": 48
-    },
-    {
       "customerName": "محمد سلومه عبد العزيز (مرعب)",
       "normalizedName": "محمد سلومه عبدالعزيز مرعب",
       "currentBalance": 0.0,
@@ -6333,7 +6319,7 @@
       "remaining": 0.0,
       "notes": "20 يوم بلاغ ا احمد",
       "isPinned": false,
-      "index": 49
+      "index": 48
     },
     {
       "customerName": "احمد شعبان (البيضاء)",
@@ -6347,7 +6333,7 @@
       "remaining": 0.0,
       "notes": "الاحد بلاغ محمد شعبان 27/12/2026",
       "isPinned": false,
-      "index": 50
+      "index": 49
     },
     {
       "customerName": "حماده عبد الخالق قيصر",
@@ -6360,6 +6346,20 @@
       "status": "لم يسدد",
       "remaining": 0.0,
       "notes": "بلاغ احمد",
+      "isPinned": false,
+      "index": 50
+    },
+    {
+      "customerName": "صالح مسعود ابو بكر الهداهده",
+      "normalizedName": "صالح مسعود ابو بكر الهداهده",
+      "currentBalance": 210615.0,
+      "expectedAmount": 0.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2027-01-13",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 0.0,
+      "notes": "50 الف بعد 15 يوم   وتصفية ف رمضان",
       "isPinned": false,
       "index": 51
     },
