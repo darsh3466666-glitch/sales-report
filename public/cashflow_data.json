@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-29",
-  "generatedAt": "2026-12-29T16:54:23.097170",
+  "generatedAt": "2026-12-29T16:55:29.982905",
   "weekStart": "2026-12-23",
   "weekEnd": "2026-12-29",
   "weeklyGoal": 4000000,
@@ -1794,7 +1794,7 @@
     {
       "customerName": "جمعه صابر غالب",
       "currentBalance": 2650.0,
-      "dueDate": "2026-12-25",
+      "dueDate": "2027-01-08",
       "notes": "هيجي خلال شهر بلاغ ا احمد",
       "isActive2026": true,
       "isKhalis": false,
