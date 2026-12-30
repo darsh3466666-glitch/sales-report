@@ -1,12 +1,12 @@
 {
   "reportDate": "2026-12-30",
-  "generatedAt": "2026-12-30T13:03:59.373106",
+  "generatedAt": "2026-12-30T13:04:55.588537",
   "weekStart": "2026-12-30",
   "weekEnd": "2027-01-05",
   "weeklyGoal": 4000000,
-  "totalExpected": 11040936.857139,
+  "totalExpected": 11022761.857139,
   "totalCollected": 0.0,
-  "customerCount": 67,
+  "customerCount": 66,
   "remainingToTarget": 4000000.0,
   "collectionRate": 0.0,
   "masterCustomerNames": [
@@ -4116,8 +4116,8 @@
     {
       "customerName": "محمود ابو زيد - الهداهده",
       "currentBalance": 18175.0,
-      "dueDate": "2027-01-05",
-      "notes": "مطالبة بعد اسبوع بلاغ ا احمد",
+      "dueDate": "2027-01-09",
+      "notes": "بلاغ ا احمد",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -5965,20 +5965,6 @@
       "index": 63
     },
     {
-      "customerName": "محمود ابو زيد - الهداهده",
-      "normalizedName": "محمود ابو زيد الهداهده",
-      "currentBalance": 18175.0,
-      "expectedAmount": 18175.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2027-01-05",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 18175.0,
-      "notes": "مطالبة بعد اسبوع بلاغ ا احمد",
-      "isPinned": false,
-      "index": 64
-    },
-    {
       "customerName": "سمحي ابو زيد عبد الرحمن (الهداهده)",
       "normalizedName": "سمحي ابو زيد عبدالرحمن الهداهده",
       "currentBalance": 11915.0,
@@ -5990,7 +5976,7 @@
       "remaining": 11915.0,
       "notes": "اسبوع بلاغ ا احمد",
       "isPinned": false,
-      "index": 65
+      "index": 64
     },
     {
       "customerName": "سلطان هريدي (العياط)",
@@ -6004,7 +5990,7 @@
       "remaining": 0.0,
       "notes": "",
       "isPinned": false,
-      "index": 66
+      "index": 65
     },
     {
       "customerName": "عدلي عبدالهادي (ابو شويقي)",
@@ -6018,7 +6004,7 @@
       "remaining": 0.0,
       "notes": "والتصفية خلال ٢٠ يوم",
       "isPinned": false,
-      "index": 67
+      "index": 66
     }
   ]
 }
