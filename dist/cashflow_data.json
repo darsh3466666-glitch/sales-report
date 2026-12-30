@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-30",
-  "generatedAt": "2026-12-30T11:01:15.696667",
+  "generatedAt": "2026-12-30T11:54:47.305778",
   "weekStart": "2026-12-30",
   "weekEnd": "2027-01-05",
   "weeklyGoal": 4000000,
@@ -5050,6 +5050,34 @@
       "amount": 360.0,
       "description": "نقدي",
       "type": "كاش",
+      "date": "2026-12-30"
+    },
+    {
+      "receipt": "live_2026-12-30_4",
+      "amount": 21500.0,
+      "description": "محمد حنفي",
+      "type": "كاش",
+      "date": "2026-12-30"
+    },
+    {
+      "receipt": "live_2026-12-30_5",
+      "amount": 200000.0,
+      "description": "محمد يونس",
+      "type": "م علي منير",
+      "date": "2026-12-30"
+    },
+    {
+      "receipt": "live_2026-12-30_6",
+      "amount": 200.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-30"
+    },
+    {
+      "receipt": "live_2026-12-30_7",
+      "amount": 200000.0,
+      "description": "هليل عبدالحميد",
+      "type": "ب مصر",
       "date": "2026-12-30"
     }
   ],
