@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-30",
-  "generatedAt": "2026-12-30T18:35:07.149835",
+  "generatedAt": "2026-12-30T18:36:05.417019",
   "weekStart": "2026-12-30",
   "weekEnd": "2027-01-05",
   "weeklyGoal": 4000000,
@@ -2370,8 +2370,8 @@
     {
       "customerName": "د.هاني محمود يوسف (طاميه)",
       "currentBalance": 1747976.0,
-      "dueDate": "2027-01-02",
-      "notes": "انهردة العصر",
+      "dueDate": "2027-01-01",
+      "notes": "الجمعه 1/1/2027",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -5216,6 +5216,20 @@
       "index": 4
     },
     {
+      "customerName": "د.هاني محمود يوسف (طاميه)",
+      "normalizedName": "د هاني محمود يوسف طاميه",
+      "currentBalance": 1747976.0,
+      "expectedAmount": 200000.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2027-01-01",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 200000.0,
+      "notes": "الجمعه 1/1/2027",
+      "isPinned": true,
+      "index": 5
+    },
+    {
       "customerName": "مزرعه الخيرات",
       "normalizedName": "مزرعه الخيرات",
       "currentBalance": 1607133.4700000007,
@@ -5227,7 +5241,7 @@
       "remaining": 250000.0,
       "notes": "الاحد 27/12/2026",
       "isPinned": true,
-      "index": 5
+      "index": 6
     },
     {
       "customerName": "محمد يونس عبد اللطيف(قلمشاه)",
@@ -5240,20 +5254,6 @@
       "status": "لم يسدد",
       "remaining": 400000.0,
       "notes": "خلال الاسبوع ده هيجيب من 450 ل500 الف",
-      "isPinned": true,
-      "index": 6
-    },
-    {
-      "customerName": "د.هاني محمود يوسف (طاميه)",
-      "normalizedName": "د هاني محمود يوسف طاميه",
-      "currentBalance": 1747976.0,
-      "expectedAmount": 200000.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2027-01-02",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 200000.0,
-      "notes": "انهردة العصر",
       "isPinned": true,
       "index": 7
     },
