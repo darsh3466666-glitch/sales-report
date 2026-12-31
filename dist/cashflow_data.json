@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-31",
-  "generatedAt": "2026-12-31T14:39:57.516721",
+  "generatedAt": "2026-12-31T14:52:15.249721",
   "weekStart": "2026-12-30",
   "weekEnd": "2027-01-05",
   "weeklyGoal": 4000000,
@@ -5190,6 +5190,34 @@
       "amount": 95000.0,
       "description": "ايه بي دير س",
       "type": "تنمية",
+      "date": "2026-12-31"
+    },
+    {
+      "receipt": "live_2026-12-31_5",
+      "amount": 200000.0,
+      "description": "محمد يونس",
+      "type": "كاش",
+      "date": "2026-12-31"
+    },
+    {
+      "receipt": "live_2026-12-31_6",
+      "amount": 200000.0,
+      "description": "مزرعه الخيرات",
+      "type": "زراعي",
+      "date": "2026-12-31"
+    },
+    {
+      "receipt": "live_2026-12-31_7",
+      "amount": 1520.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-31"
+    },
+    {
+      "receipt": "live_2026-12-31_8",
+      "amount": 69800.0,
+      "description": "باديه فارم",
+      "type": "كاش",
       "date": "2026-12-31"
     }
   ],
