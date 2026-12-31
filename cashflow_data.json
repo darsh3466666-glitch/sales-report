@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-31",
-  "generatedAt": "2026-12-31T19:39:52.667994",
+  "generatedAt": "2026-12-31T19:41:35.051147",
   "weekStart": "2026-12-30",
   "weekEnd": "2027-01-05",
   "weeklyGoal": 4000000,
@@ -5028,7 +5028,7 @@
       "currentBalance": 65450.0,
       "dueDate": "",
       "notes": "",
-      "isActive2026": false,
+      "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
     }
