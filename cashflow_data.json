@@ -1,6 +1,6 @@
 {
   "reportDate": "2026-12-31",
-  "generatedAt": "2026-12-31T14:32:09.647832",
+  "generatedAt": "2026-12-31T15:20:28.458951",
   "weekStart": "2026-12-30",
   "weekEnd": "2027-01-05",
   "weeklyGoal": 4000000,
@@ -4629,8 +4629,8 @@
     {
       "customerName": "نزيه حسني (الخرابة)",
       "currentBalance": 147080.0,
-      "dueDate": "2026-12-29",
-      "notes": "وسط الاسبوع",
+      "dueDate": "2027-01-03",
+      "notes": "نزيه حسني هيجيب 50 الف بعد العصر ويوم الحد او الاثنين هيصفي",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -5184,6 +5184,48 @@
       "description": "نقدي",
       "type": "كاش",
       "date": "2026-12-31"
+    },
+    {
+      "receipt": "live_2026-12-31_4",
+      "amount": 95000.0,
+      "description": "ايه بي دير س",
+      "type": "تنمية",
+      "date": "2026-12-31"
+    },
+    {
+      "receipt": "live_2026-12-31_5",
+      "amount": 200000.0,
+      "description": "محمد يونس",
+      "type": "كاش",
+      "date": "2026-12-31"
+    },
+    {
+      "receipt": "live_2026-12-31_6",
+      "amount": 200000.0,
+      "description": "مزرعه الخيرات",
+      "type": "زراعي",
+      "date": "2026-12-31"
+    },
+    {
+      "receipt": "live_2026-12-31_7",
+      "amount": 1520.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-31"
+    },
+    {
+      "receipt": "live_2026-12-31_8",
+      "amount": 69800.0,
+      "description": "باديه فارم",
+      "type": "كاش",
+      "date": "2026-12-31"
+    },
+    {
+      "receipt": "live_2026-12-31_9",
+      "amount": 750.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2026-12-31"
     }
   ],
   "customers": [
@@ -5650,20 +5692,6 @@
       "index": 33
     },
     {
-      "customerName": "نزيه حسني (الخرابة)",
-      "normalizedName": "نزيه حسني الخرابه",
-      "currentBalance": 147080.0,
-      "expectedAmount": 147080.0,
-      "collectedFromSheet": 0.0,
-      "dueDate": "2026-12-29",
-      "rate": 0.0,
-      "status": "لم يسدد",
-      "remaining": 147080.0,
-      "notes": "وسط الاسبوع",
-      "isPinned": false,
-      "index": 34
-    },
-    {
       "customerName": "محمد احمد (الوسطى)",
       "normalizedName": "محمد احمد الوسطي",
       "currentBalance": 37390.0,
@@ -5675,7 +5703,7 @@
       "remaining": 37390.0,
       "notes": "",
       "isPinned": false,
-      "index": 35
+      "index": 34
     },
     {
       "customerName": "محمد حمدين الغنام",
@@ -5689,7 +5717,7 @@
       "remaining": 504900.0,
       "notes": "تصفية الحساب اخر الشهر",
       "isPinned": false,
-      "index": 36
+      "index": 35
     },
     {
       "customerName": "عثمان ربيع _قيصر",
@@ -5703,7 +5731,7 @@
       "remaining": 127410.0,
       "notes": "تصفيه ع العيد الكبير مع قديم 16 الف يطالب عليه",
       "isPinned": false,
-      "index": 37
+      "index": 36
     },
     {
       "customerName": "نصر لملوم",
@@ -5717,7 +5745,7 @@
       "remaining": 38620.0,
       "notes": "اخر الشهر بلاغ محمد شعبان",
       "isPinned": false,
-      "index": 38
+      "index": 37
     },
     {
       "customerName": "حسن محمد حسن(الحطي وحيد كامل)",
@@ -5731,7 +5759,7 @@
       "remaining": 24965.0,
       "notes": "مطالبة",
       "isPinned": false,
-      "index": 39
+      "index": 38
     },
     {
       "customerName": "هليل عبدالحليم(الهداهده)",
@@ -5745,7 +5773,7 @@
       "remaining": 280520.0,
       "notes": "دورة + دفعات 50% من المسحوب يوصل 500 الف يدفع 250 الف وهكذا",
       "isPinned": false,
-      "index": 40
+      "index": 39
     },
     {
       "customerName": "طارق ايوب (باديه فارم)",
@@ -5759,7 +5787,7 @@
       "remaining": 18340.0,
       "notes": "هحول انهردة 10 والباقي اخر الشهر",
       "isPinned": false,
-      "index": 41
+      "index": 40
     },
     {
       "customerName": "سعداوي عبدالجواد (صالح مسعود)",
@@ -5773,7 +5801,7 @@
       "remaining": 12065.0,
       "notes": "شهر وهيبيع",
       "isPinned": false,
-      "index": 42
+      "index": 41
     },
     {
       "customerName": "سامي قرني(اسعد نصيف)",
@@ -5787,7 +5815,7 @@
       "remaining": 6575.0,
       "notes": "اخر الشهر بلاغ م علي",
       "isPinned": false,
-      "index": 43
+      "index": 42
     },
     {
       "customerName": "صدقي حسين (كوم ابو راضي)",
@@ -5801,7 +5829,7 @@
       "remaining": 75455.0,
       "notes": "صدقي حسين محفظته قافله وهيحول اول الشهر",
       "isPinned": false,
-      "index": 44
+      "index": 43
     },
     {
       "customerName": "احمد سويلم (العياط)",
@@ -5815,7 +5843,7 @@
       "remaining": 40450.0,
       "notes": "يوم 1فى الشهر المقبل",
       "isPinned": false,
-      "index": 45
+      "index": 44
     },
     {
       "customerName": "سلطان غزال (الهداهدة)",
@@ -5829,7 +5857,7 @@
       "remaining": 8685.0,
       "notes": "اخر الشهر",
       "isPinned": false,
-      "index": 46
+      "index": 45
     },
     {
       "customerName": "حماده ابو خضره سيلا",
@@ -5843,7 +5871,7 @@
       "remaining": 1417715.0,
       "notes": "السبت 2/1/2027",
       "isPinned": false,
-      "index": 47
+      "index": 46
     },
     {
       "customerName": "راضي عبدالفتاح (اللاطة)",
@@ -5857,7 +5885,7 @@
       "remaining": 321082.5,
       "notes": "السبت 2/1/2027",
       "isPinned": false,
-      "index": 48
+      "index": 47
     },
     {
       "customerName": "عدلي عبدالهادي (ابو شويقي)",
@@ -5871,7 +5899,7 @@
       "remaining": 212880.0,
       "notes": "السبت 2/1/2027",
       "isPinned": false,
-      "index": 49
+      "index": 48
     },
     {
       "customerName": "رجب الدريني سيلا",
@@ -5885,7 +5913,7 @@
       "remaining": 139545.0,
       "notes": "الخميس او السبت 2/1/2027",
       "isPinned": false,
-      "index": 50
+      "index": 49
     },
     {
       "customerName": "خالد عبد الوهاب (البيضاء)",
@@ -5899,7 +5927,7 @@
       "remaining": 33380.0,
       "notes": "السبت 2/1/2027",
       "isPinned": false,
-      "index": 51
+      "index": 50
     },
     {
       "customerName": "جمعه محمد (مصطفى الصعيدي)",
@@ -5912,6 +5940,20 @@
       "status": "لم يسدد",
       "remaining": 16760.0,
       "notes": "تواصل مع ا احمد",
+      "isPinned": false,
+      "index": 51
+    },
+    {
+      "customerName": "نزيه حسني (الخرابة)",
+      "normalizedName": "نزيه حسني الخرابه",
+      "currentBalance": 147080.0,
+      "expectedAmount": 147080.0,
+      "collectedFromSheet": 0.0,
+      "dueDate": "2027-01-03",
+      "rate": 0.0,
+      "status": "لم يسدد",
+      "remaining": 147080.0,
+      "notes": "نزيه حسني هيجيب 50 الف بعد العصر ويوم الحد او الاثنين هيصفي",
       "isPinned": false,
       "index": 52
     },
