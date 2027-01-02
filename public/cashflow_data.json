@@ -1,6 +1,6 @@
 {
   "reportDate": "2027-01-02",
-  "generatedAt": "2027-01-02T15:06:04.961910",
+  "generatedAt": "2027-01-02T15:14:15.978774",
   "weekStart": "2026-12-30",
   "weekEnd": "2027-01-05",
   "weeklyGoal": 4000000,
@@ -5387,6 +5387,27 @@
     {
       "receipt": "live_2027-01-02_12",
       "amount": 400.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2027-01-02"
+    },
+    {
+      "receipt": "live_2027-01-02_13",
+      "amount": 200000.0,
+      "description": "هاني محمود يوسف",
+      "type": "كاش",
+      "date": "2027-01-02"
+    },
+    {
+      "receipt": "live_2027-01-02_14",
+      "amount": 5400.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2027-01-02"
+    },
+    {
+      "receipt": "live_2027-01-02_15",
+      "amount": 900.0,
       "description": "نقدي",
       "type": "كاش",
       "date": "2027-01-02"
