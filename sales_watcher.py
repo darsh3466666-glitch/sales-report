@@ -15,6 +15,13 @@ sales_watcher.py — مراقب النور الموحد (المبيعات + ال
 - كتابة نبضات حية (Heartbeat) دورياً للتحقق من نشاطه.
 - فصل مسار تحديث المبيعات عن المخزون حتى لا يؤدي تعليق المبيعات لتأخير المخزون.
 - نشر موحد فوري إلى gh-pages (< 1 ثانية) عبر fast tree-commit.
+- بناء تلقائي للواجهة (frontend auto-build, added 2027-01-02): لو كود الواجهة
+  (src/ أو index.html أو vite.config.spa.ts أو package.json) بقى أحدث من
+  dist/index.html، المراقب يشغّل `npm run build` بنفسه مرة واحدة لكل تغيير
+  (علامة __frontend_build_attempt_src_mtime__ في .last_mtimes.json تمنع تكرار
+  المحاولة لو فشلت) وبعدين ينشر. النشر يرفع dist وكود الإصلاحات مع البيانات،
+  لأن gh-pages بيتنشر من شجرة HEAD:dist الملتزمة. لا تحذف هذا السلوك ولا
+  تبنِ يدويًا؛ أي تعديل واجهة يتبنى ويتنشر تلقائيًا خلال دورة واحدة.
 """
 
 import json
@@ -424,7 +431,7 @@ def push_data_to_github():
             stage_targets.append(f"{folder}/data")
     # Frontend build output + its source fix must be committed, otherwise
     # gh-pages (HEAD:dist tree) never sees a rebuilt frontend.
-    for extra in ('dist', 'src/lib/treasury-matching.ts', 'sales_watcher.py'):
+    for extra in ('dist', 'src/lib/treasury-matching.ts', 'sales_watcher.py', 'scripts/treasury_history.py'):
         if os.path.exists(os.path.join(REPO_DIR, extra)):
             stage_targets.append(extra)
 

@@ -982,6 +982,25 @@ def assemble_weekly_treasury_transactions(
 
 def _apply_treasury_corrections(all_weekly_tx, week_start, week_end):
     """Apply verified voucher corrections/additions missing from treasury-dashboard snapshots."""
+    # Snapshot name corrections verified by Mostafa on 2027-01-02: treasury
+    # wrote these three names wrong in the 2026-12-30..2027-01-05 week.
+    # Scoped to the exact date+amount+wrong name; not a general alias.
+    if week_start <= "2026-12-30" and week_end >= "2027-01-02":
+        snapshot_name_fixes = [
+            ("2026-12-30", 200000.0, "هليل عبدالحميد", "هليل عبدالحليم"),
+            ("2026-12-30", 18120.0, "احمد عيد الدوليه", "احمد عيد"),
+            ("2027-01-02", 64450.0, "محمود يوسيف", "محمود يوسف (طريق اسيوط)"),
+        ]
+        for fix_date, fix_amount, wrong_name, right_name in snapshot_name_fixes:
+            for tx in all_weekly_tx:
+                if tx.get("date") != fix_date:
+                    continue
+                if abs(float(tx.get("amount", 0) or 0) - fix_amount) >= 0.01:
+                    continue
+                if normalize_arabic(tx.get("description", "")) == normalize_arabic(wrong_name):
+                    tx["description"] = right_name
+                    break
+
     if not (week_start <= "2026-12-13" <= week_end):
         return all_weekly_tx
 
