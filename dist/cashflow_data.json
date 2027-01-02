@@ -1,6 +1,6 @@
 {
   "reportDate": "2027-01-02",
-  "generatedAt": "2027-01-02T10:05:31.334158",
+  "generatedAt": "2027-01-02T10:06:48.575845",
   "weekStart": "2026-12-30",
   "weekEnd": "2027-01-05",
   "weeklyGoal": 4000000,
@@ -851,7 +851,7 @@
       "customerName": "رجب الدريني سيلا",
       "currentBalance": 139545.0,
       "dueDate": "2027-01-12",
-      "notes": "الخميس او السبت 2/1/2027",
+      "notes": "هيجيب فلوس تاني بعد 10 ابام",
       "isActive2026": true,
       "isKhalis": false,
       "collectedFromSheet": 0.0
@@ -6236,7 +6236,7 @@
       "rate": 0.0,
       "status": "لم يسدد",
       "remaining": 0.0,
-      "notes": "الخميس او السبت 2/1/2027",
+      "notes": "هيجيب فلوس تاني بعد 10 ابام",
       "isPinned": false,
       "index": 67
     },
