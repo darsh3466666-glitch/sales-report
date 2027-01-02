@@ -1,6 +1,6 @@
 {
   "reportDate": "2027-01-02",
-  "generatedAt": "2027-01-02T15:53:03.959731",
+  "generatedAt": "2027-01-02T16:07:46.450859",
   "weekStart": "2026-12-30",
   "weekEnd": "2027-01-05",
   "weeklyGoal": 4000000,
@@ -5415,6 +5415,13 @@
     {
       "receipt": "live_2027-01-02_16",
       "amount": 900.0,
+      "description": "نقدي",
+      "type": "كاش",
+      "date": "2027-01-02"
+    },
+    {
+      "receipt": "live_2027-01-02_17",
+      "amount": 620.0,
       "description": "نقدي",
       "type": "كاش",
       "date": "2027-01-02"
