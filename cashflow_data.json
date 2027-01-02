@@ -1,6 +1,6 @@
 {
   "reportDate": "2027-01-02",
-  "generatedAt": "2027-01-02T14:53:57.822701",
+  "generatedAt": "2027-01-02T14:56:01.025267",
   "weekStart": "2026-12-30",
   "weekEnd": "2027-01-05",
   "weeklyGoal": 4000000,
@@ -5086,14 +5086,14 @@
     {
       "receipt": "live_2026-12-30_7",
       "amount": 200000.0,
-      "description": "هليل عبدالحميد",
+      "description": "هليل عبدالحليم",
       "type": "ب مصر",
       "date": "2026-12-30"
     },
     {
       "receipt": "live_2026-12-30_8",
       "amount": 18120.0,
-      "description": "احمد عيد الدوليه",
+      "description": "احمد عيد",
       "type": "كاش",
       "date": "2026-12-30"
     },
