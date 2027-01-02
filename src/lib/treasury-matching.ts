@@ -396,18 +396,51 @@ export function scoreTreasuryMatch(
 
   // 7a. Prefix matching on primary customer name (only when treasury clerk wrote no uncompared paren/dash tokens)
   // Exact in-order prefix ALWAYS outranks out-of-order / partial token matching.
+  // One-letter typo in a later token (e.g. clerk wrote "محمود يوسيف" for
+  // "محمود يوسف") is understood ONLY in-order after an exact first name, at a
+  // lower score (80) so exact matches win and a tie still hits the Ambiguity Guard.
   if (!hasDescParensOrDash && allDescWords.length >= 2 && ccWords.length >= 2) {
+    const isOneInsertionApart = (a: string, b: string) => {
+      if (Math.abs(a.length - b.length) !== 1) return false;
+      const longer = a.length > b.length ? a : b;
+      const shorter = a.length > b.length ? b : a;
+      let i = 0;
+      let j = 0;
+      let skipped = false;
+      while (i < longer.length && j < shorter.length) {
+        if (longer[i] === shorter[j]) {
+          i++;
+          j++;
+        } else if (!skipped) {
+          skipped = true;
+          i++;
+        } else {
+          return false;
+        }
+      }
+      return true;
+    };
     let mCount = 0;
+    let fuzzyUsed = false;
     const minLen = Math.min(allDescWords.length, ccWords.length);
     for (let i = 0; i < minLen; i++) {
-      const isLast = i === minLen - 1 && i >= 2;
-      if (wordsMatch(allDescWords[i], ccWords[i], isLast)) {
+      if (wordsMatch(allDescWords[i], ccWords[i], false)) {
+        mCount++;
+      } else if (
+        i >= 1 &&
+        allDescWords[i].length >= 4 &&
+        ccWords[i].length >= 4 &&
+        (wordsMatch(allDescWords[i], ccWords[i], true) ||
+          isOneInsertionApart(allDescWords[i], ccWords[i]))
+      ) {
+        fuzzyUsed = true;
         mCount++;
       } else {
         break;
       }
     }
     if (mCount >= 2 && mCount === allDescWords.length) {
+      if (fuzzyUsed) return 80;
       return mCount === ccWords.length ? 86 : 82;
     }
   }

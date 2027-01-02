@@ -22,6 +22,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import traceback
 import urllib.parse
@@ -47,6 +48,11 @@ LOG_FILE = os.path.join(REPO_DIR, 'watcher.log')
 MTIMES_FILE = os.path.join(REPO_DIR, '.last_mtimes.json')
 EOD_STATE_FILE = os.path.join(REPO_DIR, '.watcher_eod_state.json')
 HEARTBEAT_FILE = os.path.join(REPO_DIR, '.watcher_heartbeat')
+HEARTBEAT_INTERVAL_SECONDS = 15
+TREASURY_DATA_URL = 'https://cowshedelnour-glitch.github.io/treasury-dashboard/data.json'
+TREASURY_CHECK_INTERVAL_SECONDS = 60
+_last_treasury_check_ts = 0.0
+HEARTBEAT_MAX_STALL_SECONDS = 360  # Covers 240s PDF send / 180s morning send / slow syncs; still lets supervisor revive true hangs.
 EOD_QUIET_SECONDS = 5 * 60  # 5 minutes without changes before sending EOD PDFs
 PDF_DAILY_SCRIPT = os.path.join(REPO_DIR, 'scripts', 'send_daily_pdfs.ts')
 SYNC_SCRIPT = os.path.join(REPO_DIR, 'scripts', 'sync_reports.ts')
@@ -150,12 +156,45 @@ def log(msg):
         pass
 
 
-def update_heartbeat():
+_last_progress_ts = time.time()
+_heartbeat_thread_started = False
+
+
+def _write_heartbeat_file():
+    tmp_path = f"{HEARTBEAT_FILE}.tmp.{os.getpid()}"
     try:
-        with open(HEARTBEAT_FILE, 'w', encoding='utf-8') as f:
+        with open(tmp_path, 'w', encoding='utf-8') as f:
             f.write(f"{time.time()}|{os.getpid()}|{_SELF_MTIME}")
+        os.replace(tmp_path, HEARTBEAT_FILE)
     except Exception:
-        pass
+        try:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+        except Exception:
+            pass
+
+
+def update_heartbeat(mark_progress=True):
+    global _last_progress_ts
+    if mark_progress:
+        _last_progress_ts = time.time()
+    _write_heartbeat_file()
+
+
+def _heartbeat_loop():
+    while True:
+        time.sleep(HEARTBEAT_INTERVAL_SECONDS)
+        if (time.time() - _last_progress_ts) < HEARTBEAT_MAX_STALL_SECONDS:
+            _write_heartbeat_file()
+
+
+def start_heartbeat_thread():
+    global _heartbeat_thread_started
+    if _heartbeat_thread_started:
+        return
+    _heartbeat_thread_started = True
+    t = threading.Thread(target=_heartbeat_loop, name="watcher-heartbeat", daemon=True)
+    t.start()
 
 
 def clean_stale_git_locks():
@@ -383,6 +422,11 @@ def push_data_to_github():
     for folder in ('public', 'dist'):
         if os.path.exists(os.path.join(REPO_DIR, folder, 'data')):
             stage_targets.append(f"{folder}/data")
+    # Frontend build output + its source fix must be committed, otherwise
+    # gh-pages (HEAD:dist tree) never sees a rebuilt frontend.
+    for extra in ('dist', 'src/lib/treasury-matching.ts', 'sales_watcher.py'):
+        if os.path.exists(os.path.join(REPO_DIR, extra)):
+            stage_targets.append(extra)
 
     if stage_targets:
         subprocess.run(
@@ -867,6 +911,7 @@ def run_eod_pdfs_step(dry_run=False):
     if cfg is None and not dry_run:
         log("EOD PDFs skipped: watcher_telegram.json is not configured.")
         return True
+    update_heartbeat()
     npx_cmd = 'npx.cmd' if os.name == 'nt' else 'npx'
     cmd = [npx_cmd, 'tsx', PDF_DAILY_SCRIPT] + (['--dry-run'] if dry_run else [])
     res = subprocess.run(
@@ -936,6 +981,80 @@ def maybe_run_eod_telegram(eod_state, today_str, now_ts, latest_sales_dt, files_
     return eod_state
 
 
+def treasury_last_updated():
+    """Return treasury dashboard lastUpdated, or None on any failure (never raises)."""
+    global _last_treasury_check_ts
+    now = time.time()
+    if now - _last_treasury_check_ts < TREASURY_CHECK_INTERVAL_SECONDS:
+        return None
+    _last_treasury_check_ts = now
+    try:
+        url = TREASURY_DATA_URL + '?t=' + str(int(now))
+        req = urllib.request.Request(url, headers={'User-Agent': 'sales-watcher', 'Cache-Control': 'no-cache'})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            data = json.loads(r.read().decode('utf-8'))
+        return str(data.get('lastUpdated') or '') or None
+    except Exception as e:
+        log(f"Treasury check warning: {e}")
+        return None
+
+
+def frontend_src_newest_mtime():
+    newest = 0.0
+    src_dir = os.path.join(REPO_DIR, 'src')
+    for root, _dirs, files in os.walk(src_dir):
+        for name in files:
+            try:
+                newest = max(newest, os.path.getmtime(os.path.join(root, name)))
+            except OSError:
+                pass
+    for extra in ('index.html', 'vite.config.spa.ts', 'package.json'):
+        try:
+            newest = max(newest, os.path.getmtime(os.path.join(REPO_DIR, extra)))
+        except OSError:
+            pass
+    return newest
+
+
+def frontend_build_needed(last_mtimes):
+    dist_index = os.path.join(REPO_DIR, 'dist', 'index.html')
+    dist_mtime = os.path.getmtime(dist_index) if os.path.exists(dist_index) else 0.0
+    src_mtime = frontend_src_newest_mtime()
+    if src_mtime <= dist_mtime:
+        return 0.0
+    if abs(float(last_mtimes.get('__frontend_build_attempt_src_mtime__', 0.0)) - src_mtime) < 0.01:
+        return 0.0
+    return src_mtime
+
+
+def build_frontend():
+    log("Frontend source changed. Running npm run build...")
+    npm_cmd = 'npm.cmd' if os.name == 'nt' else 'npm'
+    try:
+        res = subprocess.run(
+            [npm_cmd, 'run', 'build'],
+            cwd=REPO_DIR,
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            shell=(os.name == 'nt'),
+            creationflags=CREATE_NO_WINDOW if os.name == 'nt' else 0,
+            timeout=900,
+        )
+    except Exception as e:
+        log(f"Frontend build failed to start: {e}")
+        return False
+    tail = ((res.stdout or '') + (res.stderr or '')).strip()[-800:]
+    dist_index = os.path.join(REPO_DIR, 'dist', 'index.html')
+    dist_mtime = os.path.getmtime(dist_index) if os.path.exists(dist_index) else 0.0
+    if dist_mtime >= frontend_src_newest_mtime():
+        log(f"Frontend build done (exit {res.returncode}). {tail[-300:]}")
+        return True
+    log(f"Frontend build FAILED (exit {res.returncode}). {tail}")
+    return False
+
+
 def run_once(force=False):
     update_heartbeat()
     clean_stale_git_locks()
@@ -954,9 +1073,15 @@ def run_once(force=False):
                 pass
 
         sales_changed = force or any(last_mtimes.get(f) != m for f, m in cur_sales_mtimes.items())
+        treasury_updated = treasury_last_updated()
+        treasury_changed = bool(treasury_updated) and last_mtimes.get('__treasury_last_updated__') != treasury_updated
+        if treasury_changed:
+            sales_changed = True
         inv_missing = not os.path.exists(os.path.join(REPO_DIR, 'public', 'inventory_data.json'))
         inv_script_changed = abs(float(last_mtimes.get('__script_extract_inventory__', 0.0)) - inv_script_mtime) > 0.01
         inv_changed = force or inv_missing or inv_script_changed or any(last_mtimes.get(f) != m for f, m in cur_inv_mtimes.items())
+        frontend_src_mtime = frontend_build_needed(last_mtimes)
+        frontend_changed = frontend_src_mtime > 0
 
         all_mtimes = list(cur_sales_mtimes.values()) + list(cur_inv_mtimes.values())
         max_watched_mtime = max(all_mtimes) if all_mtimes else 0.0
@@ -980,7 +1105,7 @@ def run_once(force=False):
                 "last_logged_reason": "",
             }
 
-        if not sales_changed and not inv_changed:
+        if not sales_changed and not inv_changed and not frontend_changed:
             if max_watched_mtime > float(eod_state.get("quiet_since_ts") or 0.0):
                 eod_state["quiet_since_ts"] = max(now_ts, max_watched_mtime)
                 save_eod_state(eod_state)
@@ -993,7 +1118,14 @@ def run_once(force=False):
             )
             return True
 
-        log(f"Detected changes (sales={sales_changed}, inventory={inv_changed}). Running extractors...")
+        log(f"Detected changes (sales={sales_changed}, inventory={inv_changed}, frontend={frontend_changed}). Running extractors...")
+
+        if frontend_changed:
+            if build_frontend():
+                sales_changed = True
+            else:
+                log("Frontend build failed; publishing data only, will not retry until source changes again.")
+                sales_changed = True
 
         changed_paths = []
         if sales_changed:
@@ -1034,6 +1166,7 @@ def run_once(force=False):
 
         push_ok = False
         try:
+            update_heartbeat()
             push_ok = bool(push_data_to_github())
         except Exception as ge:
             log(f"Git push warning: {ge}")
@@ -1077,8 +1210,12 @@ def run_once(force=False):
         )
 
         updated_mtimes = dict(last_mtimes)
+        if frontend_changed:
+            updated_mtimes['__frontend_build_attempt_src_mtime__'] = frontend_src_mtime
         if sales_changed and sales_ok and not sales_paused:
             updated_mtimes.update(post_sales_mtimes)
+            if treasury_updated:
+                updated_mtimes['__treasury_last_updated__'] = treasury_updated
         if inv_changed and inv_ok:
             updated_mtimes.update(post_inv_mtimes)
             updated_mtimes['__script_extract_inventory__'] = inv_script_mtime
@@ -1116,6 +1253,7 @@ def run_morning_daily_reports_step(dry_run=False):
     if not dry_run and done_key in sent:
         return True
 
+    update_heartbeat()
     npx_cmd = 'npx.cmd' if os.name == 'nt' else 'npx'
     cmd = [npx_cmd, 'tsx', MORNING_DAILY_SCRIPT] + (['--dry-run'] if dry_run else [])
     res = subprocess.run(
@@ -1150,6 +1288,8 @@ def run_loop(interval_seconds=20):
     log(f"=== Unified Sales & Inventory Watcher Started (PID: {os.getpid()}, Interval: {interval_seconds}s) ===")
     log(f"Sales files: {SALES_WATCHED_FILES}")
     log(f"Inventory files: {get_inventory_watched_files()}")
+    update_heartbeat()
+    start_heartbeat_thread()
 
     while True:
         try:
